@@ -274,7 +274,11 @@ export async function getLosses(filters?: { includeDemo?: boolean }): Promise<{ 
       product_sku: l.product?.sku, production_order_id: l.order_id, order_number: l.order?.order_number ?? null, reason_id: l.reason_id,
       category: l.reason?.category ?? 'Sem classificação', reason_name: l.reason?.name ?? l.reason_text ?? (l.source === 'iniflex_report' ? 'Perda apontada no Iniflex (RPCP019)' : l.source === 'iniflex_api' ? 'Perda apontada no Iniflex' : 'Sem motivo'),
       quantity: Number(l.weight_kg ?? l.quantity ?? 0), unit_of_measure: l.weight_kg !== null ? 'kg' : l.unit ?? '', notes: l.notes,
-      is_demo: l.source === 'demo', recorded_by: l.recorded_by ?? '', recorded_by_name: l.recorder?.full_name ?? iniflexOrigin(l.source, 'RPCP019'),
+      is_demo: l.source === 'demo', recorded_by: l.recorded_by ?? '',
+      // Iniflex: responsável = operador que estava na máquina no horário da perda; quem lançou vem à parte
+      recorded_by_name: l.recorder?.full_name ?? l.machine_operator_name ?? iniflexOrigin(l.source, 'RPCP019'),
+      logged_by_name: l.source === 'iniflex_api' ? l.operator_name ?? null : null,
+      responsible_unidentified: l.source === 'iniflex_api' && !l.recorder?.full_name && !l.machine_operator_name,
       created_at: l.created_at,
     })),
   };

@@ -365,7 +365,14 @@ export function LossesModule({ catalog }: LossesModuleProps) {
                     <td className="px-4 py-2.5 text-right font-mono tabular-nums font-bold text-red-700">
                       {l.quantity} {l.unit_of_measure}
                     </td>
-                    <td className="px-4 py-2.5 text-slate-600">{l.recorded_by_name}</td>
+                    <td className="px-4 py-2.5">
+                      <div className={l.responsible_unidentified ? 'text-slate-400 italic' : 'text-slate-800'}>
+                        {l.responsible_unidentified ? 'Operador não identificado' : l.recorded_by_name}
+                      </div>
+                      {l.logged_by_name && l.logged_by_name !== l.recorded_by_name && (
+                        <div className="text-[11px] text-slate-500">lançada por {l.logged_by_name}</div>
+                      )}
+                    </td>
                   </tr>
                 ))}
               </tbody>

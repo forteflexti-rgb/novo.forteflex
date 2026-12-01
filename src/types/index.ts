@@ -632,6 +632,10 @@ export interface LossRecord {
   is_demo: boolean;
   recorded_by: string;
   recorded_by_name?: string;
+  /** Perdas do Iniflex: nome de quem lançou a perda no ERP (pode não ser o operador da máquina). */
+  logged_by_name?: string | null;
+  /** Perda do Iniflex sem apontamento da máquina no horário: operador não identificado. */
+  responsible_unidentified?: boolean;
   created_at: string;
 }
 
