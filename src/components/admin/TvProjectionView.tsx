@@ -474,7 +474,7 @@ export function TvProjectionView({ catalog, onExit }: TvProjectionViewProps) {
         {/* SLIDE 2: MÁQUINAS, PARADAS E ÚLTIMOS APONTAMENTOS */}
         {overview && activeSlide === 1 && (
           <section className="flex-1 flex flex-col gap-5">
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
               <div className="bg-[#0f2544] border border-slate-700/80 rounded-xl p-5">
                 <h2 className="text-base font-display font-bold text-white mb-3">
                   Situação das Máquinas
@@ -520,6 +520,31 @@ export function TvProjectionView({ catalog, onExit }: TvProjectionViewProps) {
                     </BarChart>
                   </ResponsiveContainer>
                 </div>
+              </div>
+
+              {/* Destaques do período: só o top 3 (reconhecimento; o ranking completo fica no sistema) */}
+              <div className="bg-[#0f2544] border border-slate-700/80 rounded-xl p-5">
+                <h2 className="text-base font-display font-bold text-white">Destaques — Eficiência do Operador</h2>
+                <p className="text-[11px] text-slate-400 mb-4">Produção contra a meta × aproveitamento do turno × qualidade</p>
+                {(() => {
+                  const top = (overview.operatorRanking ?? []).filter((o) => o.efficiencyIndexPercent !== null).slice(0, 3);
+                  if (top.length === 0) return <div className="text-sm text-slate-400">Sem índice no período.</div>;
+                  const medal = ['text-amber-300', 'text-slate-200', 'text-orange-300'];
+                  return (
+                    <ol className="space-y-4">
+                      {top.map((o, i) => (
+                        <li key={o.name} className="flex items-center gap-4">
+                          <span className={`text-3xl font-display font-bold w-8 text-center ${medal[i]}`}>{i + 1}º</span>
+                          <span className="flex-1 min-w-0">
+                            <span className="block text-base font-semibold text-white truncate">{o.name}</span>
+                            <span className="block text-xs text-slate-400">Máq. {o.machines.join(', ')}</span>
+                          </span>
+                          <span className="text-2xl font-mono font-bold text-emerald-300 tabular-nums">{fmtPct(o.efficiencyIndexPercent)}</span>
+                        </li>
+                      ))}
+                    </ol>
+                  );
+                })()}
               </div>
             </div>
 

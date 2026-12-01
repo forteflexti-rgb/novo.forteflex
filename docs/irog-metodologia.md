@@ -146,3 +146,21 @@ Qualidade 98,3% · **IROG 68,3%**.
 Resultado de Nov/2026 (dados da API) com essas regras: Disponibilidade 74,7% · Desempenho 95,5%
 (provisório) · Qualidade 98,7% · **IROG 70,2%**. A parada "INTERVALO" de 03/11 (201, 120 min) conta
 como não programada até o motivo ser classificado.
+
+## Índice de Eficiência do Operador (IEO) — aprovado em 01/12/2026
+
+Mede o operador (não a máquina): tudo o que ele produziu contra a meta de cada item, sobre as horas
+dos turnos que ele trabalhou, descontadas as perdas. Código: `src/lib/irog/operators.ts`.
+
+**IEO = Desempenho × Aproveitamento do turno × Qualidade** = minutos-meta produzidos ÷ minutos de turno × qualidade
+
+| Fator | Cálculo |
+| --- | --- |
+| Desempenho | minutos-meta ÷ horas apontadas. Cada apontamento vale quantidade ÷ padrão de ciclo do item (o mesmo padrão do IROG), então cada produto pesa pela própria meta. |
+| Aproveitamento do turno | horas apontadas ÷ horas de turno. Horas apontadas = união dos horários do operador em todas as máquinas (simultâneos não contam em dobro; > 24 h ignorado). Cada turno do cadastro em que ele apontou ≥ 60 min conta o turno inteiro, **420 min líquidos** do intervalo; o 3º turno conta no dia em que começou. |
+| Qualidade | (kg − perdas) ÷ kg, sobre a parte do período com perda por operador (API, desde Nov/2026). A perda vai para quem estava na máquina no horário dela (no Iniflex o nome na perda é de quem lançou). Só planilha → "—". |
+
+Escolhas aprovadas: horas inferidas dos apontamentos (sem escala nem ponto), turno líquido de 420 min,
+qualidade dentro do índice. Sem meta cadastrada para o IEO, as telas não usam faixas de cor.
+Telas: "IROG — Operadores" (ranking, ficha com evolução, item a item, turnos e perdas), top 5 no
+painel IROG, top 3 na TV, relatório 12. Nov/2026: IEO da equipe 49,6% (D 82,2% · A 61,1% · Q 98,8%).

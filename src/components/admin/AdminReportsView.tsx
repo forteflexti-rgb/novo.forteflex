@@ -47,7 +47,7 @@ const REPORT_CATALOG: Array<{ id: ReportId; title: string; subtitle: string }> =
   { id: 'r09_planned_vs_unplanned', title: '09. Paradas Programadas vs Não Programadas', subtitle: 'Impacto na disponibilidade do IROG' },
   { id: 'r10_losses', title: '10. Perdas por Motivo, Produto e Setor', subtitle: 'Detalhamento completo de refugos e retrabalhos' },
   { id: 'r11_by_shift', title: '11. Produção e IROG por Turno', subtitle: 'Resultado consolidado entre turnos operacionais' },
-  { id: 'r12_by_operator', title: '12. Ranking por Operador', subtitle: 'Operador do Iniflex: máquinas, horas, kg produzidos, kg/h, desempenho e qualidade' },
+  { id: 'r12_by_operator', title: '12. Índice de Eficiência do Operador', subtitle: 'Desempenho contra a meta de cada item × aproveitamento do turno × qualidade, por operador' },
   { id: 'r13_by_product_op', title: '13. Produção por Produto / Ordem (OP)', subtitle: 'Volumes fabricados por item e ordem de produção' },
   { id: 'r14_goals_adherence', title: '14. Metas vs Realizado (Aderência)', subtitle: 'Comparativo frente às metas de IROG e volume' },
 ];
@@ -250,18 +250,20 @@ export function AdminReportsView({ catalog }: AdminReportsViewProps) {
         };
       case 'r12_by_operator':
         // Operador vindo do Iniflex em cada apontamento (mesmo cálculo do ranking do painel IROG)
+        // IEO = Desempenho × Aproveitamento do turno × Qualidade (src/lib/irog/operators.ts)
         return {
-          columns: ['Operador', 'Máquinas', 'Apontamentos', 'Horas', 'Produzido (kg)', 'kg/h', 'Desempenho', 'Perdas (kg)', 'Qualidade'],
-          rows: (overview.operatorRanking ?? []).map((o) => [
+          columns: ['#', 'Operador', 'Máquinas', 'Turnos', 'Horas apontadas', 'Produzido (kg)', 'Desempenho', 'Aproveitamento', 'Qualidade', 'Índice de Eficiência'],
+          rows: (overview.operatorRanking ?? []).map((o, i) => [
+            o.efficiencyIndexPercent === null ? '—' : i + 1,
             o.name,
             o.machines.join(', '),
-            o.records,
+            o.shiftCount,
             (o.workedMinutes / 60).toFixed(1).replace('.', ','),
             Math.round(o.producedKg),
-            o.kgPerHour === null ? '—' : o.kgPerHour.toFixed(1).replace('.', ','),
             o.performancePercent === null ? '—' : fmtPct(o.performancePercent),
-            o.lossKg === null ? '—' : o.lossKg,
+            o.utilizationPercent === null ? '—' : fmtPct(o.utilizationPercent),
             o.qualityPercent === null ? '—' : fmtPct(o.qualityPercent),
+            o.efficiencyIndexPercent === null ? '—' : fmtPct(o.efficiencyIndexPercent),
           ]),
         };
       case 'r13_by_product_op': {

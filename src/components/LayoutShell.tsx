@@ -18,6 +18,7 @@ import {
   PauseCircle,
   PackageX,
   BellRing,
+  UserCheck,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { canViewIrog, isAdminUser } from '../lib/access';
@@ -38,6 +39,7 @@ export type AppRoute =
   | 'admin-tv'
   | 'irog-factory'
   | 'irog-drilldown'
+  | 'irog-operators'
   | 'downtimes'
   | 'losses'
   | 'admin-alerts';
@@ -68,6 +70,7 @@ const ROUTE_TITLES: Record<AppRoute, { section: string; title: string }> = {
   'admin-tv': { section: 'Gestão à Vista', title: 'Modo TV / Projeção' },
   'irog-factory': { section: 'IROG ForteFlex', title: 'Visão Geral da Fábrica' },
   'irog-drilldown': { section: 'IROG ForteFlex', title: 'Setor, Linha e Máquina' },
+  'irog-operators': { section: 'IROG ForteFlex', title: 'Índice de Eficiência do Operador' },
   downtimes: { section: 'Chão de Fábrica', title: 'Gestão de Paradas' },
   losses: { section: 'Chão de Fábrica', title: 'Perdas e Qualidade' },
   'admin-alerts': { section: 'IROG ForteFlex', title: 'Alertas e Auditoria' },
@@ -87,6 +90,7 @@ export function LayoutShell({ activeRoute, onNavigate, children }: LayoutShellPr
   const irogItems: NavItem[] = [
     { id: 'irog-factory', label: 'IROG — Visão da Fábrica', icon: Gauge },
     { id: 'irog-drilldown', label: 'IROG — Setor, Linha e Máquina', icon: Factory },
+    { id: 'irog-operators', label: 'IROG — Operadores', icon: UserCheck },
   ];
   const floorItems: NavItem[] = [
     { id: 'downtimes', label: 'Paradas', icon: PauseCircle },

@@ -5,6 +5,7 @@
  */
 import { supabase } from '../supabase';
 import { buildIrogOverview, type IrogSourceData } from './overview';
+import { analyzeOperators, type OperatorEfficiencyResult } from './operators';
 import type {
   AuditLogEntry,
   CycleTimeStandard,
@@ -119,7 +120,8 @@ export async function loadIrogCatalog(names: { sectors: Map<string, string>; lin
 // ---------------------------------------------------------------------------
 // IROG
 // ---------------------------------------------------------------------------
-export async function getIrogOverview(filters: Partial<DashboardFilters> = {}): Promise<IrogFactoryOverview> {
+/** Carrega do Supabase tudo o que o cálculo do IROG usa, no período do filtro. */
+async function loadIrogSourceData(filters: Partial<DashboardFilters> = {}): Promise<IrogSourceData> {
   const dateFilter = (q: any) => {
     if (filters.startDate) q = q.gte('production_date', filters.startDate);
     if (filters.endDate) q = q.lte('production_date', filters.endDate);
@@ -129,7 +131,7 @@ export async function getIrogOverview(filters: Partial<DashboardFilters> = {}): 
     await Promise.all([
       fetchAll('sectors', 'id,code,name'),
       fetchAll('production_lines', 'id,code,name,sector_id'),
-      fetchAll('shifts', 'id,name'),
+      fetchAll('shifts', 'id,code,name,start_time,end_time,break_minutes'),
       fetchAll('products', 'id,name'),
       fetchAll('resources', 'id,code,name,sector_id,line_id,active,schedule_mode'),
       fetchAll('production_events', 'id,resource_id,step_id,product_id,shift_id,operator_id,order_id,production_date,started_at,ended_at,worked_minutes,quantity,unit,net_weight_kg,source,operator_name', dateFilter),
@@ -142,8 +144,27 @@ export async function getIrogOverview(filters: Partial<DashboardFilters> = {}): 
       fetchAll('loss_reasons', 'id,name,category'),
       fetchAll('production_goals', 'metric,target_percent,sector_id,line_id,resource_id,active'),
     ]);
-  const data: IrogSourceData = { sectors, lines, shifts, products, resources, events, losses, downtime, calendars, exceptions, standards, downtimeReasons, lossReasons, goals } as any;
-  return buildIrogOverview(data, filters);
+  return { sectors, lines, shifts, products, resources, events, losses, downtime, calendars, exceptions, standards, downtimeReasons, lossReasons, goals } as any;
+}
+
+export async function getIrogOverview(filters: Partial<DashboardFilters> = {}): Promise<IrogFactoryOverview> {
+  return buildIrogOverview(await loadIrogSourceData(filters), filters);
+}
+
+/** Índice de Eficiência do Operador: ranking da equipe + ficha de cada operador (ver ./operators.ts). */
+export async function getOperatorEfficiency(filters: Partial<DashboardFilters> = {}): Promise<OperatorEfficiencyResult> {
+  const data = await loadIrogSourceData(filters);
+  const start = filters.startDate || '0000-01-01';
+  const end = filters.endDate || '9999-12-31';
+  const resources = new Set(
+    data.resources
+      .filter((r) => r.active && (!filters.sectorId || r.sector_id === filters.sectorId) && (!filters.lineId || r.line_id === filters.lineId) && (!filters.machineId || r.id === filters.machineId))
+      .map((r) => r.id),
+  );
+  const keep = (src: string | null | undefined) => src !== 'demo';
+  const events = data.events.filter((e) => resources.has(e.resource_id) && e.production_date >= start && e.production_date <= end && keep(e.source));
+  const losses = data.losses.filter((l) => resources.has(l.resource_id) && l.production_date >= start && l.production_date <= end && keep(l.source));
+  return analyzeOperators(events, losses, data);
 }
 
 // ---------------------------------------------------------------------------

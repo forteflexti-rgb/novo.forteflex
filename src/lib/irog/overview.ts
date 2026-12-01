@@ -10,12 +10,11 @@ import {
   MAX_EVENT_MINUTES,
   calculateIrogGrain,
   consolidateIrog,
-  findStandard,
-  idealMinutesFor,
   unionMinutes,
   type IrogResult,
   type ResourceStandard,
 } from './engine';
+import { analyzeOperators } from './operators';
 import type {
   CalculationStatus,
   DashboardFilters,
@@ -28,7 +27,7 @@ import type {
 export interface IrogSourceData {
   sectors: Array<{ id: string; code: string; name: string }>;
   lines: Array<{ id: string; code: string; name: string; sector_id: string }>;
-  shifts: Array<{ id: string; name: string }>;
+  shifts: Array<{ id: string; name: string; code?: string | null; start_time?: string | null; end_time?: string | null; break_minutes?: number | null }>;
   products: Array<{ id: string; name: string }>;
   resources: Array<{ id: string; code: string; name: string; sector_id: string; line_id: string | null; active: boolean; schedule_mode?: string | null }>;
   events: Array<{
@@ -370,7 +369,7 @@ export function buildIrogOverview(data: IrogSourceData, filters: Partial<Dashboa
   }
 
   const resName = new Map(data.resources.map((r) => [r.id, r.name]));
-  const operatorRanking = buildOperatorRanking(events, losses, data, new Map(data.resources.map((r) => [r.id, r.code])));
+  const operatorRanking = buildOperatorRanking(events, losses, data);
   const timeline = [
     ...events.map((e) => ({ id: e.id, timestamp: e.started_at ?? `${e.production_date}T00:00:00-03:00`, machineId: e.resource_id, machineName: resName.get(e.resource_id) ?? e.resource_id, eventType: 'start' as const, title: 'Apontamento de produção', detail: `${Number(e.quantity).toLocaleString('pt-BR')} ${e.unit} · ${Number(e.net_weight_kg ?? 0).toLocaleString('pt-BR')} kg` })),
     ...downtime.map((d) => ({ id: d.id, timestamp: d.started_at ?? `${d.production_date}T00:00:00-03:00`, machineId: d.resource_id, machineName: resName.get(d.resource_id ?? '') ?? '—', eventType: 'downtime' as const, title: d.status === 'open' ? 'Parada em aberto' : 'Parada', detail: `${d.reason} · ${d.duration_minutes} min` })),
@@ -407,82 +406,11 @@ export function buildIrogOverview(data: IrogSourceData, filters: Partial<Dashboa
   };
 }
 
-/**
- * Ranking por operador (nome que vem do Iniflex em cada apontamento).
- * - Horas: união dos horários apontados pelo operador em cada máquina (apontamentos simultâneos
- *   do mesmo operador não contam em dobro; > 24 h é ignorado, como no IROG).
- * - Desempenho: minutos padrão / horas, só nos apontamentos com padrão de ciclo (mesmo padrão do IROG).
- * - Qualidade: perda atribuída ao operador que estava na máquina no horário da perda (dados da API,
- *   a partir de Nov/2026); a planilha de outubro traz a perda por máquina × dia, sem operador.
- */
+/** Ranking por operador com o Índice de Eficiência do Operador (cálculo em ./operators.ts). */
 export function buildOperatorRanking(
   events: IrogSourceData['events'],
   losses: IrogSourceData['losses'],
-  data: Pick<IrogSourceData, 'standards'>,
-  resourceCode: Map<string, string>,
+  data: Pick<IrogSourceData, 'standards' | 'shifts' | 'products' | 'resources' | 'lossReasons'>,
 ): OperatorRankingRow[] {
-  type Acc = {
-    name: string; machines: Set<string>; records: number; kg: number;
-    all: Map<string, Array<[number, number]>>; std: Map<string, Array<[number, number]>>;
-    ideal: number; withStd: number; reportOnlyLoss: boolean; lossKg: number;
-  };
-  const acc = new Map<string, Acc>();
-  const stdCache = new Map<string, ResourceStandard | null>();
-  for (const e of events) {
-    const name = e.operator_name?.trim();
-    if (!name) continue;
-    const a = acc.get(name) ?? { name, machines: new Set(), records: 0, kg: 0, all: new Map(), std: new Map(), ideal: 0, withStd: 0, reportOnlyLoss: false, lossKg: 0 };
-    acc.set(name, a);
-    a.machines.add(resourceCode.get(e.resource_id) ?? e.resource_id);
-    a.records += 1;
-    a.kg += Number(e.net_weight_kg ?? 0);
-    if (e.source !== 'iniflex_api') a.reportOnlyLoss = true;
-    const s = e.started_at ? Date.parse(e.started_at) : NaN;
-    const f = e.ended_at ? Date.parse(e.ended_at) : NaN;
-    const timed = Number.isFinite(s) && Number.isFinite(f) && f >= s && (f - s) / 60000 <= MAX_EVENT_MINUTES;
-    if (timed) {
-      if (!a.all.has(e.resource_id)) a.all.set(e.resource_id, []);
-      a.all.get(e.resource_id)!.push([s, f]);
-    }
-    const key = `${e.resource_id}|${e.product_id ?? ''}|${e.step_id ?? ''}|${e.unit}|${e.production_date}`;
-    if (!stdCache.has(key)) {
-      const list: ResourceStandard[] = data.standards
-        .filter((x) => x.resource_id === e.resource_id && inRange(e.production_date, x.valid_from, x.valid_to))
-        .map((x) => ({ productId: x.product_id, stepId: x.step_id, type: x.standard_type, value: Number(x.value), unit: x.unit, validFrom: x.valid_from, provisional: /^PROVIS/i.test(x.source ?? '') }));
-      const found = findStandard(list, e.product_id, e.step_id, e.unit);
-      stdCache.set(key, found && found.value > 0 && found.unit.trim().toLowerCase() === e.unit.trim().toLowerCase() ? found : null);
-    }
-    const std = stdCache.get(key);
-    if (std && timed && Number(e.quantity) >= 0) {
-      a.ideal += idealMinutesFor(Number(e.quantity), std);
-      a.withStd += 1;
-      if (!a.std.has(e.resource_id)) a.std.set(e.resource_id, []);
-      a.std.get(e.resource_id)!.push([s, f]);
-    }
-  }
-  // a perda vai para o operador que estava na máquina (machine_operator_name); operator_name é quem lançou
-  for (const l of losses) {
-    const a = l.machine_operator_name ? acc.get(l.machine_operator_name.trim()) : undefined;
-    if (a) a.lossKg += Number(l.weight_kg ?? 0);
-  }
-  const union = (m: Map<string, Array<[number, number]>>) =>
-    [...m.values()].reduce((t, iv) => t + unionMinutes(iv, Math.min(...iv.map((x) => x[0])), Math.max(...iv.map((x) => x[1]))), 0);
-  return [...acc.values()]
-    .map((a) => {
-      const minutes = union(a.all);
-      const stdMinutes = union(a.std);
-      return {
-        name: a.name,
-        machines: [...a.machines].sort(),
-        records: a.records,
-        workedMinutes: Math.round(minutes),
-        producedKg: Math.round(a.kg * 10) / 10,
-        kgPerHour: minutes > 0 ? Math.round((a.kg / (minutes / 60)) * 10) / 10 : null,
-        performancePercent: stdMinutes > 0 ? pct(a.ideal / stdMinutes) : null,
-        standardCoveragePercent: a.records > 0 ? Math.round((a.withStd / a.records) * 100) : 0,
-        lossKg: a.reportOnlyLoss ? null : Math.round(a.lossKg * 10) / 10,
-        qualityPercent: !a.reportOnlyLoss && a.kg > 0 ? pct((a.kg - a.lossKg) / a.kg) : null,
-      } satisfies OperatorRankingRow;
-    })
-    .sort((x, y) => y.producedKg - x.producedKg);
+  return analyzeOperators(events, losses, data).ranking;
 }

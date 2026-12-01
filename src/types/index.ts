@@ -139,15 +139,25 @@ export interface OperatorRankingRow {
   name: string;
   machines: string[];
   records: number;
+  /** Horas apontadas (união, sem contar simultâneos em dobro), em minutos. */
   workedMinutes: number;
+  /** Turnos trabalhados (≥ 60 min apontados) e seus minutos líquidos (420 por turno). */
+  shiftCount: number;
+  shiftMinutes: number;
   producedKg: number;
   kgPerHour: number | null;
-  /** Minutos padrão / horas apontadas, só nos apontamentos com padrão de ciclo. */
+  /** Minutos-meta: soma de quantidade ÷ padrão de ciclo de cada item produzido. */
+  standardMinutes: number;
+  /** Desempenho = minutos-meta ÷ horas apontadas. */
   performancePercent: number | null;
+  /** Aproveitamento do turno = horas apontadas ÷ horas de turno. */
+  utilizationPercent: number | null;
   standardCoveragePercent: number;
   /** null quando as perdas do período não têm operador (planilha de outubro). */
   lossKg: number | null;
   qualityPercent: number | null;
+  /** Índice de Eficiência do Operador = Desempenho × Aproveitamento × Qualidade. */
+  efficiencyIndexPercent: number | null;
 }
 
 export interface CatalogData {

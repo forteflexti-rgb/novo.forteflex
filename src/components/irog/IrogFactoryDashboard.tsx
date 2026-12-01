@@ -43,6 +43,7 @@ interface IrogFactoryDashboardProps {
   catalog: CatalogData;
   onOpenTvMode?: () => void;
   onDrilldown?: (target: { level: 'sector' | 'line' | 'machine'; id: string }) => void;
+  onOpenOperators?: () => void;
 }
 
 const DEFAULT_FILTERS: DashboardFilters = {
@@ -180,7 +181,7 @@ function pendingHint(reasons: string[]): string {
   return reasons.length ? 'Dados incompletos — ver memória de cálculo' : 'Sem dados no período';
 }
 
-export function IrogFactoryDashboard({ catalog, onOpenTvMode, onDrilldown }: IrogFactoryDashboardProps) {
+export function IrogFactoryDashboard({ catalog, onOpenTvMode, onDrilldown, onOpenOperators }: IrogFactoryDashboardProps) {
   const [filters, setFilters] = useState<DashboardFilters>(DEFAULT_FILTERS);
   const [overview, setOverview] = useState<IrogFactoryOverview | null>(null);
   const [loading, setLoading] = useState(true);
@@ -961,7 +962,7 @@ export function IrogFactoryDashboard({ catalog, onOpenTvMode, onDrilldown }: Iro
           </ChartCard>
 
           {/* 10. Ranking por Operador */}
-          <OperatorRankingCard rows={overview.operatorRanking ?? []} />
+          <OperatorRankingCard rows={overview.operatorRanking ?? []} onOpen={onOpenOperators} />
         </section>
       )}
 
@@ -970,58 +971,42 @@ export function IrogFactoryDashboard({ catalog, onOpenTvMode, onDrilldown }: Iro
   );
 }
 
-/** Ranking por operador: nome do operador que vem do Iniflex em cada apontamento. */
-function OperatorRankingCard({ rows }: { rows: OperatorRankingRow[] }) {
-  const hasQuality = rows.some((r) => r.qualityPercent !== null);
+/** Top 5 do Índice de Eficiência do Operador; a tela completa fica em "IROG — Operadores". */
+function OperatorRankingCard({ rows, onOpen }: { rows: OperatorRankingRow[]; onOpen?: () => void }) {
+  const top = rows.filter((r) => r.efficiencyIndexPercent !== null).slice(0, 5);
+  const max = Math.max(100, ...top.map((r) => r.efficiencyIndexPercent ?? 0));
   return (
     <div className="lg:col-span-2 bg-white border border-slate-200 rounded-xl p-5">
-      <div className="mb-3">
-        <h3 className="text-sm font-display font-bold text-[#0f2544]">10. Ranking por Operador</h3>
-        <p className="text-xs text-slate-500">
-          Operador apontado no Iniflex · horas sem contar apontamentos simultâneos em dobro · desempenho pelo mesmo padrão de ciclo do IROG
-          {hasQuality ? '' : ' · qualidade por operador disponível a partir dos dados da integração (nov/2026)'}
-        </p>
-      </div>
-      {rows.length === 0 ? (
-        <div className="h-24 flex items-center justify-center rounded-lg bg-slate-50 text-xs text-slate-500">Nenhum apontamento com operador no período.</div>
-      ) : (
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead className="text-xs text-slate-500 border-b border-slate-200">
-              <tr>
-                <th className="py-2 pr-3 text-left font-semibold">#</th>
-                <th className="py-2 pr-3 text-left font-semibold">Operador</th>
-                <th className="py-2 pr-3 text-left font-semibold">Máquinas</th>
-                <th className="py-2 pr-3 text-right font-semibold">Apont.</th>
-                <th className="py-2 pr-3 text-right font-semibold">Horas</th>
-                <th className="py-2 pr-3 text-right font-semibold">Produzido (kg)</th>
-                <th className="py-2 pr-3 text-right font-semibold">kg/h</th>
-                <th className="py-2 pr-3 text-right font-semibold">Desempenho</th>
-                <th className="py-2 text-right font-semibold">Qualidade</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {rows.map((r, i) => (
-                <tr key={r.name} className="text-slate-700">
-                  <td className="py-2 pr-3 text-slate-400 tabular-nums">{i + 1}</td>
-                  <td className="py-2 pr-3 font-medium text-[#0f2544]">{r.name}</td>
-                  <td className="py-2 pr-3 text-slate-500">{r.machines.join(', ')}</td>
-                  <td className="py-2 pr-3 text-right tabular-nums">{r.records}</td>
-                  <td className="py-2 pr-3 text-right tabular-nums">{fmtNum(Math.round(r.workedMinutes / 6) / 10)}</td>
-                  <td className="py-2 pr-3 text-right tabular-nums font-semibold">{fmtNum(Math.round(r.producedKg))}</td>
-                  <td className="py-2 pr-3 text-right tabular-nums">{r.kgPerHour === null ? '—' : fmtNum(r.kgPerHour)}</td>
-                  <td className="py-2 pr-3 text-right tabular-nums" title={`${r.standardCoveragePercent}% dos apontamentos com padrão de ciclo`}>
-                    {r.performancePercent === null ? '—' : fmtPct(r.performancePercent)}
-                    {r.performancePercent !== null && r.standardCoveragePercent < 100 && (
-                      <span className="ml-1 text-[10px] text-slate-400">({r.standardCoveragePercent}%)</span>
-                    )}
-                  </td>
-                  <td className="py-2 text-right tabular-nums">{r.qualityPercent === null ? '—' : fmtPct(r.qualityPercent)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+      <div className="mb-3 flex items-start justify-between gap-3">
+        <div>
+          <h3 className="text-sm font-display font-bold text-[#0f2544]">10. Índice de Eficiência do Operador — Top 5</h3>
+          <p className="text-xs text-slate-500">Produção contra a meta de cada item × aproveitamento do turno × qualidade</p>
         </div>
+        {onOpen && (
+          <button type="button" onClick={onOpen} className="px-3 py-1.5 text-xs font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-lg whitespace-nowrap cursor-pointer">
+            Ver todos os operadores
+          </button>
+        )}
+      </div>
+      {top.length === 0 ? (
+        <div className="h-24 flex items-center justify-center rounded-lg bg-slate-50 text-xs text-slate-500">
+          {rows.length === 0 ? 'Nenhum apontamento com operador no período.' : 'Índice disponível a partir de nov/2026 (perda por operador).'}
+        </div>
+      ) : (
+        <ol className="space-y-2.5">
+          {top.map((r, i) => (
+            <li key={r.name} className="grid grid-cols-[20px_minmax(140px,1fr)_2fr_64px] items-center gap-3 text-sm">
+              <span className="text-slate-400 tabular-nums font-semibold">{i + 1}</span>
+              <span className="truncate text-[#0f2544] font-medium" title={r.name}>
+                {r.name} <span className="text-[11px] text-slate-400 font-normal">· {r.machines.join(', ')}</span>
+              </span>
+              <span className="h-2.5 rounded-full bg-slate-100 overflow-hidden">
+                <span className="block h-full rounded-full bg-[#0f2544]" style={{ width: `${((r.efficiencyIndexPercent ?? 0) / max) * 100}%` }} />
+              </span>
+              <span className="text-right font-bold tabular-nums text-[#0f2544]">{fmtPct(r.efficiencyIndexPercent)}</span>
+            </li>
+          ))}
+        </ol>
       )}
     </div>
   );

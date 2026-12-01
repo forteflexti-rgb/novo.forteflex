@@ -84,6 +84,7 @@ test('ranking por operador: horas sem dupla contagem, desempenho pelo padrão e 
     { ...data.events[0], id: 'b1', operator_name: 'BRUNO', source: 'iniflex_report', started_at: '2026-10-05T10:00:00-03:00', ended_at: '2026-10-05T11:00:00-03:00', worked_minutes: 60, quantity: 30, net_weight_kg: 30 },
   ];
   data.losses = [{ id: 'l1', resource_id: 'r1', production_date: '2026-10-05', quantity: 9, unit: 'kg', weight_kg: 9, reason_id: null, reason_text: null, source: 'iniflex_api', created_at: '', operator_name: 'QUEM LANÇOU', machine_operator_name: 'ANA' }];
+  data.shifts = [{ id: 't1', name: '1º Turno', start_time: '06:00:00', end_time: '14:00:00', break_minutes: 60 }];
   const ov = buildIrogOverview(data, { startDate: '2026-10-05', endDate: '2026-10-05', includeDemo: true });
   const [ana, bruno] = ov.operatorRanking!;
   assert.equal(ana.name, 'ANA');
@@ -93,4 +94,40 @@ test('ranking por operador: horas sem dupla contagem, desempenho pelo padrão e 
   assert.equal(ana.qualityPercent, 95); // (180 − 9) / 180
   assert.equal(bruno.performancePercent, 50); // 30 kg em 60 min a 60 kg/h
   assert.equal(bruno.qualityPercent, null); // planilha: perda sem operador
+  // Índice de Eficiência do Operador: 1 turno de 420 min líquidos
+  assert.equal(ana.shiftCount, 1);
+  assert.equal(ana.utilizationPercent, 42.86); // 180 ÷ 420
+  assert.equal(ana.efficiencyIndexPercent, 40.71); // 100% × 42,86% × 95%
+  assert.equal(bruno.efficiencyIndexPercent, null); // só planilha: sem qualidade por operador → índice "—"
+});
+
+test('índice do operador: 3º turno que passa da meia-noite é um turno só; turno com < 60 min não conta', () => {
+  const data = base();
+  data.shifts = [
+    { id: 't1', name: 'T1', start_time: '06:00:00', end_time: '14:00:00', break_minutes: 60 },
+    { id: 't3', name: 'T3', start_time: '22:00:00', end_time: '06:00:00', break_minutes: 60 },
+  ];
+  data.events = [
+    { ...data.events[0], id: 'n1', operator_name: 'CARLA', source: 'iniflex_api', started_at: '2026-10-05T22:00:00-03:00', ended_at: '2026-10-06T06:00:00-03:00', worked_minutes: 480, quantity: 420, net_weight_kg: 420 },
+    { ...data.events[0], id: 'n2', operator_name: 'CARLA', source: 'iniflex_api', production_date: '2026-10-06', started_at: '2026-10-06T06:00:00-03:00', ended_at: '2026-10-06T06:30:00-03:00', worked_minutes: 30, quantity: 0, net_weight_kg: 0 },
+  ];
+  const ov = buildIrogOverview(data, { startDate: '2026-10-05', endDate: '2026-10-06', includeDemo: true });
+  const carla = ov.operatorRanking![0];
+  assert.equal(carla.shiftCount, 1); // T3 inteiro; os 30 min no T1 não contam turno
+  assert.equal(carla.shiftMinutes, 420);
+  assert.equal(carla.efficiencyIndexPercent, 100); // 420 kg a 60 kg/h = 420 min-meta ÷ 420 min de turno
+});
+
+test('índice do operador com planilha + API: qualidade vem da parte com perda por operador', () => {
+  const data = base();
+  data.shifts = [{ id: 't1', name: 'T1', start_time: '06:00:00', end_time: '14:00:00', break_minutes: 60 }];
+  data.events = [
+    { ...data.events[0], id: 'p1', operator_name: 'DANI', source: 'iniflex_report', production_date: '2026-10-05', started_at: '2026-10-05T06:00:00-03:00', ended_at: '2026-10-05T13:00:00-03:00', worked_minutes: 420, quantity: 420, net_weight_kg: 420 },
+    { ...data.events[0], id: 'p2', operator_name: 'DANI', source: 'iniflex_api', production_date: '2026-10-06', started_at: '2026-10-06T06:00:00-03:00', ended_at: '2026-10-06T13:00:00-03:00', worked_minutes: 420, quantity: 420, net_weight_kg: 420 },
+  ];
+  data.losses = [{ id: 'l1', resource_id: 'r1', production_date: '2026-10-06', quantity: 42, unit: 'kg', weight_kg: 42, reason_id: null, reason_text: null, source: 'iniflex_api', created_at: '', operator_name: 'X', machine_operator_name: 'DANI' }];
+  const ov = buildIrogOverview(data, { startDate: '2026-10-05', endDate: '2026-10-06', includeDemo: true });
+  const dani = ov.operatorRanking![0];
+  assert.equal(dani.qualityPercent, 90); // 42 kg de perda sobre os 420 kg da API
+  assert.equal(dani.efficiencyIndexPercent, 90); // desempenho 100% × aproveitamento 100% × qualidade 90%
 });
