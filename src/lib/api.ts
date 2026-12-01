@@ -358,10 +358,11 @@ export const api = {
 
       const records: ProductionRecord[] = (data || []).map((row: any) => ({
         ...row,
-        // Carga do Iniflex: o RPCP622 não informa o operador; operator_id é só o responsável pela carga.
+        // Carga do Iniflex: operator_id é só o responsável pela carga; os operadores reais vêm dos
+        // apontamentos (operator_names). Sem apontamento com nome (ex.: só perda), fica sem operador.
         operator_name:
           row.source === 'iniflex_report' || row.source === 'iniflex_api'
-            ? 'Iniflex (operador não informado)'
+            ? row.operator_names || 'Iniflex (operador não informado)'
             : row.operator?.full_name || '',
         sector_name: row.sector?.name || '',
         line_name: row.line?.name || '',
@@ -556,13 +557,18 @@ export const api = {
         secEntry.losses += r.loss_quantity;
         sectorMap.set(secName, secEntry);
 
-        // Employee
-        const empName = r.operator_name || 'Operador Indefinido';
-        const empEntry = employeeMap.get(empName) || { realized: 0, approved: 0, losses: 0 };
-        empEntry.realized += r.produced_quantity;
-        empEntry.approved += r.approved_quantity;
-        empEntry.losses += r.loss_quantity;
-        employeeMap.set(empName, empEntry);
+        // Employee — registro do Iniflex com vários operadores: divide pelo peso de cada um
+        const shares =
+          r.operator_breakdown && r.operator_breakdown.length > 0 && r.produced_quantity > 0
+            ? r.operator_breakdown.map((o) => ({ name: o.name, f: Number(o.kg) / r.produced_quantity }))
+            : [{ name: r.operator_name || 'Operador Indefinido', f: 1 }];
+        for (const sh of shares) {
+          const empEntry = employeeMap.get(sh.name) || { realized: 0, approved: 0, losses: 0 };
+          empEntry.realized += r.produced_quantity * sh.f;
+          empEntry.approved += r.approved_quantity * sh.f;
+          empEntry.losses += r.loss_quantity * sh.f;
+          employeeMap.set(sh.name, empEntry);
+        }
 
         // Product
         const prodName = r.product_name || 'Produto';
@@ -624,12 +630,14 @@ export const api = {
         losses: Math.round(v.losses),
       }));
 
-      const byEmployee = Array.from(employeeMap.entries()).map(([name, v]) => ({
-        name,
-        realized: Math.round(v.realized),
-        approved: Math.round(v.approved),
-        losses: Math.round(v.losses),
-      }));
+      const byEmployee = Array.from(employeeMap.entries())
+        .map(([name, v]) => ({
+          name,
+          realized: Math.round(v.realized),
+          approved: Math.round(v.approved),
+          losses: Math.round(v.losses),
+        }))
+        .sort((a, b) => b.realized - a.realized);
 
       const byProduct = Array.from(productMap.entries()).map(([name, v]) => ({
         name,

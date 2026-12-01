@@ -129,6 +129,25 @@ export interface ProductionRecord {
   resource_id?: string | null;
   machine_name?: string | null;
   order_number?: string | null;
+  /** Operadores do registro (Iniflex), do maior para o menor volume. */
+  operator_names?: string | null;
+  operator_breakdown?: Array<{ name: string; kg: number; minutes: number }> | null;
+}
+
+/** Linha do ranking por operador (painel IROG e relatório 12). */
+export interface OperatorRankingRow {
+  name: string;
+  machines: string[];
+  records: number;
+  workedMinutes: number;
+  producedKg: number;
+  kgPerHour: number | null;
+  /** Minutos padrão / horas apontadas, só nos apontamentos com padrão de ciclo. */
+  performancePercent: number | null;
+  standardCoveragePercent: number;
+  /** null quando as perdas do período não têm operador (planilha de outubro). */
+  lossKg: number | null;
+  qualityPercent: number | null;
 }
 
 export interface CatalogData {
@@ -542,6 +561,7 @@ export interface IrogFactoryOverview {
     title: string;
     detail: string;
   }>;
+  operatorRanking?: OperatorRankingRow[];
   demoRecordsCount: number;
   /** Quantos padrões de ciclo em uso são PROVISÓRIOS (ritmo demonstrado), não oficiais da engenharia. */
   provisionalStandards?: number;

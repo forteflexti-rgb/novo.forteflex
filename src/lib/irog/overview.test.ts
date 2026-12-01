@@ -75,3 +75,22 @@ test('dados demonstrativos ficam de fora quando includeDemo = false', () => {
   const ov = buildIrogOverview(data, { startDate: '2026-10-05', endDate: '2026-10-05', includeDemo: false });
   assert.equal(ov.factory.producedQuantity, 0);
 });
+
+test('ranking por operador: horas sem dupla contagem, desempenho pelo padrão e qualidade só com perda atribuída', () => {
+  const data = base();
+  data.events = [
+    { ...data.events[0], id: 'a1', operator_name: 'ANA', source: 'iniflex_api', started_at: '2026-10-05T06:00:00-03:00', ended_at: '2026-10-05T08:00:00-03:00', worked_minutes: 120, quantity: 120, net_weight_kg: 120 },
+    { ...data.events[0], id: 'a2', operator_name: 'ANA', source: 'iniflex_api', started_at: '2026-10-05T07:00:00-03:00', ended_at: '2026-10-05T09:00:00-03:00', worked_minutes: 120, quantity: 60, net_weight_kg: 60 },
+    { ...data.events[0], id: 'b1', operator_name: 'BRUNO', source: 'iniflex_report', started_at: '2026-10-05T10:00:00-03:00', ended_at: '2026-10-05T11:00:00-03:00', worked_minutes: 60, quantity: 30, net_weight_kg: 30 },
+  ];
+  data.losses = [{ id: 'l1', resource_id: 'r1', production_date: '2026-10-05', quantity: 9, unit: 'kg', weight_kg: 9, reason_id: null, reason_text: null, source: 'iniflex_api', created_at: '', operator_name: 'QUEM LANÇOU', machine_operator_name: 'ANA' }];
+  const ov = buildIrogOverview(data, { startDate: '2026-10-05', endDate: '2026-10-05', includeDemo: true });
+  const [ana, bruno] = ov.operatorRanking!;
+  assert.equal(ana.name, 'ANA');
+  assert.equal(ana.workedMinutes, 180); // 06–09h, sobreposição 07–08h conta uma vez
+  assert.equal(ana.producedKg, 180);
+  assert.equal(ana.performancePercent, 100); // 180 kg a 60 kg/h = 180 min padrão / 180 min
+  assert.equal(ana.qualityPercent, 95); // (180 − 9) / 180
+  assert.equal(bruno.performancePercent, 50); // 30 kg em 60 min a 60 kg/h
+  assert.equal(bruno.qualityPercent, null); // planilha: perda sem operador
+});

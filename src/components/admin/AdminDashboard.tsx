@@ -512,7 +512,8 @@ export function AdminDashboard({ catalog, onOpenTvMode }: AdminDashboardProps) {
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={charts.byEmployee}>
                   <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                  <XAxis dataKey="name" tick={{ fontSize: 11, fill: '#64748b' }} />
+                  {/* nomes do Iniflex são completos: no eixo, primeiro e último nome */}
+                  <XAxis dataKey="name" tick={{ fontSize: 10, fill: '#64748b' }} interval={0} tickFormatter={(n: string) => { const p = String(n).trim().split(/\s+/); return p.length > 1 ? `${p[0]} ${p[p.length - 1]}` : String(n); }} />
                   <YAxis tick={{ fontSize: 11, fill: '#64748b' }} />
                   <Tooltip />
                   <Legend wrapperStyle={{ fontSize: 12 }} />

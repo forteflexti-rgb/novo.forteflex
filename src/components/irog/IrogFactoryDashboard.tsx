@@ -31,6 +31,7 @@ import {
 } from 'lucide-react';
 import { api } from '../../lib/api';
 import type {
+  OperatorRankingRow,
   CatalogData,
   DashboardFilters,
   IrogEntityMetrics,
@@ -958,10 +959,70 @@ export function IrogFactoryDashboard({ catalog, onOpenTvMode, onDrilldown }: Iro
               <Area type="monotone" dataKey="realized" name="Realizado" stroke="#2563eb" strokeWidth={2} fill="#3b82f6" fillOpacity={0.2} isAnimationActive={false} />
             </AreaChart>
           </ChartCard>
+
+          {/* 10. Ranking por Operador */}
+          <OperatorRankingCard rows={overview.operatorRanking ?? []} />
         </section>
       )}
 
       <IrogCalculationMemoryModal entity={memoryEntity} onClose={() => setMemoryEntity(null)} />
+    </div>
+  );
+}
+
+/** Ranking por operador: nome do operador que vem do Iniflex em cada apontamento. */
+function OperatorRankingCard({ rows }: { rows: OperatorRankingRow[] }) {
+  const hasQuality = rows.some((r) => r.qualityPercent !== null);
+  return (
+    <div className="lg:col-span-2 bg-white border border-slate-200 rounded-xl p-5">
+      <div className="mb-3">
+        <h3 className="text-sm font-display font-bold text-[#0f2544]">10. Ranking por Operador</h3>
+        <p className="text-xs text-slate-500">
+          Operador apontado no Iniflex · horas sem contar apontamentos simultâneos em dobro · desempenho pelo mesmo padrão de ciclo do IROG
+          {hasQuality ? '' : ' · qualidade por operador disponível a partir dos dados da integração (nov/2026)'}
+        </p>
+      </div>
+      {rows.length === 0 ? (
+        <div className="h-24 flex items-center justify-center rounded-lg bg-slate-50 text-xs text-slate-500">Nenhum apontamento com operador no período.</div>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead className="text-xs text-slate-500 border-b border-slate-200">
+              <tr>
+                <th className="py-2 pr-3 text-left font-semibold">#</th>
+                <th className="py-2 pr-3 text-left font-semibold">Operador</th>
+                <th className="py-2 pr-3 text-left font-semibold">Máquinas</th>
+                <th className="py-2 pr-3 text-right font-semibold">Apont.</th>
+                <th className="py-2 pr-3 text-right font-semibold">Horas</th>
+                <th className="py-2 pr-3 text-right font-semibold">Produzido (kg)</th>
+                <th className="py-2 pr-3 text-right font-semibold">kg/h</th>
+                <th className="py-2 pr-3 text-right font-semibold">Desempenho</th>
+                <th className="py-2 text-right font-semibold">Qualidade</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {rows.map((r, i) => (
+                <tr key={r.name} className="text-slate-700">
+                  <td className="py-2 pr-3 text-slate-400 tabular-nums">{i + 1}</td>
+                  <td className="py-2 pr-3 font-medium text-[#0f2544]">{r.name}</td>
+                  <td className="py-2 pr-3 text-slate-500">{r.machines.join(', ')}</td>
+                  <td className="py-2 pr-3 text-right tabular-nums">{r.records}</td>
+                  <td className="py-2 pr-3 text-right tabular-nums">{fmtNum(Math.round(r.workedMinutes / 6) / 10)}</td>
+                  <td className="py-2 pr-3 text-right tabular-nums font-semibold">{fmtNum(Math.round(r.producedKg))}</td>
+                  <td className="py-2 pr-3 text-right tabular-nums">{r.kgPerHour === null ? '—' : fmtNum(r.kgPerHour)}</td>
+                  <td className="py-2 pr-3 text-right tabular-nums" title={`${r.standardCoveragePercent}% dos apontamentos com padrão de ciclo`}>
+                    {r.performancePercent === null ? '—' : fmtPct(r.performancePercent)}
+                    {r.performancePercent !== null && r.standardCoveragePercent < 100 && (
+                      <span className="ml-1 text-[10px] text-slate-400">({r.standardCoveragePercent}%)</span>
+                    )}
+                  </td>
+                  <td className="py-2 text-right tabular-nums">{r.qualityPercent === null ? '—' : fmtPct(r.qualityPercent)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
     </div>
   );
 }

@@ -47,7 +47,7 @@ const REPORT_CATALOG: Array<{ id: ReportId; title: string; subtitle: string }> =
   { id: 'r09_planned_vs_unplanned', title: '09. Paradas Programadas vs Não Programadas', subtitle: 'Impacto na disponibilidade do IROG' },
   { id: 'r10_losses', title: '10. Perdas por Motivo, Produto e Setor', subtitle: 'Detalhamento completo de refugos e retrabalhos' },
   { id: 'r11_by_shift', title: '11. Produção e IROG por Turno', subtitle: 'Resultado consolidado entre turnos operacionais' },
-  { id: 'r12_by_operator', title: '12. Produção por Operador', subtitle: 'Apontamentos, volumes aprovados e perdas por funcionário' },
+  { id: 'r12_by_operator', title: '12. Ranking por Operador', subtitle: 'Operador do Iniflex: máquinas, horas, kg produzidos, kg/h, desempenho e qualidade' },
   { id: 'r13_by_product_op', title: '13. Produção por Produto / Ordem (OP)', subtitle: 'Volumes fabricados por item e ordem de produção' },
   { id: 'r14_goals_adherence', title: '14. Metas vs Realizado (Aderência)', subtitle: 'Comparativo frente às metas de IROG e volume' },
 ];
@@ -248,23 +248,22 @@ export function AdminReportsView({ catalog }: AdminReportsViewProps) {
             s.realized,
           ]),
         };
-      case 'r12_by_operator': {
-        const map = new Map<string, { planned: number; produced: number; approved: number; loss: number; count: number }>();
-        for (const r of records) {
-          const name = r.operator_name || r.operator_id;
-          const e = map.get(name) || { planned: 0, produced: 0, approved: 0, loss: 0, count: 0 };
-          e.planned += r.planned_quantity;
-          e.produced += r.produced_quantity;
-          e.approved += r.approved_quantity;
-          e.loss += r.loss_quantity;
-          e.count += 1;
-          map.set(name, e);
-        }
+      case 'r12_by_operator':
+        // Operador vindo do Iniflex em cada apontamento (mesmo cálculo do ranking do painel IROG)
         return {
-          columns: ['Operador', 'Apontamentos', 'Planejado', 'Produzido', 'Aprovado', 'Perdas'],
-          rows: Array.from(map.entries()).map(([name, v]) => [name, v.count, v.planned, v.produced, v.approved, v.loss]),
+          columns: ['Operador', 'Máquinas', 'Apontamentos', 'Horas', 'Produzido (kg)', 'kg/h', 'Desempenho', 'Perdas (kg)', 'Qualidade'],
+          rows: (overview.operatorRanking ?? []).map((o) => [
+            o.name,
+            o.machines.join(', '),
+            o.records,
+            (o.workedMinutes / 60).toFixed(1).replace('.', ','),
+            Math.round(o.producedKg),
+            o.kgPerHour === null ? '—' : o.kgPerHour.toFixed(1).replace('.', ','),
+            o.performancePercent === null ? '—' : fmtPct(o.performancePercent),
+            o.lossKg === null ? '—' : o.lossKg,
+            o.qualityPercent === null ? '—' : fmtPct(o.qualityPercent),
+          ]),
         };
-      }
       case 'r13_by_product_op': {
         const map = new Map<string, { sku: string; op: string; planned: number; produced: number; approved: number; loss: number }>();
         for (const r of records) {

@@ -535,6 +535,7 @@ export function TvProjectionView({ catalog, onExit }: TvProjectionViewProps) {
                       <th className="px-4 py-2.5">Data / Turno</th>
                       <th className="px-4 py-2.5">Setor / Máquina</th>
                       <th className="px-4 py-2.5">Produto</th>
+                      <th className="px-4 py-2.5">Operador</th>
                       <th className="px-4 py-2.5 text-right">Realizado</th>
                       <th className="px-4 py-2.5 text-right">Perdas</th>
                       <th className="px-4 py-2.5 text-right">Parada</th>
@@ -550,6 +551,7 @@ export function TvProjectionView({ catalog, onExit }: TvProjectionViewProps) {
                           {r.sector_name} · {r.machine_name || r.line_name}
                         </td>
                         <td className="px-4 py-2.5 text-white font-medium">{r.product_name}</td>
+                        <td className="px-4 py-2.5 text-slate-200">{r.operator_names || '—'}</td>
                         <td className="px-4 py-2.5 text-right font-mono tabular-nums font-bold text-blue-300">
                           {fmtNum(r.produced_quantity)} {r.unit_of_measure}
                         </td>
