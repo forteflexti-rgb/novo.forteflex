@@ -174,7 +174,7 @@ export async function getDowntimes(filters?: { machineId?: string; status?: 'ope
         shift_id: d.shift_id, shift_name: d.shift?.name ?? 'Turno não informado', reason_id: d.reason_id, reason: d.reason_ref?.name ?? d.reason,
         category: d.reason_ref?.category ?? (d.reason_id ? null : 'Sem classificação'), is_planned: planned, counts_for_availability: !planned,
         duration_minutes: d.duration_minutes, production_date: d.production_date, start_at: d.started_at, end_at: d.ended_at, status: d.status, description: d.description,
-        recorded_by: d.recorded_by, recorded_by_name: d.recorder?.full_name ?? (d.source === 'iniflex_report' ? 'Iniflex (RPCP019)' : null), created_at: d.created_at,
+        recorded_by: d.recorded_by, recorded_by_name: d.recorder?.full_name ?? iniflexOrigin(d.source, 'RPCP019') ?? null, created_at: d.created_at,
       } satisfies DowntimeEvent;
     }),
   };
@@ -221,6 +221,13 @@ export async function closeDowntime(id: string, payload?: { end_at?: string; dur
   return { closed: true, duration_minutes: minutes };
 }
 
+/** Rótulo de origem para registros sem usuário: planilha (relatório) ou API do Iniflex. */
+function iniflexOrigin(source: string | null | undefined, report: string): string | undefined {
+  if (source === 'iniflex_report') return `Iniflex (${report})`;
+  if (source === 'iniflex_api') return 'Iniflex (integração automática)';
+  return undefined;
+}
+
 // ---------------------------------------------------------------------------
 // Perdas
 // ---------------------------------------------------------------------------
@@ -244,9 +251,9 @@ export async function getLosses(filters?: { includeDemo?: boolean }): Promise<{ 
       line_name: l.resource?.line_id ? lName.get(l.resource.line_id) : null, machine_id: l.resource_id, machine_name: l.resource?.name,
       product_id: l.product_id ?? '', product_name: l.product?.name ?? (l.source === 'iniflex_report' ? 'Vários (perda diária do recurso)' : undefined),
       product_sku: l.product?.sku, production_order_id: l.order_id, order_number: l.order?.order_number ?? null, reason_id: l.reason_id,
-      category: l.reason?.category ?? 'Sem classificação', reason_name: l.reason?.name ?? l.reason_text ?? (l.source === 'iniflex_report' ? 'Perda apontada no Iniflex (RPCP019)' : 'Sem motivo'),
+      category: l.reason?.category ?? 'Sem classificação', reason_name: l.reason?.name ?? l.reason_text ?? (l.source === 'iniflex_report' ? 'Perda apontada no Iniflex (RPCP019)' : l.source === 'iniflex_api' ? 'Perda apontada no Iniflex' : 'Sem motivo'),
       quantity: Number(l.weight_kg ?? l.quantity ?? 0), unit_of_measure: l.weight_kg !== null ? 'kg' : l.unit ?? '', notes: l.notes,
-      is_demo: l.source === 'demo', recorded_by: l.recorded_by ?? '', recorded_by_name: l.recorder?.full_name ?? (l.source === 'iniflex_report' ? 'Iniflex (RPCP019)' : undefined),
+      is_demo: l.source === 'demo', recorded_by: l.recorded_by ?? '', recorded_by_name: l.recorder?.full_name ?? iniflexOrigin(l.source, 'RPCP019'),
       created_at: l.created_at,
     })),
   };

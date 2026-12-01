@@ -1,0 +1,363 @@
+#!/usr/bin/env node
+/**
+ * Agente de sincronização Iniflex → Supabase (IROG FORTEFLEX)
+ *
+ * Roda num PC/servidor DENTRO da rede da fábrica. Busca os apontamentos na API
+ * do Iniflex e envia os registros crus para a função public.iniflex_ingest()
+ * do Supabase, que converte para as tabelas do IROG.
+ *
+ * Sem dependências: precisa apenas do Node.js 18 ou mais novo.
+ *
+ *   node sync.mjs testar                     confere acesso ao Iniflex e ao Supabase
+ *   node sync.mjs uma-vez                    sincroniza a janela recente (LOOKBACK_DAYS)
+ *   node sync.mjs carga 2026-11-01 2026-11-30   carga de um período
+ *   node sync.mjs rodar                      fica rodando a cada INTERVAL_MINUTES
+ *
+ * Com GRAVAR=nao (padrão) nada é enviado ao Supabase: os dados vão para ./saida/
+ * para conferência.
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const DIR = path.dirname(fileURLToPath(import.meta.url));
+const COMMANDS = {
+  producao: 'EXP_AP_PRODUCAO_V1',
+  parada: 'EXP_AP_PARADA_V1',
+  perda: 'EXP_AP_PERDA_V1',
+  motivos: 'EXP_MOTIVO_PARADA_V1',
+  produtos: 'EXP_PRODUTOS_V1',
+};
+// Resposta do Iniflex quando o comando não está liberado no grupo da PINT002
+const NOT_ENABLED = /Não foi passado o comando a ser executado/i;
+
+// ---------------------------------------------------------------- configuração
+function loadEnv(file) {
+  const out = {};
+  if (!fs.existsSync(file)) return out;
+  for (const line of fs.readFileSync(file, 'utf8').split(/\r?\n/)) {
+    const m = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*?)\s*$/);
+    if (m && !line.trimStart().startsWith('#')) out[m[1]] = m[2].replace(/^["']|["']$/g, '');
+  }
+  return out;
+}
+const env = { ...loadEnv(path.join(DIR, '.env')), ...process.env };
+const cfg = {
+  iniflexUrl: env.INIFLEX_URL || 'http://10.1.47.250:8000/api/v1/runtime/endpoint/integracao/iniflex/json',
+  tokenFile: env.INIFLEX_TOKEN_FILE || '',
+  token: env.INIFLEX_TOKEN || '',
+  empresa: Number(env.INIFLEX_EMPRESA || 0),
+  dateFormat: env.INIFLEX_DATE_FORMAT || 'DD/MM/YYYY',
+  supabaseUrl: (env.SUPABASE_URL || '').replace(/\/$/, ''),
+  anonKey: env.SUPABASE_ANON_KEY || '',
+  agentId: env.AGENT_ID || '',
+  agentSecret: env.AGENT_SECRET || '',
+  startDate: env.START_DATE || '2026-11-01',
+  lookbackDays: Number(env.LOOKBACK_DAYS || 3),
+  marginDays: Number(env.MARGEM_DIAS || 2),
+  intervalMinutes: Number(env.INTERVAL_MINUTES || 10),
+  removeMissing: /^(sim|true|1)$/i.test(env.REMOVER_APAGADOS || ''),
+  commit: /^(sim|true|1)$/i.test(env.GRAVAR || ''),
+};
+if (!cfg.token && cfg.tokenFile && fs.existsSync(cfg.tokenFile)) {
+  cfg.token = fs.readFileSync(cfg.tokenFile, 'utf8').replace(/\s+/g, '');
+}
+
+// ---------------------------------------------------------------------- log
+const LOG_DIR = path.join(DIR, 'logs');
+fs.mkdirSync(LOG_DIR, { recursive: true });
+function log(...parts) {
+  const now = new Date();
+  const line = `[${now.toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' })}] ${parts.join(' ')}`;
+  console.log(line);
+  fs.appendFileSync(path.join(LOG_DIR, `sync-${isoDate(now)}.log`), line + '\n');
+}
+
+// -------------------------------------------------------------------- datas
+function isoDate(d) {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(d); // YYYY-MM-DD
+}
+function addDays(iso, n) {
+  const d = new Date(iso + 'T12:00:00Z');
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+function fmtIniflex(iso) {
+  const [y, m, d] = iso.split('-');
+  return cfg.dateFormat.replace('YYYY', y).replace('MM', m).replace('DD', d);
+}
+function daysBetween(a, b) {
+  const out = [];
+  for (let d = a; d <= b; d = addDays(d, 1)) out.push(d);
+  return out;
+}
+
+// ------------------------------------------------------------------ Iniflex
+async function iniflex(grupoComando, filtros = {}) {
+  // O catálogo de produtos usa outro tipo de comando e não leva empresa (ver documentação Projedata)
+  const body = grupoComando === COMMANDS.produtos
+    ? { tipoComando: 'ASDCOMANDO', grupoComando, ...filtros }
+    : { tipoComando: 'ASDCOMANDOJSONTMP', grupoComando, empresa: cfg.empresa, ...filtros };
+  let lastErr;
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    try {
+      const res = await fetch(cfg.iniflexUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${cfg.token}` },
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(120_000),
+      });
+      const text = await res.text();
+      let json;
+      try { json = JSON.parse(text); } catch { throw new Error(`Resposta não é JSON (HTTP ${res.status}): ${text.slice(0, 200)}`); }
+      if (res.status === 401 || json?.retorno === 'Erro ao validar acesso!') {
+        // erro de acesso não adianta repetir
+        throw Object.assign(new Error(`Acesso negado pelo Iniflex: ${String(json.detalhes || '').split('Caused by')[0].trim()}`), { fatal: true });
+      }
+      if (NOT_ENABLED.test(String(json?.detalhes || ''))) {
+        throw Object.assign(new Error('comando não liberado no grupo de integração (PINT002)'), { notEnabled: true });
+      }
+      if (!res.ok) throw new Error(`HTTP ${res.status}: ${text.slice(0, 300)}`);
+      if (json && !Array.isArray(json) && json.erro) throw Object.assign(new Error(`Iniflex retornou erro: ${JSON.stringify(json.erro)}`), { fatal: true });
+      if (!Array.isArray(json)) {
+        // algumas consultas podem embrulhar a lista; aceita o primeiro array encontrado
+        const arr = Object.values(json || {}).find(Array.isArray);
+        if (arr) return arr;
+        throw new Error(`Formato inesperado: ${text.slice(0, 300)}`);
+      }
+      return json;
+    } catch (e) {
+      lastErr = e;
+      if (e.fatal || e.notEnabled) break;
+      if (attempt < 3) await new Promise((r) => setTimeout(r, attempt * 5000));
+    }
+  }
+  throw lastErr;
+}
+
+// ----------------------------------------------------------------- Supabase
+async function rpc(fn, args) {
+  const res = await fetch(`${cfg.supabaseUrl}/rest/v1/rpc/${fn}`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      apikey: cfg.anonKey,
+      Authorization: `Bearer ${cfg.anonKey}`,
+    },
+    body: JSON.stringify(args),
+    signal: AbortSignal.timeout(120_000),
+  });
+  const text = await res.text();
+  if (!res.ok) throw new Error(`Supabase ${fn} HTTP ${res.status}: ${text.slice(0, 400)}`);
+  return text ? JSON.parse(text) : null;
+}
+async function logFailure(command, start, end, error) {
+  if (!cfg.commit) return;
+  try {
+    await rpc('iniflex_log_run', {
+      p_agent_id: cfg.agentId, p_secret: cfg.agentSecret, p_command: command, p_status: 'failed',
+      p_period_start: start, p_period_end: end, p_detail: { erro: String(error?.message || error) },
+    });
+  } catch (e) {
+    log('  (não foi possível registrar a falha no Supabase:', e.message + ')');
+  }
+}
+async function send(command, start, end, records) {
+  if (!cfg.commit) {
+    const outDir = path.join(DIR, 'saida');
+    fs.mkdirSync(outDir, { recursive: true });
+    const file = path.join(outDir, `${command}_${start}${end && end !== start ? '_' + end : ''}.json`);
+    fs.writeFileSync(file, JSON.stringify(records, null, 2));
+    return { status: 'prévia', recebidos: records.length, arquivo: path.relative(DIR, file) };
+  }
+  const r = await rpc('iniflex_ingest', {
+    p_agent_id: cfg.agentId, p_secret: cfg.agentSecret, p_command: command, p_empresa: cfg.empresa,
+    p_period_start: start, p_period_end: end, p_records: records, p_remove_missing: cfg.removeMissing,
+  });
+  return r;
+}
+function summary(r) {
+  if (r.arquivo) return `${r.recebidos} registros → ${r.arquivo}`;
+  const avisos = (r.avisos || []).length;
+  return `${r.status}: recebidos ${r.recebidos}, novos ${r.inseridos}, alterados ${r.atualizados}, sem mudança ${r.sem_mudanca}, ignorados ${r.ignorados}, erros ${r.erros}${r.removidos ? `, removidos ${r.removidos}` : ''}${avisos ? ` (${avisos} avisos)` : ''}`;
+}
+
+// ------------------------------------------------------------------- tarefas
+function checkConfig({ needSupabase }) {
+  const miss = [];
+  if (!cfg.token) miss.push('INIFLEX_TOKEN_FILE (arquivo com a chave da PINT002)');
+  if (!cfg.empresa) miss.push('INIFLEX_EMPRESA');
+  if (needSupabase) {
+    if (!cfg.supabaseUrl) miss.push('SUPABASE_URL');
+    if (!cfg.anonKey) miss.push('SUPABASE_ANON_KEY');
+    if (!cfg.agentId) miss.push('AGENT_ID');
+    if (!cfg.agentSecret) miss.push('AGENT_SECRET');
+  }
+  if (miss.length) {
+    log('Configuração incompleta no .env:', miss.join(', '));
+    process.exit(2);
+  }
+}
+
+async function syncRange(start, end) {
+  log(`Sincronizando ${start} a ${end} — empresa ${cfg.empresa} — ${cfg.commit ? 'GRAVANDO no Supabase' : 'PRÉVIA (nada é gravado)'}`);
+  let failures = 0;
+
+  // motivos de parada primeiro: definem o que é parada planejada (opcional)
+  try {
+    const motivos = await iniflex(COMMANDS.motivos, { lista_etapas: 'N' });
+    log(`  motivos de parada: ${summary(await send(COMMANDS.motivos, null, null, motivos))}`);
+  } catch (e) {
+    if (e.notEnabled) {
+      log('  motivos de parada: não liberado na PINT002 — paradas sem classificação contam como não planejadas');
+    } else {
+      failures++;
+      log('  motivos de parada: FALHA —', e.message);
+      await logFailure(COMMANDS.motivos, null, null, e);
+      if (e.fatal) return failures;
+    }
+  }
+
+  // Blocos de até 7 dias (consultas leves, recomendação da Projedata).
+  // No Iniflex o apontamento só volta se INÍCIO e FIM estiverem em [data_inicio, data_fim):
+  // o 3º turno atravessa a meia-noite, então cada bloco é pedido com MARGEM_DIAS para
+  // trás e para a frente. A chave única (sequencial) evita duplicar o que vier repetido.
+  const productKeys = new Set();
+  const days = daysBetween(start, end);
+  for (let i = 0; i < days.length; i += 7) {
+    const bStart = days[i];
+    const bEnd = days[Math.min(i + 6, days.length - 1)];
+    const filtros = {
+      data_inicio: fmtIniflex(addDays(bStart, -cfg.marginDays)),
+      data_fim: fmtIniflex(addDays(bEnd, 1 + cfg.marginDays)),
+    };
+    const label = bStart === bEnd ? bStart : `${bStart} a ${bEnd}`;
+    for (const [nome, cmd] of [['produção', COMMANDS.producao], ['paradas', COMMANDS.parada], ['perdas', COMMANDS.perda]]) {
+      try {
+        const extra = cmd === COMMANDS.producao ? { exibir_lotes: 'N' } : {};
+        const rows = await iniflex(cmd, { ...filtros, ...extra });
+        for (const r of rows) if (r.produto) productKeys.add(`${r.produto}/${r.versao ?? '0'}`);
+        log(`  ${label} ${nome}: ${summary(await send(cmd, bStart, bEnd, rows))}`);
+      } catch (e) {
+        failures++;
+        log(`  ${label} ${nome}: FALHA —`, e.message);
+        await logFailure(cmd, bStart, bEnd, e);
+        if (e.fatal) return failures;
+      }
+    }
+    // registros diários (TV, relatórios, lista de registros) do bloco + margem
+    if (cfg.commit) {
+      const rFrom = addDays(bStart, -cfg.marginDays);
+      const rTo = addDays(bEnd, cfg.marginDays);
+      try {
+        const r = await rpc('iniflex_refresh_records', { p_agent_id: cfg.agentId, p_secret: cfg.agentSecret, p_from: rFrom, p_to: rTo });
+        log(`  ${label} registros diários: ${r.criados} montados (${r.paradas_vinculadas} com parada vinculada)`);
+      } catch (e) {
+        failures++;
+        log(`  ${label} registros diários: FALHA —`, e.message);
+        await logFailure('REGISTROS_DIARIOS', rFrom, rTo, e);
+      }
+    }
+  }
+
+  // descrições dos produtos apontados (só dá nome aos produtos criados pela API)
+  if (productKeys.size) {
+    try {
+      const keys = [...productKeys];
+      const rows = [];
+      for (let i = 0; i < keys.length; i += 50) {
+        rows.push(...await iniflex(COMMANDS.produtos, { data_alteracao: '01/01/2000 00:00:00', $produto: keys.slice(i, i + 50) }));
+      }
+      const unique = [...new Map(rows.map((r) => [r.produto, r])).values()];
+      log(`  produtos: ${summary(await send(COMMANDS.produtos, start, end, unique))}`);
+    } catch (e) {
+      if (e.notEnabled) log('  produtos: catálogo não liberado na PINT002 — produtos novos ficam com o código como nome');
+      else { failures++; log('  produtos: FALHA —', e.message); await logFailure(COMMANDS.produtos, start, end, e); }
+    }
+  }
+
+  log(failures ? `Concluído com ${failures} falha(s).` : 'Concluído.');
+  return failures;
+}
+
+async function testar() {
+  checkConfig({ needSupabase: false });
+  log('Teste de acesso ao Iniflex em', cfg.iniflexUrl);
+  try {
+    const hoje = isoDate(new Date());
+    const ontem = addDays(hoje, -1);
+    for (const [nome, cmd, extra] of [
+      ['produção', COMMANDS.producao, { exibir_lotes: 'N' }],
+      ['paradas', COMMANDS.parada, {}],
+      ['perdas', COMMANDS.perda, {}],
+    ]) {
+      const rows = await iniflex(cmd, { data_inicio: fmtIniflex(ontem), data_fim: fmtIniflex(addDays(hoje, 1)), ...extra });
+      log(`  OK — ${rows.length} apontamentos de ${nome} entre ${ontem} e ${hoje}.`);
+    }
+    for (const [nome, cmd, filtros] of [
+      ['motivos de parada', COMMANDS.motivos, { lista_etapas: 'N' }],
+      ['catálogo de produtos', COMMANDS.produtos, { data_alteracao: fmtIniflex(ontem) + ' 00:00:00' }],
+    ]) {
+      try {
+        const rows = await iniflex(cmd, filtros);
+        log(`  OK — ${nome}: ${rows.length} registros.`);
+      } catch (e) {
+        log(`  AVISO — ${nome}: ${e.message}`);
+      }
+    }
+  } catch (e) {
+    log('  FALHA no Iniflex —', e.message);
+  }
+  if (cfg.supabaseUrl && cfg.anonKey && cfg.agentId && cfg.agentSecret) {
+    try {
+      await rpc('iniflex_log_run', {
+        p_agent_id: cfg.agentId, p_secret: cfg.agentSecret, p_command: 'TESTE', p_status: 'success',
+        p_period_start: null, p_period_end: null, p_detail: { teste: true },
+      });
+      log('  OK — Supabase aceitou o agente', cfg.agentId);
+    } catch (e) {
+      log('  FALHA no Supabase —', e.message);
+    }
+  } else {
+    log('  (Supabase não configurado — teste pulado)');
+  }
+}
+
+function recentWindow() {
+  const today = isoDate(new Date());
+  const from = addDays(today, -cfg.lookbackDays);
+  return [from < cfg.startDate ? cfg.startDate : from, today];
+}
+
+// ---------------------------------------------------------------------- main
+const [cmd = 'uma-vez', a1, a2] = process.argv.slice(2);
+try {
+  if (cmd === 'testar') {
+    await testar();
+  } else if (cmd === 'uma-vez') {
+    checkConfig({ needSupabase: cfg.commit });
+    const [s, e] = recentWindow();
+    process.exitCode = (await syncRange(s, e)) ? 1 : 0;
+  } else if (cmd === 'carga') {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(a1 || '') || !/^\d{4}-\d{2}-\d{2}$/.test(a2 || '')) {
+      console.error('Uso: node sync.mjs carga AAAA-MM-DD AAAA-MM-DD');
+      process.exit(2);
+    }
+    checkConfig({ needSupabase: cfg.commit });
+    process.exitCode = (await syncRange(a1, a2)) ? 1 : 0;
+  } else if (cmd === 'rodar') {
+    checkConfig({ needSupabase: cfg.commit });
+    log(`Agente em execução contínua a cada ${cfg.intervalMinutes} min. Ctrl+C para parar.`);
+    for (;;) {
+      const [s, e] = recentWindow();
+      await syncRange(s, e).catch((err) => log('Erro inesperado:', err.message));
+      await new Promise((r) => setTimeout(r, cfg.intervalMinutes * 60_000));
+    }
+  } else {
+    console.error('Comandos: testar | uma-vez | carga INICIO FIM | rodar');
+    process.exit(2);
+  }
+} catch (e) {
+  log('Erro inesperado:', e.stack || e.message);
+  process.exit(1);
+}

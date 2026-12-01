@@ -359,7 +359,7 @@ export function buildIrogOverview(data: IrogSourceData, filters: Partial<Dashboa
   const lsReason = new Map<string, { reason: string; category: string; quantity: number }>();
   for (const l of losses) {
     const r = l.reason_id ? lossReasonName.get(l.reason_id) : undefined;
-    const name = r?.name ?? l.reason_text ?? (l.source === 'iniflex_report' ? 'Perda apontada no Iniflex (RPCP019)' : 'Sem motivo');
+    const name = r?.name ?? l.reason_text ?? (l.source === 'iniflex_report' ? 'Perda apontada no Iniflex (RPCP019)' : l.source === 'iniflex_api' ? 'Perda apontada no Iniflex' : 'Sem motivo');
     const cur = lsReason.get(name) ?? { reason: name, category: r?.category ?? 'Sem classificação', quantity: 0 };
     cur.quantity += Number(l.weight_kg ?? l.quantity ?? 0);
     lsReason.set(name, cur);
