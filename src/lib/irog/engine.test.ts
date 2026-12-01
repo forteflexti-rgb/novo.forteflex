@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { calculateIrogGrain, consolidateIrog, unionMinutes, type IrogGrainInput } from './engine.ts';
+import { calculateIrogGrain, consolidateIrog, findStandard, unionMinutes, type IrogGrainInput } from './engine.ts';
 
 const H = 3600000;
 const T0 = Date.UTC(2026, 9, 1, 9, 0); // 06:00 em Brasília
@@ -237,4 +237,17 @@ test('dia parado completo + dia produzido pendente: IROG pendente, nunca 0', () 
   const c = consolidateIrog([calculateIrogGrain(idle), calculateIrogGrain(produced)]);
   assert.equal(c.irog, null);
   assert.notEqual(c.availability, null);
+});
+
+test('padrão geral da máquina na etapa cobre produto novo, respeitando a unidade', () => {
+  const std = [
+    { productId: null, stepId: '50', type: 'rate_per_hour' as const, value: 10, unit: 'mil' },
+    { productId: null, stepId: '50', type: 'rate_per_hour' as const, value: 80, unit: 'kg' },
+    { productId: 'A', stepId: '50', type: 'rate_per_hour' as const, value: 12, unit: 'mil' },
+  ];
+  assert.equal(findStandard(std, 'NOVO', '50', 'kg')?.value, 80); // produto sem padrão próprio → geral em kg
+  assert.equal(findStandard(std, 'NOVO', '50', 'MIL')?.value, 10); // geral em mil
+  assert.equal(findStandard(std, 'A', '50', 'mil')?.value, 12); // específico continua vencendo
+  assert.equal(findStandard(std, 'A', '50', 'kg')?.value, 80); // específico em outra unidade não serve
+  assert.equal(findStandard(std, 'A', '50', 'mt')?.unit, 'mil'); // nenhuma na unidade → acusa incompatível
 });

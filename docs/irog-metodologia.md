@@ -1,6 +1,6 @@
 # Metodologia do IROG FORTEFLEX
 
-Versão do cálculo: `irog-1.3.0` (código: `src/lib/irog/engine.ts`, testes: `src/lib/irog/engine.test.ts`).
+Versão do cálculo: `irog-1.4.0` (código: `src/lib/irog/engine.ts`, testes: `src/lib/irog/engine.test.ts`).
 
 ## Grão do cálculo
 
@@ -131,3 +131,18 @@ Cada pendência informa o motivo, o cadastro necessário e quantos registros for
 
 Resultado de Out/2026 com essas regras: Disponibilidade 73,5% · Desempenho 94,5% (provisório) ·
 Qualidade 98,3% · **IROG 68,3%**.
+
+## Decisões de 01/12/2026 — integração com a API do Iniflex — versão 1.4.0
+
+| Situação | Regra adotada |
+| --- | --- |
+| Origem dos dados | Desde Nov/2026 os apontamentos chegam pela **API do Iniflex** a cada 10 min (agente `agent/iniflex-sync`). Out/2026 continua vindo da planilha RPCP622/RPCP019; datas cobertas pela planilha não recebem dados da API (sem contagem em dobro). |
+| Produto ou etapa sem padrão (ex.: produto novo) | Mesmo método provisório (P90 com tempo efetivo), agora com os apontamentos reais de Out+Nov: padrão por máquina × produto × etapa × unidade para cada combinação que não tinha. Script: `scripts/irog_padroes_faltantes.ts`. |
+| Produto novo que ainda não tem histórico | **Padrão geral da máquina na etapa** (sem produto): P90 de todos os apontamentos daquela máquina/etapa/unidade. Só é usado quando o produto não tem padrão próprio; o IROG não volta a ficar "Em implantação" por causa de produto novo. |
+| Máquina com mais de uma unidade na etapa (501/502: mil e kg) | O motor escolhe o padrão **da mesma unidade do apontamento** antes de considerar especificidade. Sem nenhum padrão na unidade, continua acusando unidade incompatível. |
+| Produção em turno fora do calendário aprovado (sábado da 201, domingo, 3º turno de 501/502) | Vira **turno extra** (`extra_shift`, duração do turno − intervalo = 420 min), a mesma regra dos 3º turnos de Out/2026. Registrado automaticamente a cada sincronização. |
+| Quantidade em KG vinda da API | A API devolve quantidade 0 na 201 e arredondada nas demais: em KG, **quantidade = peso líquido (peso − tara)**, como na regra da planilha. |
+
+Resultado de Nov/2026 (dados da API) com essas regras: Disponibilidade 74,7% · Desempenho 95,5%
+(provisório) · Qualidade 98,7% · **IROG 70,2%**. A parada "INTERVALO" de 03/11 (201, 120 min) conta
+como não programada até o motivo ser classificado.

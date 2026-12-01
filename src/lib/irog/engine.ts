@@ -17,7 +17,7 @@
  * sem misturar grandezas. Dado ausente NUNCA vira zero: o grão fica "pending" com o motivo.
  */
 
-export const IROG_CALC_VERSION = 'irog-1.3.0';
+export const IROG_CALC_VERSION = 'irog-1.4.0';
 
 export type StandardType = 'rate_per_hour' | 'cycle_seconds';
 
@@ -204,12 +204,23 @@ export interface IrogResult {
 const norm = (u: string) => u.trim().toLowerCase();
 const isValidNumber = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 
-/** Padrão mais específico: produto+etapa > produto > etapa > geral. Precisa ser da mesma unidade. */
+/**
+ * Padrão mais específico: produto+etapa > produto > etapa > geral.
+ * Com `unit` informada, só disputa quem tem a mesma unidade do apontamento (uma máquina pode
+ * trabalhar em "mil" e em "kg" na mesma etapa). Se nenhum padrão tiver a unidade, devolve o mais
+ * específico de qualquer unidade, para que o cálculo acuse UNIDADE_INCOMPATIVEL.
+ */
 export function findStandard(
   standards: ResourceStandard[],
   productId: string | null,
   stepId: string | null,
+  unit?: string,
 ): ResourceStandard | null {
+  if (unit !== undefined) {
+    const sameUnit = standards.filter((s) => norm(s.unit) === norm(unit));
+    const hit = sameUnit.length ? findStandard(sameUnit, productId, stepId) : null;
+    if (hit) return hit;
+  }
   const score = (s: ResourceStandard): number => {
     if (s.productId !== null && s.productId !== productId) return -1;
     if (s.stepId !== null && s.stepId !== stepId) return -1;
@@ -369,15 +380,15 @@ export function calculateIrogGrain(input: IrogGrainInput): IrogResult {
   // ---- Tempo padrão (performance) ----
   let idealMinutes = 0;
   const stdByKey = new Map<string, ResourceStandard | null>();
-  const lookup = (productId: string | null, stepId: string | null) => {
-    const key = `${productId ?? ''}|${stepId ?? ''}`;
-    if (!stdByKey.has(key)) stdByKey.set(key, findStandard(input.standards, productId, stepId));
+  const lookup = (productId: string | null, stepId: string | null, unit: string) => {
+    const key = `${productId ?? ''}|${stepId ?? ''}|${norm(unit)}`;
+    if (!stdByKey.has(key)) stdByKey.set(key, findStandard(input.standards, productId, stepId, unit));
     return stdByKey.get(key)!;
   };
 
   for (const p of input.production) {
     if (!isValidNumber(p.quantity) || p.quantity < 0) continue;
-    const std = lookup(p.productId, p.stepId);
+    const std = lookup(p.productId, p.stepId, p.unit);
     if (!std) {
       addPending(pending, {
         code: 'PADRAO_AUSENTE',
@@ -470,8 +481,8 @@ export function calculateIrogGrain(input: IrogGrainInput): IrogResult {
       continue;
     }
     // Perda sem produto só é convertível se todo o produzido nessa unidade usa o mesmo padrão.
-    const stds = new Set(matching.map((p) => lookup(p.productId, p.stepId)));
-    const std = l.productId !== null || stds.size === 1 ? lookup(l.productId ?? matching[0].productId, l.stepId ?? matching[0].stepId) : null;
+    const stds = new Set(matching.map((p) => lookup(p.productId, p.stepId, p.unit)));
+    const std = l.productId !== null || stds.size === 1 ? lookup(l.productId ?? matching[0].productId, l.stepId ?? matching[0].stepId, l.unit) : null;
     if (!std) {
       addPending(pending, {
         component: 'quality',
