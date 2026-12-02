@@ -50,7 +50,7 @@ test('turno dividido entre dois operadores é repartido pelo tempo apontado; tur
   assert.ok(![...out.values()].flat().some((c) => c.code !== 'T1'));
 });
 
-test('IEO na extrusora: meta da OP, turno repartido e setup fora da qualidade', () => {
+test('IEO na extrusora: meta da OP, turno repartido e setup dentro da qualidade (mostrado à parte)', () => {
   const ev = (id: string, op: string, a: string, b: string, kg: number, name: string) => ({
     id, resource_id: 'res-101', step_id: null, product_id: 'p1', shift_id: null, operator_id: null, order_id: op,
     production_date: a.slice(0, 10), started_at: iso(a), ended_at: iso(b), worked_minutes: null, quantity: kg * 40, unit: 'mt',
@@ -79,15 +79,17 @@ test('IEO na extrusora: meta da OP, turno repartido e setup fora da qualidade', 
   assert.equal(ana.performancePercent, 80); // 400 kg ÷ 100 kg/h = 240 min-meta ÷ 300 min
   assert.equal(ana.shiftMinutes, 300); // parte dela no T1 (não o turno inteiro)
   assert.equal(ana.utilizationPercent, 100);
-  assert.equal(ana.lossKg, 8); // só a perda de processo
-  assert.equal(ana.setupLossKg, 30); // setup à parte
-  assert.equal(ana.qualityPercent, 98);
-  assert.equal(ana.efficiencyIndexPercent, 78.4);
+  assert.equal(ana.lossKg, 38); // processo (8) + setup (30): todas entram na qualidade
+  assert.equal(ana.setupLossKg, 30); // setup mostrado à parte
+  assert.equal(ana.qualityPercent, 90.5); // (400 − 38) ÷ 400
+  assert.equal(ana.efficiencyIndexPercent, 72.4); // 80% × 100% × 90,5%
+  assert.equal(ana.targetKgPerHour, 100); // meta da OP dele
+  assert.equal(ana.kgPerHour, 80);
   assert.equal(bia.performancePercent, null); // OP sem meta: sem desempenho, sem valor inventado
   assert.equal(bia.shiftMinutes, 201);
   assert.equal(ana.shiftMinutes + bia.shiftMinutes, 501); // a equipe não passa do turno
   const det = r.detail('ANA')!;
-  assert.deepEqual(det.losses.map((l) => [l.kg, l.countsForOperator]).sort(), [[30, false], [8, true]]);
+  assert.deepEqual(det.losses.map((l) => [l.kg, l.isSetup]).sort(), [[30, true], [8, false]]);
   assert.equal(det.items[0].unit, 'kg');
   assert.equal(det.items[0].targetPerHour, 100);
 });

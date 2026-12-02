@@ -19,7 +19,7 @@
  * Funções puras: recebem os dados já carregados (mesmo formato do painel IROG).
  */
 import { MAX_EVENT_MINUTES, findStandard, idealMinutesFor, unionMinutes, type ResourceStandard } from './engine';
-import { lossCountsForOperator, machineShiftWindows, opRateKgPerHour, scheduledResources, splitShifts, type CreditedShift } from './extrusion';
+import { isSetupLoss, machineShiftWindows, opRateKgPerHour, scheduledResources, splitShifts, type CreditedShift } from './extrusion';
 import type { IrogSourceData } from './overview';
 import type { OperatorRankingRow } from '../../types';
 
@@ -89,8 +89,8 @@ export interface OperatorLossRow {
   kg: number;
   reason: string;
   loggedBy: string | null;
-  /** false = perda de setup: mostrada, mas fora da qualidade do IEO. */
-  countsForOperator: boolean;
+  /** Perda de setup (inicial, transição, partida): entra na qualidade, mas é mostrada à parte. */
+  isSetup: boolean;
 }
 
 export interface OperatorDetail {
@@ -231,8 +231,9 @@ export function analyzeOperators(
   for (const l of losses) {
     const a = l.machine_operator_name ? ops.get(l.machine_operator_name.trim()) : undefined;
     if (!a) continue;
-    if (lossCountsForOperator(l.reason_id, data.lossReasons)) a.losses.push(l);
-    else a.setupLosses.push(l);
+    // todas contam na qualidade; o setup é separado só para ser mostrado à parte
+    if (isSetupLoss(l.reason_id, data.lossReasons)) a.setupLosses.push(l);
+    else a.losses.push(l);
   }
 
   // Máquinas SEM turnos do operador: turnos do cadastro geral, turno conta se apontou ≥ 60 min.
@@ -278,10 +279,15 @@ export function analyzeOperators(
     const kg = a.events.reduce((s, e) => s + Number(e.net_weight_kg ?? 0), 0);
     const ideal = a.events.reduce((s, e) => s + (e.stdMinutes ?? 0), 0);
     const withStd = a.events.filter((e) => e.stdMinutes !== null).length;
-    const lossKg = a.losses.reduce((s, l) => s + Number(l.weight_kg ?? 0), 0);
+    // Qualidade = (kg − perdas de processo, manutenção e setup) ÷ kg (decisão de 02/12/2026)
     const setupLossKg = a.setupLosses.reduce((s, l) => s + Number(l.weight_kg ?? 0), 0);
+    const lossKg = a.losses.reduce((s, l) => s + Number(l.weight_kg ?? 0), 0) + setupLossKg;
     // desempenho só sobre o tempo dos apontamentos que têm meta (extrusora); demais máquinas: tempo total
     const perfMinutes = a.ivPerf.length ? unionMinutes(a.ivPerf, lo, hi) : 0;
+    // meta em kg/h do operador: só quando todas as máquinas dele usam a meta da OP (kg)
+    const allKg = a.events.length > 0 && a.events.every((e) => e.kgBasis);
+    const kgWithMeta = a.events.filter((e) => e.stdMinutes !== null).reduce((s, e) => s + Number(e.net_weight_kg ?? 0), 0);
+    const targetKgPerHour = allKg && ideal > 0 ? r1(kgWithMeta / (ideal / 60)) : null;
     const performance = perfMinutes > 0 ? ideal / perfMinutes : null;
     const utilization = shiftMinutes > 0 ? minutes / shiftMinutes : null;
     // Qualidade sobre a parte do período em que a perda tem operador (API); aplicada ao índice
@@ -295,6 +301,7 @@ export function analyzeOperators(
       shiftMinutes: Math.round(shiftMinutes),
       producedKg: r1(kg),
       kgPerHour: minutes > 0 ? r1(kg / (minutes / 60)) : null,
+      targetKgPerHour,
       standardMinutes: Math.round(ideal),
       performancePercent: pct(performance),
       utilizationPercent: pct(utilization),
@@ -402,7 +409,7 @@ export function analyzeOperators(
       d.kg += s.producedKg;
       dayMap.set(s.date, d);
     }
-    for (const l of a.losses) {
+    for (const l of [...a.losses, ...a.setupLosses]) {
       const d = dayMap.get(l.production_date);
       if (d) d.loss += Number(l.weight_kg ?? 0);
     }
@@ -421,14 +428,14 @@ export function analyzeOperators(
         };
       });
 
-    const lossRows: OperatorLossRow[] = [...a.losses.map((l) => ({ l, counts: true })), ...a.setupLosses.map((l) => ({ l, counts: false }))]
-      .map(({ l, counts }) => ({
+    const lossRows: OperatorLossRow[] = [...a.losses.map((l) => ({ l, setup: false })), ...a.setupLosses.map((l) => ({ l, setup: true }))]
+      .map(({ l, setup }) => ({
         date: l.production_date,
         machine: resourceCode.get(l.resource_id) ?? l.resource_id,
         kg: r1(Number(l.weight_kg ?? 0)),
         reason: (l.reason_id && lossReason.get(l.reason_id)) || l.reason_text || 'Sem motivo',
         loggedBy: l.operator_name ?? null,
-        countsForOperator: counts,
+        isSetup: setup,
       }))
       .sort((x, y) => x.date.localeCompare(y.date));
 

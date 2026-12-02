@@ -9,7 +9,8 @@
  *  - Turnos da máquina (ex.: 06:00–14:21, 14:21–21:31, 21:31–06:00, sem intervalo). Turno dividido
  *    entre operadores é repartido pelo tempo que cada um apontou nele: a soma da equipe nunca passa
  *    das horas da máquina e o mesmo turno não conta duas vezes.
- *  - Perda de setup (loss_reasons.counts_for_operator = false) fica fora da qualidade do operador.
+ *  - Qualidade = (kg − perdas de processo, manutenção e setup) ÷ kg. A perda vai para quem estava
+ *    na máquina no horário; o setup é mostrado à parte (detalhe), mas entra na conta.
  *
  * Funções puras, sem acesso a banco.
  */
@@ -114,9 +115,13 @@ export function splitShifts(windows: MachineShiftWindow[], ivByOperator: Map<str
   return out;
 }
 
-/** A perda conta na qualidade do operador? (setup não conta; motivo desconhecido conta). */
-export function lossCountsForOperator(reasonId: string | null | undefined, lossReasons: IrogSourceData['lossReasons']): boolean {
-  if (!reasonId) return true;
+/**
+ * A perda é de SETUP (inicial, transição, partida)? Usa a classificação do motivo
+ * (loss_reasons.counts_for_operator = false ⇒ setup). Desde 02/12/2026 o setup ENTRA na qualidade
+ * do IEO junto com processo e manutenção; a classificação serve para mostrá-lo à parte.
+ */
+export function isSetupLoss(reasonId: string | null | undefined, lossReasons: IrogSourceData['lossReasons']): boolean {
+  if (!reasonId) return false;
   const r = lossReasons.find((x) => x.id === reasonId);
-  return r?.counts_for_operator !== false;
+  return r?.counts_for_operator === false;
 }

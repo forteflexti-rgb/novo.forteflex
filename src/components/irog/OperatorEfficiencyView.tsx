@@ -4,6 +4,7 @@ import { AlertCircle, ChevronRight, Info, Loader2, RefreshCw, UserCheck, X } fro
 import { api } from '../../lib/api';
 import type { OperatorDetail, OperatorEfficiencyResult } from '../../lib/irog/operators';
 import type { CatalogData, DashboardFilters, OperatorRankingRow } from '../../types';
+import { Gauge } from './Gauge';
 
 /**
  * Índice de Eficiência do Operador (IEO) = Desempenho × Aproveitamento do turno × Qualidade.
@@ -23,7 +24,7 @@ const titleCase = (s: string) =>
 const FACTORS = [
   { key: 'performancePercent', short: 'D', label: 'Desempenho', hint: 'ritmo contra a meta de cada item' },
   { key: 'utilizationPercent', short: 'A', label: 'Aproveitamento', hint: 'horas apontadas ÷ horas de turno' },
-  { key: 'qualityPercent', short: 'Q', label: 'Qualidade', hint: 'kg sem perda ÷ kg produzido' },
+  { key: 'qualityPercent', short: 'Q', label: 'Qualidade', hint: '(kg − perdas de processo, manutenção e setup) ÷ kg' },
 ] as const;
 type FactorKey = (typeof FACTORS)[number]['key'];
 
@@ -370,29 +371,44 @@ const OperatorDetailPanel = React.forwardRef<HTMLDivElement, { detail: OperatorD
       </div>
 
       {/* Índice e fatores */}
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
-        <div className="rounded-xl bg-[#0f2544] text-white p-4">
-          <div className="text-xs text-blue-200">Índice de Eficiência</div>
-          <div className="text-3xl font-display font-bold tabular-nums mt-1">{fmtPct(s.efficiencyIndexPercent)}</div>
-          <div className="text-[11px] text-blue-200 mt-1">
-            {fmt0(s.standardMinutes)} min-meta em {fmt0(s.shiftMinutes)} min de turno
-          </div>
-        </div>
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-3">
+        <Gauge
+          label="Índice de Eficiência (IEO)"
+          value={s.efficiencyIndexPercent}
+          max={100}
+          display={fmtPct(s.efficiencyIndexPercent)}
+          sub={`${fmt0(s.standardMinutes)} min-meta em ${fmt0(s.shiftMinutes)} min de turno`}
+          strong
+          size="lg"
+        />
         {FACTORS.map((f) => (
-          <div key={f.key} className={`rounded-xl border p-4 ${weak === f.key ? 'border-amber-300 bg-amber-50' : 'border-slate-200'}`}>
-            <div className="text-xs text-slate-500">{f.label}</div>
-            <div className="text-2xl font-display font-bold text-[#0f2544] tabular-nums mt-1">{fmtPct(s[f.key])}</div>
-            <div className="text-[11px] text-slate-500 mt-1">
-              {f.key === 'performancePercent' && `${fmt0(s.standardMinutes)} min-meta ÷ ${fmt0(s.workedMinutes)} min apontados`}
-              {f.key === 'utilizationPercent' && `${fmtH(s.workedMinutes)} apontadas ÷ ${fmtH(s.shiftMinutes)} de turno`}
-              {f.key === 'qualityPercent' &&
-                (s.lossKg === null
-                  ? 'sem perda por operador no período'
-                  : `${fmt1(s.lossKg)} kg de perda em ${fmt0(s.producedKg)} kg${s.setupLossKg ? ` · setup à parte: ${fmt1(s.setupLossKg)} kg` : ''}`)}
-            </div>
-            {weak === f.key && <div className="text-[11px] font-semibold text-amber-800 mt-1">▼ onde mais perde</div>}
+          <div key={f.key} className={`rounded-xl ${weak === f.key ? 'ring-2 ring-amber-400' : ''}`}>
+            <Gauge
+              label={weak === f.key ? `${f.label} ▼ onde mais perde` : f.label}
+              value={s[f.key]}
+              max={100}
+              display={fmtPct(s[f.key])}
+              sub={
+                f.key === 'performancePercent'
+                  ? `${fmt0(s.standardMinutes)} min-meta ÷ ${fmt0(s.workedMinutes)} min apontados`
+                  : f.key === 'utilizationPercent'
+                    ? `${fmtH(s.workedMinutes)} apontadas ÷ ${fmtH(s.shiftMinutes)} de turno`
+                    : s.lossKg === null
+                      ? 'sem perda por operador no período'
+                      : `${fmt1(s.lossKg)} kg de perda em ${fmt0(s.producedKg)} kg${s.setupLossKg ? ` (setup: ${fmt1(s.setupLossKg)} kg)` : ''}`
+              }
+            />
           </div>
         ))}
+        <Gauge
+          label="Ritmo"
+          value={s.kgPerHour}
+          max={Math.max(10, Math.ceil((Math.max(s.kgPerHour ?? 0, s.targetKgPerHour ?? 0) * 1.25) / 10) * 10)}
+          display={`${fmt1(s.kgPerHour)} kg/h`}
+          target={s.targetKgPerHour ?? null}
+          targetLabel={s.targetKgPerHour ? `Meta das OPs: ${fmt1(s.targetKgPerHour)} kg/h` : undefined}
+          sub={`${fmt0(s.producedKg)} kg em ${fmtH(s.workedMinutes)} apontadas`}
+        />
       </div>
 
       {/* Evolução */}
@@ -509,7 +525,7 @@ const OperatorDetailPanel = React.forwardRef<HTMLDivElement, { detail: OperatorD
                     <th className="py-2 pr-3 text-left font-semibold">Máq.</th>
                     <th className="py-2 pr-3 text-left font-semibold">Motivo</th>
                     <th className="py-2 pr-3 text-right font-semibold">kg</th>
-                    <th className="py-2 pr-3 text-left font-semibold">No IEO?</th>
+                    <th className="py-2 pr-3 text-left font-semibold">Tipo</th>
                     <th className="py-2 text-left font-semibold">Lançada por</th>
                   </tr>
                 </thead>
@@ -521,10 +537,10 @@ const OperatorDetailPanel = React.forwardRef<HTMLDivElement, { detail: OperatorD
                       <td className="py-1.5 pr-3">{l.reason}</td>
                       <td className="py-1.5 pr-3 text-right tabular-nums">{fmt1(l.kg)}</td>
                       <td className="py-1.5 pr-3">
-                        {l.countsForOperator ? (
-                          <span className="px-1.5 py-0.5 rounded bg-orange-100 text-orange-900 font-semibold">conta</span>
+                        {l.isSetup ? (
+                          <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700" title="Perda de setup: entra na qualidade e é mostrada à parte">setup</span>
                         ) : (
-                          <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700" title="Perda de setup: normal na troca de OP, mostrada à parte">setup — à parte</span>
+                          <span className="px-1.5 py-0.5 rounded bg-orange-100 text-orange-900 font-semibold">processo / manutenção</span>
                         )}
                       </td>
                       <td className="py-1.5 text-slate-500">{l.loggedBy ? titleCase(l.loggedBy) : '—'}</td>

@@ -146,6 +146,8 @@ export interface OperatorRankingRow {
   shiftMinutes: number;
   producedKg: number;
   kgPerHour: number | null;
+  /** Meta em kg/h (média das metas das OPs, ponderada pelo kg) — só em máquinas com meta da OP. */
+  targetKgPerHour?: number | null;
   /** Minutos-meta: soma de quantidade ÷ padrão de ciclo de cada item produzido. */
   standardMinutes: number;
   /** Desempenho = minutos-meta ÷ horas apontadas. */

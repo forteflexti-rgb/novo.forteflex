@@ -1,10 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Bar, CartesianGrid, ComposedChart, Legend, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { AlertCircle, Gauge, Loader2, RefreshCw } from 'lucide-react';
+import { AlertCircle, Gauge as GaugeIcon, Loader2, RefreshCw } from 'lucide-react';
 import { api } from '../../lib/api';
 import type { EquipmentEfficiency } from '../../lib/irog/equipment';
 import type { CatalogData } from '../../types';
 import { OperatorEfficiencyView } from './OperatorEfficiencyView';
+import { Gauge } from './Gauge';
 
 /**
  * Eficiência da Produção — por equipamento e por operador (aprovado em 02/12/2026, extrusora 101).
@@ -61,15 +62,43 @@ function pctBadge(v: number | null) {
 
 function EquipmentPanel({ r }: { r: EquipmentEfficiency }) {
   const maxLoss = Math.max(1, ...r.lossByReason.map((x) => x.kg));
+  const p100 = (v: number | null) => (v === null ? null : v * 100);
+  // escala do ritmo: até 25% acima do maior entre real e meta, em dezenas
+  const rateMax = Math.max(10, Math.ceil((Math.max(r.kgPerHour ?? 0, r.targetKgPerHour ?? 0) * 1.25) / 10) * 10);
   return (
     <div className="space-y-6">
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-6 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5 gap-4">
+        <Gauge
+          label="IEO da equipe"
+          value={p100(r.teamIndex)}
+          max={100}
+          display={pc(r.teamIndex)}
+          sub="Desempenho × Aproveitamento × Qualidade"
+          strong
+          size="lg"
+        />
+        <Gauge label="Desempenho" value={p100(r.performance)} max={100} display={pc(r.performance)} sub="Ritmo contra a meta de cada OP" />
+        <Gauge label="Aproveitamento" value={p100(r.utilization)} max={100} display={pc(r.utilization)} sub="Horas apontadas ÷ horas de turno com operador" />
+        <Gauge label="Qualidade" value={p100(r.quality)} max={100} display={pc(r.quality)} sub="(kg − perdas de processo, manutenção e setup) ÷ kg" />
+        <Gauge
+          label="Ritmo da máquina"
+          value={r.kgPerHour}
+          max={rateMax}
+          display={`${f1(r.kgPerHour)} kg/h`}
+          target={r.targetKgPerHour}
+          targetLabel={`Meta das OPs: ${f1(r.targetKgPerHour)} kg/h`}
+        />
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         <Kpi label="kg produzidos" value={`${f0(r.producedKg)} kg`} sub={`${r.records} apontamentos · ${r.orders} OPs`} />
-        <Kpi label="Ritmo real × meta" value={`${f1(r.kgPerHour)} kg/h`} sub={`Meta das OPs: ${f1(r.targetKgPerHour)} kg/h`} />
-        <Kpi label="IEO da equipe" value={pc(r.teamIndex)} sub={`Desemp. ${pc(r.performance)} × Aprov. ${pc(r.utilization)} × Qual. ${pc(r.quality)}`} tone="teal" />
         <Kpi label="Horas apontadas" value={`${f0(r.workedHours)} h`} sub={`de ${f0(r.scheduledHours)} h de turno da máquina`} />
         <Kpi label="Máquina sem operador" value={`${f0(r.unmannedHours)} h`} sub="Turnos sem apontamento: contam no IROG (máquina), não no operador" tone="orange" />
-        <Kpi label="Perda de processo" value={`${f0(r.processLossKg)} kg`} sub={`Setup à parte: ${f0(r.setupLossKg)} kg`} />
+        <Kpi
+          label="Perdas (entram na qualidade)"
+          value={`${f0(r.processLossKg + r.setupLossKg)} kg`}
+          sub={`Processo e manutenção: ${f0(r.processLossKg)} kg · Setup: ${f0(r.setupLossKg)} kg`}
+        />
       </div>
 
       <section className="bg-white border border-slate-200 rounded-xl p-5">
@@ -98,7 +127,7 @@ function EquipmentPanel({ r }: { r: EquipmentEfficiency }) {
         <section className="bg-white border border-slate-200 rounded-xl p-5 space-y-3">
           <div>
             <h3 className="text-base font-display font-bold text-[#0f2544]">Perdas por motivo</h3>
-            <p className="text-xs text-slate-500">Setup é perda normal da troca de OP: aparece aqui, mas não entra no IEO do operador.</p>
+            <p className="text-xs text-slate-500">Todas entram na qualidade (processo, manutenção e setup). O setup é mostrado à parte.</p>
           </div>
           {r.lossByReason.length === 0 && <div className="text-sm text-slate-500">Sem perdas no período.</div>}
           {r.lossByReason.map((x) => (
@@ -106,8 +135,8 @@ function EquipmentPanel({ r }: { r: EquipmentEfficiency }) {
               <div className="flex justify-between gap-3 text-sm">
                 <span className="font-medium text-slate-900">
                   {REASON[x.reason] ?? x.reason}
-                  <span className={`ml-2 px-2 py-0.5 rounded-full text-[11px] font-semibold ${x.countsForOperator ? 'bg-orange-100 text-orange-900' : 'bg-slate-100 text-slate-700'}`}>
-                    {x.countsForOperator ? 'Conta no IEO' : 'Setup — à parte'}
+                  <span className={`ml-2 px-2 py-0.5 rounded-full text-[11px] font-semibold ${x.isSetup ? 'bg-slate-100 text-slate-700' : 'bg-orange-100 text-orange-900'}`}>
+                    {x.isSetup ? 'Setup' : 'Processo / manutenção'}
                   </span>
                 </span>
                 <span className="tabular-nums text-slate-900 whitespace-nowrap">
@@ -115,7 +144,7 @@ function EquipmentPanel({ r }: { r: EquipmentEfficiency }) {
                 </span>
               </div>
               <div className="h-2.5 bg-slate-100 rounded-full">
-                <div className={`h-2.5 rounded-full ${x.countsForOperator ? 'bg-orange-700' : 'bg-slate-400'}`} style={{ width: `${(x.kg / maxLoss) * 100}%` }} />
+                <div className={`h-2.5 rounded-full ${x.isSetup ? 'bg-slate-400' : 'bg-orange-700'}`} style={{ width: `${(x.kg / maxLoss) * 100}%` }} />
               </div>
             </div>
           ))}
@@ -231,7 +260,7 @@ export function ProductionEfficiencyView({ catalog }: { catalog: CatalogData }) 
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h2 className="text-lg font-display font-bold text-[#0f2544] inline-flex items-center gap-2">
-            <Gauge className="w-5 h-5 text-teal-700" /> Eficiência da Produção
+            <GaugeIcon className="w-5 h-5 text-teal-700" /> Eficiência da Produção
           </h2>
           <p className="text-sm text-slate-600 mt-0.5">
             Meta de cada OP vinda do Iniflex (kg planejado ÷ tempo previsto) · turnos da própria máquina · setup à parte. Não altera o IROG da máquina.
@@ -334,7 +363,7 @@ export function ProductionEfficiencyView({ catalog }: { catalog: CatalogData }) 
         <h3 className="font-display font-bold text-[#0f2544]">Como o cálculo é feito</h3>
         <p><strong>Desempenho</strong> = minutos-meta ÷ horas apontadas. Cada apontamento vale kg ÷ (kg planejado da OP ÷ tempo previsto da OP).</p>
         <p><strong>Aproveitamento</strong> = horas apontadas ÷ horas de turno. Turno dividido entre dois operadores é repartido pelo tempo que cada um apontou.</p>
-        <p><strong>Qualidade</strong> = (kg − perda de processo e manutenção) ÷ kg. A perda vai para quem estava na máquina no horário; setup fica à parte.</p>
+        <p><strong>Qualidade</strong> = (kg − perdas de processo, manutenção e setup) ÷ kg. A perda vai para quem estava na máquina no horário; o setup é mostrado à parte.</p>
         <p><strong>Equipamento × operador:</strong> horas de turno sem nenhum apontamento contam contra a máquina (disponibilidade do IROG), nunca contra o operador.</p>
       </section>
     </div>

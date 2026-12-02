@@ -176,7 +176,10 @@ Tela: "Eficiência da Produção" (abas Por equipamento e Por operador).
 | --- | --- |
 | Desempenho | Meta = **meta da OP no Iniflex** para a máquina: kg planejado ÷ tempo previsto (`production_order_operations`, sincronizado pelo agente via `EXP_ORDEM_PRODUCAO_V1`). Cada apontamento vale kg líquido ÷ essa meta. OP sem tempo previsto ou com meta fora de 20–300 kg/h fica **sem meta** (fora do desempenho, sem valor inventado). |
 | Aproveitamento | Turnos da máquina: T1 06:00–14:20 · T2 14:21–21:30 · T3 21:31–05:59, **sem intervalo** (a máquina produz sem parar): 501 + 430 + 509 = 1.440 min. Turno dividido entre operadores é **repartido pelo tempo que cada um apontou** nele; a soma da equipe nunca passa das horas da máquina. Turno sem nenhum apontamento não vai para ninguém: é disponibilidade da máquina (IROG). |
-| Qualidade | Só perdas de **processo e manutenção**. Setup (inicial, transição, partida) é perda normal da troca de OP: mostrada à parte (`loss_reasons.counts_for_operator = false`; motivo novo de setup já nasce assim). |
+| Qualidade | (kg − perdas de **processo, manutenção e setup**) ÷ kg — decisão de 02/12/2026 (revista no mesmo dia: o setup entra). A perda vai para quem estava na máquina no horário. O setup (inicial, transição, partida) é **mostrado à parte** nas telas; a classificação vem do motivo (`loss_reasons.counts_for_operator = false` ⇒ setup; motivo novo de setup já nasce assim). |
 
-Out/2026 (dados da API): IEO da equipe 73,9% (D 81,7% · A 91,1% · Q 99,4%). Nov/2026: 69,8% (D 77,8% · A 90,7% · Q 98,9%).
+Nov/2026 (dados da API): IEO da equipe 68,5% (D 77,8% · A 90,7% · Q 97,0%).
+Exemplo (operador fictício): 500 min-meta em 625 min apontados com meta → D = 80% · 625 min apontados em 650 min de
+turno (parte dele nos turnos repartidos) → A = 96,2% · 1.000 kg com 20 kg de processo/manutenção e 30 kg de setup →
+Q = (1.000 − 50) ÷ 1.000 = 95% · IEO = 80% × 96,2% × 95% = 73,1%.
 Ponto fraco da 101: ritmo de 68–72 kg/h contra meta das OPs de ~88 kg/h.

@@ -5,7 +5,7 @@
  * (turnos sem ninguém apontando → disponibilidade, IROG). Função pura, sem acesso a banco.
  */
 import { MAX_EVENT_MINUTES, unionMinutes } from './engine';
-import { lossCountsForOperator, machineShiftWindows, opRateKgPerHour, splitShifts } from './extrusion';
+import { isSetupLoss, machineShiftWindows, opRateKgPerHour, splitShifts } from './extrusion';
 import type { IrogSourceData } from './overview';
 
 const BRT_OFFSET_MS = 3 * 3600000;
@@ -36,7 +36,7 @@ export interface EquipmentEfficiency {
   setupLossKg: number;
   ordersWithoutTarget: string[];
   daily: Array<{ date: string; kg: number; hours: number; kgPerHour: number | null; targetKgPerHour: number | null }>;
-  lossByReason: Array<{ reason: string; kg: number; count: number; countsForOperator: boolean }>;
+  lossByReason: Array<{ reason: string; kg: number; count: number; isSetup: boolean }>;
   shifts: Array<{ date: string; code: string; scheduledHours: number; workedHours: number; kg: number; operators: string[] }>;
   ordersTable: Array<{ orderNumber: string; product: string; operators: string[]; kg: number; hours: number; kgPerHour: number | null; targetKgPerHour: number | null; targetPercent: number | null; processLossKg: number; setupLossKg: number }>;
 }
@@ -64,7 +64,7 @@ export function analyzeEquipment(
     .filter((e) => Number.isFinite(e.a) && Number.isFinite(e.b) && e.b > e.a && (e.b - e.a) / 60000 <= MAX_EVENT_MINUTES && inPeriod(e.date));
   const losses = data.losses
     .filter((l) => l.resource_id === resourceId && l.source !== 'demo' && inPeriod(l.production_date))
-    .map((l) => ({ ...l, kg: Number(l.weight_kg ?? 0), counts: lossCountsForOperator(l.reason_id, data.lossReasons) }));
+    .map((l) => ({ ...l, kg: Number(l.weight_kg ?? 0), setup: isSetupLoss(l.reason_id, data.lossReasons) }));
 
   const hours = (iv: Array<[number, number]>) => (iv.length ? unionMinutes(iv, Math.min(...iv.map((x) => x[0])), Math.max(...iv.map((x) => x[1]))) / 60 : 0);
   const metaOf = (list: typeof events) => {
@@ -90,10 +90,11 @@ export function analyzeEquipment(
   const kg = events.reduce((s, e) => s + e.kg, 0);
   const workedH = hours(events.map((e) => [e.a, e.b]));
   const m = metaOf(events);
-  const processLossKg = losses.filter((l) => l.counts).reduce((s, l) => s + l.kg, 0);
-  const setupLossKg = losses.filter((l) => !l.counts).reduce((s, l) => s + l.kg, 0);
+  const processLossKg = losses.filter((l) => !l.setup).reduce((s, l) => s + l.kg, 0);
+  const setupLossKg = losses.filter((l) => l.setup).reduce((s, l) => s + l.kg, 0);
   const utilization = operatedMin > 0 ? workedH / (operatedMin / 60) : null;
-  const quality = kg > 0 ? (kg - processLossKg) / kg : null;
+  // Qualidade = (kg − perdas de processo, manutenção e setup) ÷ kg; setup mostrado à parte
+  const quality = kg > 0 ? (kg - processLossKg - setupLossKg) / kg : null;
 
   const byDay = new Map<string, typeof events>();
   for (const e of events) byDay.set(e.date, [...(byDay.get(e.date) ?? []), e]);
@@ -103,10 +104,10 @@ export function analyzeEquipment(
     return { date, kg: dkg, hours: h, kgPerHour: h > 0 ? dkg / h : null, targetKgPerHour: metaOf(list).target };
   });
 
-  const reasons = new Map<string, { reason: string; kg: number; count: number; countsForOperator: boolean }>();
+  const reasons = new Map<string, { reason: string; kg: number; count: number; isSetup: boolean }>();
   for (const l of losses) {
     const name = (l.reason_id && reasonName.get(l.reason_id)) || l.reason_text || 'Sem motivo';
-    const r = reasons.get(name) ?? { reason: name, kg: 0, count: 0, countsForOperator: l.counts };
+    const r = reasons.get(name) ?? { reason: name, kg: 0, count: 0, isSetup: l.setup };
     r.kg += l.kg;
     r.count += 1;
     reasons.set(name, r);
@@ -135,8 +136,8 @@ export function analyzeEquipment(
       orderNumber: num, product: (list[0].product_id && productName.get(list[0].product_id)) || '—',
       operators: [...new Set(list.map((e) => e.name))], kg: okg, hours: h, kgPerHour: real, targetKgPerHour: target,
       targetPercent: real !== null && target !== null ? real / target : null,
-      processLossKg: ls.filter((l) => l.counts).reduce((s, l) => s + l.kg, 0),
-      setupLossKg: ls.filter((l) => !l.counts).reduce((s, l) => s + l.kg, 0),
+      processLossKg: ls.filter((l) => !l.setup).reduce((s, l) => s + l.kg, 0),
+      setupLossKg: ls.filter((l) => l.setup).reduce((s, l) => s + l.kg, 0),
     };
   }).sort((x, y) => (x.targetPercent ?? 9) - (y.targetPercent ?? 9));
 
