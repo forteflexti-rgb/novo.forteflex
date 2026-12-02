@@ -19,6 +19,7 @@
  * Funções puras: recebem os dados já carregados (mesmo formato do painel IROG).
  */
 import { MAX_EVENT_MINUTES, findStandard, idealMinutesFor, unionMinutes, type ResourceStandard } from './engine';
+import { lossCountsForOperator, machineShiftWindows, opRateKgPerHour, scheduledResources, splitShifts, type CreditedShift } from './extrusion';
 import type { IrogSourceData } from './overview';
 import type { OperatorRankingRow } from '../../types';
 
@@ -88,6 +89,8 @@ export interface OperatorLossRow {
   kg: number;
   reason: string;
   loggedBy: string | null;
+  /** false = perda de setup: mostrada, mas fora da qualidade do IEO. */
+  countsForOperator: boolean;
 }
 
 export interface OperatorDetail {
@@ -136,9 +139,19 @@ const overlap = (a: number, b: number, c: number, d: number) => Math.max(0, Math
 
 interface Analyzed {
   name: string;
-  events: Array<OpEvent & { startMs: number | null; endMs: number | null; std: ResourceStandard | null; stdMinutes: number | null }>;
+  /** opRate: meta da OP em kg/h (máquinas com turnos do operador); nesse caso a meta é em kg. */
+  events: Array<OpEvent & { startMs: number | null; endMs: number | null; std: ResourceStandard | null; stdMinutes: number | null; opRate: number | null; kgBasis: boolean }>;
+  /** Perdas que contam na qualidade do IEO. */
   losses: OpLoss[];
+  /** Perdas de setup (só exibidas). */
+  setupLosses: OpLoss[];
   iv: Array<[number, number]>;
+  /** Intervalos em máquinas SEM turnos do operador (regra antiga de turnos). */
+  ivGlobal: Array<[number, number]>;
+  /** Intervalos por máquina COM turnos do operador. */
+  ivByResource: Map<string, Array<[number, number]>>;
+  /** Intervalos que entram no desempenho (com meta, nas máquinas com turnos do operador). */
+  ivPerf: Array<[number, number]>;
   /** kg produzido em apontamentos da API (onde a perda tem operador), total e por dia. */
   apiKg: number;
   apiKgByDay: Map<string, number>;
@@ -148,9 +161,18 @@ interface Analyzed {
 export function analyzeOperators(
   events: IrogSourceData['events'],
   losses: IrogSourceData['losses'],
-  data: Pick<IrogSourceData, 'standards' | 'shifts' | 'products' | 'resources' | 'lossReasons'>,
+  data: Pick<IrogSourceData, 'standards' | 'shifts' | 'products' | 'resources' | 'lossReasons' | 'orders' | 'orderOperations' | 'operatorShifts'>,
 ): OperatorEfficiencyResult {
   const resourceCode = new Map(data.resources.map((r) => [r.id, r.code]));
+  const scheduled = scheduledResources(data.operatorShifts);
+  const orderNumber = new Map((data.orders ?? []).map((o) => [o.id, o.order_number]));
+  const rateCache = new Map<string, number | null>();
+  const opRateFor = (e: OpEvent): number | null => {
+    const num = e.order_id ? orderNumber.get(e.order_id) ?? null : null;
+    const key = `${e.resource_id}|${num ?? ''}`;
+    if (!rateCache.has(key)) rateCache.set(key, opRateKgPerHour(data.orderOperations ?? [], num, e.resource_id));
+    return rateCache.get(key)!;
+  };
   const productName = new Map(data.products.map((p) => [p.id, p.name]));
   const lossReason = new Map(data.lossReasons.map((r) => [r.id, r.name]));
   const stdCache = new Map<string, ResourceStandard | null>();
@@ -170,15 +192,35 @@ export function analyzeOperators(
   for (const e of events) {
     const name = e.operator_name?.trim();
     if (!name) continue;
-    const a = ops.get(name) ?? { name, events: [], losses: [], iv: [], apiKg: 0, apiKgByDay: new Map<string, number>() };
+    const a = ops.get(name) ?? {
+      name, events: [], losses: [], setupLosses: [], iv: [], ivGlobal: [], ivByResource: new Map<string, Array<[number, number]>>(), ivPerf: [],
+      apiKg: 0, apiKgByDay: new Map<string, number>(),
+    };
     ops.set(name, a);
     const s = e.started_at ? Date.parse(e.started_at) : NaN;
     const f = e.ended_at ? Date.parse(e.ended_at) : NaN;
     const timed = Number.isFinite(s) && Number.isFinite(f) && f >= s && (f - s) / 60000 <= MAX_EVENT_MINUTES;
-    const std = stdFor(e);
-    const stdMinutes = std && timed && Number(e.quantity) >= 0 ? idealMinutesFor(Number(e.quantity), std) : null;
-    a.events.push({ ...e, startMs: timed ? s : null, endMs: timed ? f : null, std, stdMinutes });
-    if (timed) a.iv.push([s, f]);
+    const kgBasis = scheduled.has(e.resource_id);
+    // Extrusora (turnos do operador): meta da OP em kg/h sobre o peso líquido. Demais: padrão de ciclo.
+    const opRate = kgBasis ? opRateFor(e) : null;
+    const std = kgBasis ? null : stdFor(e);
+    const kg = Number(e.net_weight_kg ?? 0);
+    const stdMinutes = kgBasis
+      ? opRate && timed && kg >= 0 ? (kg / opRate) * 60 : null
+      : std && timed && Number(e.quantity) >= 0 ? idealMinutesFor(Number(e.quantity), std) : null;
+    a.events.push({ ...e, startMs: timed ? s : null, endMs: timed ? f : null, std, stdMinutes, opRate, kgBasis });
+    if (timed) {
+      a.iv.push([s, f]);
+      if (kgBasis) {
+        const list = a.ivByResource.get(e.resource_id) ?? [];
+        list.push([s, f]);
+        a.ivByResource.set(e.resource_id, list);
+        if (stdMinutes !== null) a.ivPerf.push([s, f]);
+      } else {
+        a.ivGlobal.push([s, f]);
+        a.ivPerf.push([s, f]);
+      }
+    }
     if (e.source === 'iniflex_api') {
       const kg = Number(e.net_weight_kg ?? 0);
       a.apiKg += kg;
@@ -188,11 +230,28 @@ export function analyzeOperators(
   // perda vai para quem estava na máquina (machine_operator_name); operator_name é quem lançou
   for (const l of losses) {
     const a = l.machine_operator_name ? ops.get(l.machine_operator_name.trim()) : undefined;
-    if (a) a.losses.push(l);
+    if (!a) continue;
+    if (lossCountsForOperator(l.reason_id, data.lossReasons)) a.losses.push(l);
+    else a.setupLosses.push(l);
   }
 
-  const allIv = [...ops.values()].flatMap((a) => a.iv);
+  // Máquinas SEM turnos do operador: turnos do cadastro geral, turno conta se apontou ≥ 60 min.
+  const allIv = [...ops.values()].flatMap((a) => a.ivGlobal);
   const windows = allIv.length ? shiftWindows(data.shifts, Math.min(...allIv.map((x) => x[0])), Math.max(...allIv.map((x) => x[1]))) : [];
+
+  // Máquinas COM turnos do operador (extrusora): turno repartido entre quem apontou nele.
+  const credited = new Map<string, CreditedShift[]>();
+  for (const resourceId of scheduled) {
+    const ivMap = new Map<string, Array<[number, number]>>();
+    for (const a of ops.values()) {
+      const iv = a.ivByResource.get(resourceId);
+      if (iv?.length) ivMap.set(a.name, iv);
+    }
+    const all = [...ivMap.values()].flat();
+    if (!all.length) continue;
+    const ws = machineShiftWindows(data.operatorShifts ?? [], resourceId, Math.min(...all.map((x) => x[0])), Math.max(...all.map((x) => x[1])));
+    for (const [name, list] of splitShifts(ws, ivMap)) credited.set(name, [...(credited.get(name) ?? []), ...list]);
+  }
 
   const counted = new Map<string, Array<Window & { worked: number }>>();
   const summaryOf = (a: Analyzed): OperatorRankingRow => {
@@ -200,10 +259,19 @@ export function analyzeOperators(
     const hi = a.iv.length ? Math.max(...a.iv.map((x) => x[1])) : 0;
     const minutes = a.iv.length ? unionMinutes(a.iv, lo, hi) : 0;
     const ws: Array<Window & { worked: number }> = [];
-    for (const w of windows) {
-      if (w.b < lo || w.a > hi) continue;
-      const worked = unionMinutes(a.iv, w.a, w.b);
-      if (worked >= OPERATOR_SHIFT_MIN_MINUTES) ws.push({ ...w, worked });
+    if (a.ivGlobal.length) {
+      for (const w of windows) {
+        if (w.b < lo || w.a > hi) continue;
+        const worked = unionMinutes(a.ivGlobal, w.a, w.b);
+        if (worked >= OPERATOR_SHIFT_MIN_MINUTES) ws.push({ ...w, worked });
+      }
+    }
+    const globalCount = ws.length;
+    let sharedCount = 0;
+    for (const c of credited.get(a.name) ?? []) {
+      // na extrusora o "turno" do operador é a parte dele: net = minutos de turno atribuídos a ele
+      ws.push({ key: c.key, date: c.date, code: c.code, a: c.a, b: c.b, net: c.credited, worked: c.worked });
+      sharedCount += c.share;
     }
     counted.set(a.name, ws);
     const shiftMinutes = ws.reduce((s, w) => s + w.net, 0);
@@ -211,7 +279,10 @@ export function analyzeOperators(
     const ideal = a.events.reduce((s, e) => s + (e.stdMinutes ?? 0), 0);
     const withStd = a.events.filter((e) => e.stdMinutes !== null).length;
     const lossKg = a.losses.reduce((s, l) => s + Number(l.weight_kg ?? 0), 0);
-    const performance = minutes > 0 ? ideal / minutes : null;
+    const setupLossKg = a.setupLosses.reduce((s, l) => s + Number(l.weight_kg ?? 0), 0);
+    // desempenho só sobre o tempo dos apontamentos que têm meta (extrusora); demais máquinas: tempo total
+    const perfMinutes = a.ivPerf.length ? unionMinutes(a.ivPerf, lo, hi) : 0;
+    const performance = perfMinutes > 0 ? ideal / perfMinutes : null;
     const utilization = shiftMinutes > 0 ? minutes / shiftMinutes : null;
     // Qualidade sobre a parte do período em que a perda tem operador (API); aplicada ao índice
     const quality = a.apiKg > 0 ? Math.max(0, (a.apiKg - lossKg) / a.apiKg) : null;
@@ -220,7 +291,7 @@ export function analyzeOperators(
       machines: [...new Set(a.events.map((e) => resourceCode.get(e.resource_id) ?? e.resource_id))].sort(),
       records: a.events.length,
       workedMinutes: Math.round(minutes),
-      shiftCount: ws.length,
+      shiftCount: Math.round((globalCount + sharedCount) * 10) / 10,
       shiftMinutes: Math.round(shiftMinutes),
       producedKg: r1(kg),
       kgPerHour: minutes > 0 ? r1(kg / (minutes / 60)) : null,
@@ -229,6 +300,7 @@ export function analyzeOperators(
       utilizationPercent: pct(utilization),
       standardCoveragePercent: a.events.length ? Math.round((withStd / a.events.length) * 100) : 0,
       lossKg: a.apiKg > 0 ? r1(lossKg) : null,
+      setupLossKg: a.apiKg > 0 ? r1(setupLossKg) : null,
       qualityPercent: pct(quality),
       efficiencyIndexPercent: performance !== null && utilization !== null && quality !== null ? pct(performance * utilization * quality) : null,
     };
@@ -255,18 +327,21 @@ export function analyzeOperators(
     const ws = counted.get(name) ?? [];
 
     // Item a item (máquina × produto × unidade)
-    const itemMap = new Map<string, OperatorItemRow & { _std: ResourceStandard | null; _stdMin: number; _stdSpent: number }>();
+    // Extrusora: item medido em kg (a meta da OP é kg/h); demais máquinas: na unidade do apontamento.
+    const itemMap = new Map<string, OperatorItemRow & { _std: ResourceStandard | null; _stdMin: number; _stdSpent: number; _kgMeta: number; _kgBasis: boolean }>();
     for (const e of a.events) {
       const machine = resourceCode.get(e.resource_id) ?? e.resource_id;
-      const key = `${machine}|${e.product_id ?? ''}|${e.unit}`;
+      const unit = e.kgBasis ? 'kg' : e.unit;
+      const key = `${machine}|${e.product_id ?? ''}|${unit}`;
       const it = itemMap.get(key) ?? {
-        machine, productId: e.product_id, productName: (e.product_id && productName.get(e.product_id)) || 'Produto não identificado', unit: e.unit,
+        machine, productId: e.product_id, productName: (e.product_id && productName.get(e.product_id)) || 'Produto não identificado', unit,
         records: 0, quantity: 0, producedKg: 0, spentMinutes: 0, standardMinutes: null, targetPerHour: null, actualPerHour: null, targetPercent: null, timeSharePercent: 0,
-        _std: e.std, _stdMin: 0, _stdSpent: 0,
+        _std: e.std, _stdMin: 0, _stdSpent: 0, _kgMeta: 0, _kgBasis: e.kgBasis,
       };
       itemMap.set(key, it);
       it.records += 1;
-      it.quantity += Number(e.quantity);
+      it.quantity += e.kgBasis ? Number(e.net_weight_kg ?? 0) : Number(e.quantity);
+      if (e.kgBasis && e.stdMinutes !== null) it._kgMeta += Number(e.net_weight_kg ?? 0);
       it.producedKg += Number(e.net_weight_kg ?? 0);
       const dur = e.startMs !== null && e.endMs !== null ? (e.endMs - e.startMs) / 60000 : 0;
       it.spentMinutes += dur;
@@ -278,13 +353,16 @@ export function analyzeOperators(
     }
     const totalSpent = [...itemMap.values()].reduce((s, i) => s + i.spentMinutes, 0);
     const items: OperatorItemRow[] = [...itemMap.values()]
-      .map(({ _std, _stdMin, _stdSpent, ...i }) => ({
+      .map(({ _std, _stdMin, _stdSpent, _kgMeta, _kgBasis, ...i }) => ({
         ...i,
         quantity: Math.round(i.quantity * 1000) / 1000,
         producedKg: r1(i.producedKg),
         spentMinutes: Math.round(i.spentMinutes),
         standardMinutes: _stdSpent > 0 ? Math.round(_stdMin) : null,
-        targetPerHour: _std ? r1(_std.type === 'rate_per_hour' ? _std.value : 3600 / _std.value) : null,
+        // extrusora: meta ponderada das OPs do item (kg com meta ÷ minutos-meta)
+        targetPerHour: _kgBasis
+          ? _stdMin > 0 ? r1(_kgMeta / (_stdMin / 60)) : null
+          : _std ? r1(_std.type === 'rate_per_hour' ? _std.value : 3600 / _std.value) : null,
         actualPerHour: i.spentMinutes > 0 ? r1(i.quantity / (i.spentMinutes / 60)) : null,
         targetPercent: _stdSpent > 0 ? pct(_stdMin / _stdSpent) : null,
         timeSharePercent: totalSpent > 0 ? Math.round((i.spentMinutes / totalSpent) * 1000) / 10 : 0,
@@ -343,13 +421,14 @@ export function analyzeOperators(
         };
       });
 
-    const lossRows: OperatorLossRow[] = a.losses
-      .map((l) => ({
+    const lossRows: OperatorLossRow[] = [...a.losses.map((l) => ({ l, counts: true })), ...a.setupLosses.map((l) => ({ l, counts: false }))]
+      .map(({ l, counts }) => ({
         date: l.production_date,
         machine: resourceCode.get(l.resource_id) ?? l.resource_id,
         kg: r1(Number(l.weight_kg ?? 0)),
         reason: (l.reason_id && lossReason.get(l.reason_id)) || l.reason_text || 'Sem motivo',
         loggedBy: l.operator_name ?? null,
+        countsForOperator: counts,
       }))
       .sort((x, y) => x.date.localeCompare(y.date));
 

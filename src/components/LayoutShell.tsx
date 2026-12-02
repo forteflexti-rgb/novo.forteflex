@@ -19,6 +19,7 @@ import {
   PackageX,
   BellRing,
   UserCheck,
+  Activity,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { canViewIrog, isAdminUser } from '../lib/access';
@@ -40,6 +41,7 @@ export type AppRoute =
   | 'irog-factory'
   | 'irog-drilldown'
   | 'irog-operators'
+  | 'irog-efficiency'
   | 'downtimes'
   | 'losses'
   | 'admin-alerts';
@@ -71,6 +73,7 @@ const ROUTE_TITLES: Record<AppRoute, { section: string; title: string }> = {
   'irog-factory': { section: 'IROG ForteFlex', title: 'Visão Geral da Fábrica' },
   'irog-drilldown': { section: 'IROG ForteFlex', title: 'Setor, Linha e Máquina' },
   'irog-operators': { section: 'IROG ForteFlex', title: 'Índice de Eficiência do Operador' },
+  'irog-efficiency': { section: 'IROG ForteFlex', title: 'Eficiência da Produção' },
   downtimes: { section: 'Chão de Fábrica', title: 'Gestão de Paradas' },
   losses: { section: 'Chão de Fábrica', title: 'Perdas e Qualidade' },
   'admin-alerts': { section: 'IROG ForteFlex', title: 'Alertas e Auditoria' },
@@ -91,6 +94,7 @@ export function LayoutShell({ activeRoute, onNavigate, children }: LayoutShellPr
     { id: 'irog-factory', label: 'IROG — Visão da Fábrica', icon: Gauge },
     { id: 'irog-drilldown', label: 'IROG — Setor, Linha e Máquina', icon: Factory },
     { id: 'irog-operators', label: 'IROG — Operadores', icon: UserCheck },
+    { id: 'irog-efficiency', label: 'Eficiência da Produção', icon: Activity },
   ];
   const floorItems: NavItem[] = [
     { id: 'downtimes', label: 'Paradas', icon: PauseCircle },

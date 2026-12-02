@@ -11,6 +11,7 @@
  *   node sync.mjs testar                     confere acesso ao Iniflex e ao Supabase
  *   node sync.mjs uma-vez                    sincroniza a janela recente (LOOKBACK_DAYS)
  *   node sync.mjs carga 2026-11-01 2026-11-30   carga de um período
+ *   node sync.mjs ops 2026-10-01 2026-12-02     só as OPs (fila + OPs citadas nos apontamentos)
  *   node sync.mjs rodar                      fica rodando a cada INTERVAL_MINUTES
  *
  * Com GRAVAR=nao (padrão) nada é enviado ao Supabase: os dados vão para ./saida/
@@ -27,6 +28,7 @@ const COMMANDS = {
   perda: 'EXP_AP_PERDA_V1',
   motivos: 'EXP_MOTIVO_PARADA_V1',
   produtos: 'EXP_PRODUTOS_V1',
+  ops: 'EXP_ORDEM_PRODUCAO_V1',
 };
 // Resposta do Iniflex quando o comando não está liberado no grupo da PINT002
 const NOT_ENABLED = /Não foi passado o comando a ser executado/i;
@@ -58,6 +60,8 @@ const cfg = {
   intervalMinutes: Number(env.INTERVAL_MINUTES || 10),
   removeMissing: /^(sim|true|1)$/i.test(env.REMOVER_APAGADOS || ''),
   commit: /^(sim|true|1)$/i.test(env.GRAVAR || ''),
+  // Máquinas cuja fila de OPs (aprovadas e em produção) é sincronizada a cada execução
+  opResources: (env.OP_RECURSOS || '101').split(',').map((s) => s.trim()).filter(Boolean),
 };
 if (!cfg.token && cfg.tokenFile && fs.existsSync(cfg.tokenFile)) {
   cfg.token = fs.readFileSync(cfg.tokenFile, 'utf8').replace(/\s+/g, '');
@@ -223,6 +227,7 @@ async function syncRange(start, end) {
   // o 3º turno atravessa a meia-noite, então cada bloco é pedido com MARGEM_DIAS para
   // trás e para a frente. A chave única (sequencial) evita duplicar o que vier repetido.
   const productKeys = new Set();
+  const opNumbers = new Set();
   const days = daysBetween(start, end);
   for (let i = 0; i < days.length; i += 7) {
     const bStart = days[i];
@@ -236,7 +241,10 @@ async function syncRange(start, end) {
       try {
         const extra = cmd === COMMANDS.producao ? { exibir_lotes: 'N' } : {};
         const rows = await iniflex(cmd, { ...filtros, ...extra });
-        for (const r of rows) if (r.produto) productKeys.add(`${r.produto}/${r.versao ?? '0'}`);
+        for (const r of rows) {
+          if (r.produto) productKeys.add(`${r.produto}/${r.versao ?? '0'}`);
+          if (r.op && String(r.op) !== '0') opNumbers.add(String(r.op));
+        }
         log(`  ${label} ${nome}: ${summary(await send(cmd, bStart, bEnd, rows))}`);
       } catch (e) {
         failures++;
@@ -276,7 +284,73 @@ async function syncRange(start, end) {
     }
   }
 
+  // OPs: fila das máquinas configuradas + todas as OPs citadas nos apontamentos do período
+  failures += await syncOrders(opNumbers, start, end);
+
   log(failures ? `Concluído com ${failures} falha(s).` : 'Concluído.');
+  return failures;
+}
+
+/**
+ * Ordens de produção (EXP_ORDEM_PRODUCAO_V1): guarda a OP inteira (dado cru) e, por etapa × máquina,
+ * o planejado, o tempo previsto e a situação — base da meta do operador (IEO).
+ */
+async function syncOrders(opNumbers, start, end) {
+  const byNum = new Map();
+  const filtrosBase = { lista_acessorios: 'N', lista_conjugadas: 'N' };
+  try {
+    for (const recurso of cfg.opResources) {
+      for (const situacao of ['A', 'P']) {
+        const rows = await iniflex(COMMANDS.ops, { ...filtrosBase, situacao, recurso: Number(recurso) });
+        for (const o of rows) byNum.set(String(o.ordem_producao), o);
+      }
+    }
+    const missing = [...opNumbers].filter((n) => !byNum.has(n));
+    for (let i = 0; i < missing.length; i += 4) {
+      const parts = await Promise.all(missing.slice(i, i + 4).map((n) => iniflex(COMMANDS.ops, { ...filtrosBase, numero_op: Number(n) })));
+      for (const rows of parts) for (const o of rows) byNum.set(String(o.ordem_producao), o);
+    }
+    const all = [...byNum.values()];
+    let sent = 0;
+    for (let i = 0; i < all.length; i += 50) {
+      const chunk = all.slice(i, i + 50);
+      if (!cfg.commit) {
+        const outDir = path.join(DIR, 'saida');
+        fs.mkdirSync(outDir, { recursive: true });
+        fs.writeFileSync(path.join(outDir, `${COMMANDS.ops}_${start}_${end}_${i / 50 + 1}.json`), JSON.stringify(chunk, null, 2));
+      } else {
+        const r = await rpc('iniflex_ingest_orders', { p_agent_id: cfg.agentId, p_secret: cfg.agentSecret, p_empresa: cfg.empresa, p_records: chunk });
+        if (r?.erros) log(`  OPs: ${r.erros} erro(s) no bloco —`, JSON.stringify(r.avisos).slice(0, 300));
+      }
+      sent += chunk.length;
+    }
+    log(`  OPs: ${sent} sincronizadas (fila das máquinas ${cfg.opResources.join(', ')} + ${opNumbers.size} citadas nos apontamentos)${cfg.commit ? '' : ' → ./saida'}`);
+    return 0;
+  } catch (e) {
+    if (e.notEnabled) { log('  OPs: comando não liberado na PINT002'); return 0; }
+    log('  OPs: FALHA —', e.message);
+    await logFailure(COMMANDS.ops, start, end, e);
+    return 1;
+  }
+}
+
+/** Só as OPs: lê os apontamentos do período para saber quais OPs buscar, sem reenviá-los. */
+async function syncOrdersOnly(start, end) {
+  log(`Sincronizando OPs de ${start} a ${end} — ${cfg.commit ? 'GRAVANDO no Supabase' : 'PRÉVIA (nada é gravado)'}`);
+  const opNumbers = new Set();
+  const days = daysBetween(start, end);
+  for (let i = 0; i < days.length; i += 7) {
+    const bStart = days[i];
+    const bEnd = days[Math.min(i + 6, days.length - 1)];
+    const rows = await iniflex(COMMANDS.producao, {
+      data_inicio: fmtIniflex(addDays(bStart, -cfg.marginDays)),
+      data_fim: fmtIniflex(addDays(bEnd, 1 + cfg.marginDays)),
+      exibir_lotes: 'N',
+    });
+    for (const r of rows) if (r.op && String(r.op) !== '0') opNumbers.add(String(r.op));
+  }
+  const failures = await syncOrders(opNumbers, start, end);
+  log(failures ? 'Concluído com falha.' : 'Concluído.');
   return failures;
 }
 
@@ -345,6 +419,13 @@ try {
     }
     checkConfig({ needSupabase: cfg.commit });
     process.exitCode = (await syncRange(a1, a2)) ? 1 : 0;
+  } else if (cmd === 'ops') {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(a1 || '') || !/^\d{4}-\d{2}-\d{2}$/.test(a2 || '')) {
+      console.error('Uso: node sync.mjs ops AAAA-MM-DD AAAA-MM-DD');
+      process.exit(2);
+    }
+    checkConfig({ needSupabase: cfg.commit });
+    process.exitCode = (await syncOrdersOnly(a1, a2)) ? 1 : 0;
   } else if (cmd === 'rodar') {
     checkConfig({ needSupabase: cfg.commit });
     log(`Agente em execução contínua a cada ${cfg.intervalMinutes} min. Ctrl+C para parar.`);
@@ -354,7 +435,7 @@ try {
       await new Promise((r) => setTimeout(r, cfg.intervalMinutes * 60_000));
     }
   } else {
-    console.error('Comandos: testar | uma-vez | carga INICIO FIM | rodar');
+    console.error('Comandos: testar | uma-vez | carga INICIO FIM | ops INICIO FIM | rodar');
     process.exit(2);
   }
 } catch (e) {

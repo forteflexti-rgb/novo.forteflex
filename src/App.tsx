@@ -24,6 +24,7 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import { IrogFactoryDashboard } from './components/irog/IrogFactoryDashboard';
 import { IrogDrilldownView } from './components/irog/IrogDrilldownView';
 import { OperatorEfficiencyView } from './components/irog/OperatorEfficiencyView';
+import { ProductionEfficiencyView } from './components/irog/ProductionEfficiencyView';
 import { DowntimeModule } from './components/DowntimeModule';
 import { LossesModule } from './components/LossesModule';
 import { AdminAlertsAuditView } from './components/admin/AdminAlertsAuditView';
@@ -118,6 +119,8 @@ function Workspace() {
           )}
 
           {irog && safeRoute === 'irog-operators' && <OperatorEfficiencyView catalog={catalog} />}
+
+          {irog && safeRoute === 'irog-efficiency' && <ProductionEfficiencyView catalog={catalog} />}
 
           {irog && safeRoute === 'irog-drilldown' && (
             <IrogDrilldownView catalog={catalog} initialTarget={drilldownTarget} />

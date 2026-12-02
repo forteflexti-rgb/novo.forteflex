@@ -88,10 +88,14 @@ interface Props {
   catalog: CatalogData;
   /** Abre a ficha deste operador ao carregar (ex.: link direto). */
   initialOperator?: string;
+  /** Abre filtrado nesta máquina (ex.: aba "Por operador" da Eficiência da Produção). */
+  initialMachineId?: string;
+  /** Período inicial (para acompanhar o período escolhido em outra aba). */
+  initialPeriod?: { startDate: string; endDate: string };
 }
 
-export function OperatorEfficiencyView({ catalog, initialOperator }: Props) {
-  const [filters, setFilters] = useState<Partial<DashboardFilters>>(() => ({ ...defaultPeriod(), sectorId: '', machineId: '' }));
+export function OperatorEfficiencyView({ catalog, initialOperator, initialMachineId, initialPeriod }: Props) {
+  const [filters, setFilters] = useState<Partial<DashboardFilters>>(() => ({ ...(initialPeriod ?? defaultPeriod()), sectorId: '', machineId: initialMachineId ?? '' }));
   const [result, setResult] = useState<OperatorEfficiencyResult | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -299,7 +303,7 @@ export function OperatorEfficiencyView({ catalog, initialOperator }: Props) {
                         <span className="min-w-0">
                           <span className="block text-sm font-semibold text-[#0f2544] truncate">{titleCase(r.name)}</span>
                           <span className="block text-[11px] text-slate-500">
-                            Máq. {r.machines.join(', ')} · {r.shiftCount} turnos · {fmt0(r.producedKg)} kg
+                            Máq. {r.machines.join(', ')} · {fmt1(r.shiftCount)} turnos · {fmt0(r.producedKg)} kg
                           </span>
                         </span>
                         <span className="col-start-2 sm:col-start-auto flex items-center gap-3">
@@ -357,7 +361,7 @@ const OperatorDetailPanel = React.forwardRef<HTMLDivElement, { detail: OperatorD
           <div className="text-xs text-slate-500">Ficha do operador</div>
           <h3 className="text-lg font-display font-bold text-[#0f2544]">{titleCase(s.name)}</h3>
           <div className="text-xs text-slate-500 mt-0.5">
-            Máquinas {s.machines.join(', ')} · {s.records} apontamentos · {s.shiftCount} turnos ({fmt1(shiftHours)} h) · {fmt0(s.producedKg)} kg
+            Máquinas {s.machines.join(', ')} · {s.records} apontamentos · {fmt1(s.shiftCount)} turnos ({fmt1(shiftHours)} h) · {fmt0(s.producedKg)} kg
           </div>
         </div>
         <button type="button" onClick={onClose} className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer" aria-label="Fechar ficha">
@@ -381,7 +385,10 @@ const OperatorDetailPanel = React.forwardRef<HTMLDivElement, { detail: OperatorD
             <div className="text-[11px] text-slate-500 mt-1">
               {f.key === 'performancePercent' && `${fmt0(s.standardMinutes)} min-meta ÷ ${fmt0(s.workedMinutes)} min apontados`}
               {f.key === 'utilizationPercent' && `${fmtH(s.workedMinutes)} apontadas ÷ ${fmtH(s.shiftMinutes)} de turno`}
-              {f.key === 'qualityPercent' && (s.lossKg === null ? 'sem perda por operador no período' : `${fmt1(s.lossKg)} kg de perda em ${fmt0(s.producedKg)} kg`)}
+              {f.key === 'qualityPercent' &&
+                (s.lossKg === null
+                  ? 'sem perda por operador no período'
+                  : `${fmt1(s.lossKg)} kg de perda em ${fmt0(s.producedKg)} kg${s.setupLossKg ? ` · setup à parte: ${fmt1(s.setupLossKg)} kg` : ''}`)}
             </div>
             {weak === f.key && <div className="text-[11px] font-semibold text-amber-800 mt-1">▼ onde mais perde</div>}
           </div>
@@ -502,6 +509,7 @@ const OperatorDetailPanel = React.forwardRef<HTMLDivElement, { detail: OperatorD
                     <th className="py-2 pr-3 text-left font-semibold">Máq.</th>
                     <th className="py-2 pr-3 text-left font-semibold">Motivo</th>
                     <th className="py-2 pr-3 text-right font-semibold">kg</th>
+                    <th className="py-2 pr-3 text-left font-semibold">No IEO?</th>
                     <th className="py-2 text-left font-semibold">Lançada por</th>
                   </tr>
                 </thead>
@@ -512,6 +520,13 @@ const OperatorDetailPanel = React.forwardRef<HTMLDivElement, { detail: OperatorD
                       <td className="py-1.5 pr-3">{l.machine}</td>
                       <td className="py-1.5 pr-3">{l.reason}</td>
                       <td className="py-1.5 pr-3 text-right tabular-nums">{fmt1(l.kg)}</td>
+                      <td className="py-1.5 pr-3">
+                        {l.countsForOperator ? (
+                          <span className="px-1.5 py-0.5 rounded bg-orange-100 text-orange-900 font-semibold">conta</span>
+                        ) : (
+                          <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700" title="Perda de setup: normal na troca de OP, mostrada à parte">setup — à parte</span>
+                        )}
+                      </td>
                       <td className="py-1.5 text-slate-500">{l.loggedBy ? titleCase(l.loggedBy) : '—'}</td>
                     </tr>
                   ))}

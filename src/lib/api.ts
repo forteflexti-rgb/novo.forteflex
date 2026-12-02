@@ -307,6 +307,7 @@ export const api = {
   // IROG, paradas, perdas, alertas e auditoria (Supabase) — ver src/lib/irog/supabaseApi.ts
   getIrogOverview: (filters?: Partial<DashboardFilters>) => irogApi.getIrogOverview(filters),
   getOperatorEfficiency: (filters?: Partial<DashboardFilters>) => irogApi.getOperatorEfficiency(filters),
+  getEquipmentEfficiency: irogApi.getEquipmentEfficiency,
   getDowntimes: (filters?: { machineId?: string; status?: 'open' | 'closed' }) => irogApi.getDowntimes(filters),
   createDowntime: irogApi.createDowntime,
   closeDowntime: irogApi.closeDowntime,

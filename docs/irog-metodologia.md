@@ -164,3 +164,19 @@ Escolhas aprovadas: horas inferidas dos apontamentos (sem escala nem ponto), tur
 qualidade dentro do índice. Sem meta cadastrada para o IEO, as telas não usam faixas de cor.
 Telas: "IROG — Operadores" (ranking, ficha com evolução, item a item, turnos e perdas), top 5 no
 painel IROG, top 3 na TV, relatório 12. Nov/2026: IEO da equipe 49,6% (D 82,2% · A 61,1% · Q 98,8%).
+
+### IEO da extrusora 101 — aprovado em 02/12/2026 (vale só para o operador)
+
+Máquinas com **turnos do operador** cadastrados (`operator_shift_schedules`; hoje só a 101) usam estas
+regras no IEO. O IROG da máquina, a tabela de turnos, o calendário e os padrões **não mudam**.
+Código: `src/lib/irog/extrusion.ts` (regras), `operators.ts` (IEO) e `equipment.ts` (visão por equipamento).
+Tela: "Eficiência da Produção" (abas Por equipamento e Por operador).
+
+| Fator | Regra da extrusora |
+| --- | --- |
+| Desempenho | Meta = **meta da OP no Iniflex** para a máquina: kg planejado ÷ tempo previsto (`production_order_operations`, sincronizado pelo agente via `EXP_ORDEM_PRODUCAO_V1`). Cada apontamento vale kg líquido ÷ essa meta. OP sem tempo previsto ou com meta fora de 20–300 kg/h fica **sem meta** (fora do desempenho, sem valor inventado). |
+| Aproveitamento | Turnos da máquina: T1 06:00–14:20 · T2 14:21–21:30 · T3 21:31–05:59, **sem intervalo** (a máquina produz sem parar): 501 + 430 + 509 = 1.440 min. Turno dividido entre operadores é **repartido pelo tempo que cada um apontou** nele; a soma da equipe nunca passa das horas da máquina. Turno sem nenhum apontamento não vai para ninguém: é disponibilidade da máquina (IROG). |
+| Qualidade | Só perdas de **processo e manutenção**. Setup (inicial, transição, partida) é perda normal da troca de OP: mostrada à parte (`loss_reasons.counts_for_operator = false`; motivo novo de setup já nasce assim). |
+
+Out/2026 (dados da API): IEO da equipe 73,9% (D 81,7% · A 91,1% · Q 99,4%). Nov/2026: 69,8% (D 77,8% · A 90,7% · Q 98,9%).
+Ponto fraco da 101: ritmo de 68–72 kg/h contra meta das OPs de ~88 kg/h.

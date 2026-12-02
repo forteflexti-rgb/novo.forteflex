@@ -6,6 +6,7 @@
 import { supabase } from '../supabase';
 import { buildIrogOverview, type IrogSourceData } from './overview';
 import { analyzeOperators, type OperatorEfficiencyResult } from './operators';
+import { analyzeEquipment, type EquipmentEfficiency } from './equipment';
 import type {
   AuditLogEntry,
   CycleTimeStandard,
@@ -127,6 +128,13 @@ async function loadIrogSourceData(filters: Partial<DashboardFilters> = {}): Prom
     if (filters.endDate) q = q.lte('production_date', filters.endDate);
     return q;
   };
+  // Tabelas da fase 4a (IEO da extrusora): antes da migration ser aplicada elas não existem → lista vazia.
+  const optional = <T,>(p: Promise<T[]>) => p.catch(() => [] as T[]);
+  const [orders, orderOperations, operatorShifts] = await Promise.all([
+    optional(fetchAll('production_orders', 'id,order_number')),
+    optional(fetchAll('production_order_operations', 'order_number,resource_id,resource_code,step_code,planned_weight_kg,planned_minutes,planned_quantity,status')),
+    optional(fetchAll('operator_shift_schedules', 'resource_id,code,start_time,end_time,break_minutes,valid_from,valid_to')),
+  ]);
   const [sectors, lines, shifts, products, resources, events, losses, downtime, calendars, exceptions, standards, downtimeReasons, lossReasons, goals] =
     await Promise.all([
       fetchAll('sectors', 'id,code,name'),
@@ -135,16 +143,16 @@ async function loadIrogSourceData(filters: Partial<DashboardFilters> = {}): Prom
       fetchAll('products', 'id,name'),
       fetchAll('resources', 'id,code,name,sector_id,line_id,active,schedule_mode'),
       fetchAll('production_events', 'id,resource_id,step_id,product_id,shift_id,operator_id,order_id,production_date,started_at,ended_at,worked_minutes,quantity,unit,net_weight_kg,source,operator_name', dateFilter),
-      fetchAll('loss_events', 'id,resource_id,production_date,quantity,unit,weight_kg,reason_id,reason_text,source,created_at,operator_name,machine_operator_name', dateFilter),
+      fetchAll('loss_events', 'id,resource_id,order_id,production_date,quantity,unit,weight_kg,reason_id,reason_text,source,created_at,operator_name,machine_operator_name', dateFilter),
       fetchAll('downtime_records', 'id,resource_id,production_date,duration_minutes,reason,reason_id,status,started_at,created_at,source', dateFilter),
       fetchAll('work_calendars', 'resource_id,weekday,shift_id,planned_minutes,valid_from,valid_to'),
       fetchAll('calendar_exceptions', 'resource_id,exception_date,shift_id,kind,minutes'),
       fetchAll('resource_standards', 'resource_id,product_id,step_id,standard_type,value,unit,valid_from,valid_to,source'),
       fetchAll('downtime_reasons', 'id,name,category,is_planned'),
-      fetchAll('loss_reasons', 'id,name,category'),
+      fetchAll('loss_reasons', '*'), // inclui counts_for_operator quando a fase 4a estiver aplicada
       fetchAll('production_goals', 'metric,target_percent,sector_id,line_id,resource_id,active'),
     ]);
-  return { sectors, lines, shifts, products, resources, events, losses, downtime, calendars, exceptions, standards, downtimeReasons, lossReasons, goals } as any;
+  return { sectors, lines, shifts, products, resources, events, losses, downtime, calendars, exceptions, standards, downtimeReasons, lossReasons, goals, orders, orderOperations, operatorShifts } as any;
 }
 
 export async function getIrogOverview(filters: Partial<DashboardFilters> = {}): Promise<IrogFactoryOverview> {
@@ -165,6 +173,23 @@ export async function getOperatorEfficiency(filters: Partial<DashboardFilters> =
   const events = data.events.filter((e) => resources.has(e.resource_id) && e.production_date >= start && e.production_date <= end && keep(e.source));
   const losses = data.losses.filter((l) => resources.has(l.resource_id) && l.production_date >= start && l.production_date <= end && keep(l.source));
   return analyzeOperators(events, losses, data);
+}
+
+/**
+ * Eficiência da Produção por equipamento (máquinas com turnos do operador cadastrados — extrusora 101).
+ * `machines` lista as máquinas disponíveis; vazio = turnos do operador ainda não cadastrados.
+ */
+export async function getEquipmentEfficiency(params: { resourceId?: string; startDate: string; endDate: string }): Promise<{
+  machines: Array<{ id: string; name: string }>;
+  result: EquipmentEfficiency | null;
+}> {
+  // turnos e apontamentos que cruzam a meia-noite: carrega 1 dia de margem e filtra no cálculo
+  const pad = (d: string, n: number) => new Date(Date.parse(`${d}T12:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
+  const data = await loadIrogSourceData({ startDate: pad(params.startDate, -1), endDate: pad(params.endDate, 1) });
+  const ids = [...new Set((data.operatorShifts ?? []).map((s) => s.resource_id))];
+  const machines = data.resources.filter((r) => ids.includes(r.id)).map((r) => ({ id: r.id, name: r.name }));
+  const resourceId = params.resourceId && ids.includes(params.resourceId) ? params.resourceId : machines[0]?.id;
+  return { machines, result: resourceId ? analyzeEquipment(data, resourceId, { startDate: params.startDate, endDate: params.endDate }) : null };
 }
 
 // ---------------------------------------------------------------------------

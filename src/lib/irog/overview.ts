@@ -36,14 +36,24 @@ export interface IrogSourceData {
     ended_at: string | null; worked_minutes: number | null; quantity: number; unit: string; net_weight_kg: number | null; source: string;
     operator_name?: string | null;
   }>;
-  losses: Array<{ id: string; resource_id: string; production_date: string; quantity: number | null; unit: string | null; weight_kg: number | null; reason_id: string | null; reason_text: string | null; source: string; created_at: string; operator_name?: string | null; machine_operator_name?: string | null }>;
+  losses: Array<{ id: string; resource_id: string; order_id?: string | null; production_date: string; quantity: number | null; unit: string | null; weight_kg: number | null; reason_id: string | null; reason_text: string | null; source: string; created_at: string; operator_name?: string | null; machine_operator_name?: string | null }>;
   downtime: Array<{ id: string; resource_id: string | null; production_date: string | null; duration_minutes: number; reason: string; reason_id: string | null; status: string; started_at: string | null; created_at: string; source: string | null }>;
   calendars: Array<{ resource_id: string; weekday: number; shift_id: string; planned_minutes: number; valid_from: string; valid_to: string | null }>;
   exceptions: Array<{ resource_id: string | null; exception_date: string; shift_id: string | null; kind: string; minutes: number | null }>;
   standards: Array<{ resource_id: string; product_id: string | null; step_id: string | null; standard_type: 'rate_per_hour' | 'cycle_seconds'; value: number; unit: string; valid_from: string; valid_to: string | null; source?: string | null }>;
   downtimeReasons: Array<{ id: string; name: string; category: string | null; is_planned: boolean }>;
-  lossReasons: Array<{ id: string; name: string; category: string | null }>;
+  /** counts_for_operator = false: perda de setup, fora da qualidade do IEO (mostrada à parte). */
+  lossReasons: Array<{ id: string; name: string; category: string | null; counts_for_operator?: boolean | null }>;
   goals: Array<{ metric: string; target_percent: number | null; sector_id: string | null; line_id: string | null; resource_id: string | null; active: boolean }>;
+  /** Número de cada OP (o mesmo número pode existir com origem planilha e API). */
+  orders?: Array<{ id: string; order_number: string }>;
+  /** OP × etapa × máquina do Iniflex: base da meta do operador (kg planejado ÷ tempo previsto). */
+  orderOperations?: Array<{
+    order_number: string; resource_id: string | null; resource_code: string; step_code: string;
+    planned_weight_kg: number | null; planned_minutes: number | null; planned_quantity: number | null; status: string | null;
+  }>;
+  /** Turnos do operador por máquina (só IEO). Máquina com turnos aqui usa a regra da extrusora. */
+  operatorShifts?: Array<{ resource_id: string; code: string; start_time: string; end_time: string; break_minutes: number; valid_from: string; valid_to: string | null }>;
 }
 
 const DAY_MS = 86400000;
