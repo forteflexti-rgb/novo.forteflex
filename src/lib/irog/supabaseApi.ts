@@ -193,6 +193,110 @@ export async function getDataStatus(period: { startDate?: string; endDate?: stri
   return { runs: (data ?? []) as SyncRunRow[], sources };
 }
 
+// ---------------------------------------------------------------------------
+// Análises (somente leitura): Produção por OP, Perdas e Paradas
+// ---------------------------------------------------------------------------
+type Period = { startDate: string; endDate: string };
+
+async function fetchIn<T>(table: string, select: string, column: string, values: string[], apply?: (q: any) => any): Promise<T[]> {
+  const out: T[] = [];
+  const uniq = [...new Set(values.filter(Boolean))];
+  for (let i = 0; i < uniq.length; i += 150) {
+    const chunk = uniq.slice(i, i + 150);
+    out.push(...(await fetchAll<T>(table, select, (q) => (apply ? apply(q.in(column, chunk)) : q.in(column, chunk)))));
+  }
+  return out;
+}
+
+/**
+ * OPs com apontamento (produção ou perda) no período ou com prazo no período, já com o roteiro,
+ * todos os apontamentos e perdas de cada uma (o andamento é acumulado desde o início da OP).
+ */
+export async function getOrdersAnalyticsData(params: Period & { resourceIds?: string[] | null; orderId?: string; productId?: string }) {
+  const inRes = (q: any) => (params.resourceIds ? q.in('resource_id', params.resourceIds) : q);
+  let ids: string[];
+  if (params.orderId) ids = [params.orderId];
+  else {
+    const [ev, ls, due] = await Promise.all([
+      fetchAll<{ order_id: string | null }>('production_events', 'order_id', (q) => inRes(q.gte('production_date', params.startDate).lte('production_date', params.endDate).not('order_id', 'is', null))),
+      fetchAll<{ order_id: string | null }>('loss_events', 'order_id', (q) => inRes(q.gte('production_date', params.startDate).lte('production_date', params.endDate).not('order_id', 'is', null))),
+      fetchAll<{ id: string }>('production_orders', 'id', (q) => q.gte('due_date', params.startDate).lte('due_date', params.endDate)),
+    ]);
+    ids = [...new Set([...ev, ...ls].map((r) => r.order_id as string).concat(due.map((r) => r.id)))];
+  }
+  if (ids.length === 0) return { orders: [], operations: [], events: [], losses: [] };
+  let orders = await fetchIn<any>('production_orders', 'id,order_number,product_id,iniflex_status,planned_weight_kg,due_date', 'id', ids);
+  if (params.productId) orders = orders.filter((o) => o.product_id === params.productId);
+  const numbers = orders.map((o) => o.order_number);
+  const orderIds = orders.map((o) => o.id);
+  const [operations, events, losses] = await Promise.all([
+    fetchIn<any>('production_order_operations', 'order_number,step_seq,step_code,resource_id,resource_code,planned_weight_kg,planned_minutes,status,status_label,actual_end', 'order_number', numbers),
+    fetchIn<any>('production_events', 'order_id,resource_id,production_date,net_weight_kg,worked_minutes', 'order_id', orderIds),
+    fetchIn<any>('loss_events', 'order_id,resource_id,production_date,weight_kg', 'order_id', orderIds),
+  ]);
+  return { orders, operations, events, losses };
+}
+
+export interface LossAnalyticsRow {
+  resource_id: string | null;
+  order_id: string | null;
+  product_id: string | null;
+  reason_id: string | null;
+  reason_text: string | null;
+  production_date: string;
+  quantity: number | null;
+  unit: string | null;
+  weight_kg: number | null;
+  machine_operator_name: string | null;
+  source: string | null;
+}
+
+export async function getLossAnalyticsData(params: Period & { resourceIds?: string[] | null; orderId?: string; productId?: string; operatorName?: string }) {
+  const [rows, reasons] = await Promise.all([
+    fetchAll<LossAnalyticsRow>('loss_events', 'resource_id,order_id,product_id,reason_id,reason_text,production_date,quantity,unit,weight_kg,machine_operator_name,source', (q) => {
+      q = q.gte('production_date', params.startDate).lte('production_date', params.endDate);
+      if (params.resourceIds) q = q.in('resource_id', params.resourceIds);
+      if (params.orderId) q = q.eq('order_id', params.orderId);
+      if (params.productId) q = q.eq('product_id', params.productId);
+      if (params.operatorName) q = q.eq('machine_operator_name', params.operatorName);
+      return q;
+    }),
+    fetchAll<{ id: string; name: string; category: string | null }>('loss_reasons', 'id,name,category'),
+  ]);
+  return { rows, reasons };
+}
+
+export interface DowntimeAnalyticsRow {
+  resource_id: string | null;
+  reason_id: string | null;
+  reason: string | null;
+  duration_minutes: number | null;
+  production_date: string | null;
+  started_at: string | null;
+  source: string | null;
+  status: string | null;
+}
+
+export async function getDowntimeAnalyticsData(params: Period & { resourceIds?: string[] | null }) {
+  const [rows, reasons, syncs] = await Promise.all([
+    fetchAll<DowntimeAnalyticsRow>('downtime_records', 'resource_id,reason_id,reason,duration_minutes,production_date,started_at,source,status', (q) => {
+      q = q.gte('production_date', params.startDate).lte('production_date', params.endDate);
+      if (params.resourceIds) q = q.in('resource_id', params.resourceIds);
+      return q;
+    }),
+    fetchAll<{ id: string; name: string; category: string | null; is_planned: boolean | null }>('downtime_reasons', 'id,name,category,is_planned'),
+    // Quantas paradas o Iniflex enviou no período (diagnóstico de cobertura do apontamento)
+    fetchAll<{ fetched_count: number | null }>('sync_runs', 'fetched_count', (q) =>
+      q.eq('command', 'EXP_AP_PARADA_V1').gte('started_at', `${params.startDate}T00:00:00-03:00`).lte('started_at', `${params.endDate}T23:59:59-03:00`),
+    ),
+  ]);
+  return {
+    rows,
+    reasons,
+    sync: { runs: syncs.length, received: syncs.reduce((s, r) => s + Number(r.fetched_count ?? 0), 0) },
+  };
+}
+
 /** Nomes dos operadores que apontaram no período (o Iniflex identifica o operador pelo nome). */
 export async function getOperatorNames(period: { startDate?: string; endDate?: string } = {}): Promise<string[]> {
   const rows = await fetchAll<{ operator_name: string | null }>('production_events', 'operator_name', (q) => {

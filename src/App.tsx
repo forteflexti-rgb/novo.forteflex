@@ -27,6 +27,9 @@ import { OperatorEfficiencyView } from './components/irog/OperatorEfficiencyView
 import { ProductionEfficiencyView } from './components/irog/ProductionEfficiencyView';
 import { DowntimeModule } from './components/DowntimeModule';
 import { LossesModule } from './components/LossesModule';
+import { OrdersAnalyticsView } from './components/analytics/OrdersAnalyticsView';
+import { LossAnalyticsView } from './components/analytics/LossAnalyticsView';
+import { DowntimeAnalyticsView } from './components/analytics/DowntimeAnalyticsView';
 import { AdminAlertsAuditView } from './components/admin/AdminAlertsAuditView';
 import { canViewIrog, isAdminUser } from './lib/access';
 import { AlertCircle } from 'lucide-react';
@@ -77,7 +80,7 @@ function Workspace() {
   const irog = canViewIrog(user);
   const blocked =
     (route.startsWith('irog-') && !irog) ||
-    (route === 'admin-alerts' && !irog) ||
+    ((route === 'admin-alerts' || route.endsWith('-analytics')) && !irog) ||
     (route.startsWith('admin-') && route !== 'admin-alerts' && !isAdmin);
   const safeRoute: AppRoute = blocked ? 'production-entry' : route;
 
@@ -137,6 +140,10 @@ function Workspace() {
           {safeRoute === 'downtimes' && <DowntimeModule catalog={catalog} onCatalogUpdated={loadCatalog} />}
 
           {safeRoute === 'losses' && <LossesModule catalog={catalog} />}
+
+          {irog && safeRoute === 'orders-analytics' && <OrdersAnalyticsView catalog={catalog} />}
+          {irog && safeRoute === 'loss-analytics' && <LossAnalyticsView catalog={catalog} />}
+          {irog && safeRoute === 'downtime-analytics' && <DowntimeAnalyticsView catalog={catalog} />}
 
           {irog && safeRoute === 'admin-alerts' && <AdminAlertsAuditView />}
 

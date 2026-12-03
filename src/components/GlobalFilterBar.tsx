@@ -28,6 +28,15 @@ export const FILTER_SCOPE: Partial<Record<AppRoute, { keys: FilterKey[]; note?: 
     note: 'Eficiência por equipamento: somente máquinas com turnos do operador (extrusora 101), escolhidas no seletor “Equipamento” da tela. Vale só o período.',
   },
   'admin-dashboard': { keys: ['shift', 'sector', 'line', 'machine', 'product', 'operator', 'order'] },
+  'orders-analytics': {
+    keys: ['sector', 'line', 'machine', 'product', 'order'],
+    note: 'Entram as OPs com apontamento ou prazo no período; o andamento é acumulado desde o início da OP. Turno e operador não se aplicam: a OP passa por vários turnos e operadores.',
+  },
+  'loss-analytics': {
+    keys: ['sector', 'line', 'machine', 'product', 'operator', 'order'],
+    note: 'Perdas em kg (unidade comum). Turno não se aplica: as perdas do Iniflex não têm horário.',
+  },
+  'downtime-analytics': { keys: ['sector', 'line', 'machine'], note: 'Paradas em minutos, por motivo e por máquina.' },
 };
 
 const LABEL: Record<FilterKey, string> = {
@@ -203,6 +212,13 @@ export function GlobalFilterBar({ route, catalog }: { route: AppRoute; catalog: 
       )}
     </section>
   );
+}
+
+/** Máquinas que atendem setor/linha/máquina escolhidos; null = sem recorte (todas). */
+export function resourceIdsFor(catalog: CatalogData, q: { sectorId?: string; lineId?: string; machineId?: string }): string[] | null {
+  if (q.machineId) return [q.machineId];
+  if (!q.sectorId && !q.lineId) return null;
+  return catalog.machines.filter((m) => (!q.sectorId || m.sector_id === q.sectorId) && (!q.lineId || m.line_id === q.lineId)).map((m) => m.id);
 }
 
 /** Converte os filtros globais para o formato das consultas, só com o que a tela aceita. */

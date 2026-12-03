@@ -42,6 +42,9 @@ export type AppRoute =
   | 'irog-factory'
   | 'irog-drilldown'
   | 'irog-machines'
+  | 'orders-analytics'
+  | 'loss-analytics'
+  | 'downtime-analytics'
   | 'irog-operators'
   | 'irog-efficiency'
   | 'downtimes'
@@ -79,6 +82,9 @@ const ROUTE_TITLES: Record<AppRoute, { section: string; title: string }> = {
   'admin-tv': { section: 'Gestão à Vista', title: 'Modo TV / Projeção' },
   'irog-factory': { section: 'Visão Geral', title: 'Visão Geral da Fábrica' },
   'irog-machines': { section: 'Máquinas', title: 'Indicadores por Máquina' },
+  'orders-analytics': { section: 'Produção', title: 'Produção por OP' },
+  'loss-analytics': { section: 'Perdas', title: 'Análise de Perdas (Pareto)' },
+  'downtime-analytics': { section: 'Paradas', title: 'Análise de Paradas (Pareto)' },
   'irog-drilldown': { section: 'Setores e Linhas', title: 'Setores e Linhas' },
   'irog-operators': { section: 'Operadores', title: 'Índice de Eficiência do Operador' },
   'irog-efficiency': { section: 'Máquinas', title: 'Eficiência da Extrusora 101' },
@@ -118,9 +124,27 @@ export function LayoutShell({ activeRoute, onNavigate, children }: LayoutShellPr
         ],
       },
       irog && { title: '3. Operadores', items: [{ id: 'irog-operators', label: 'Operadores (IEO)', icon: UserCheck }] },
-      isAdmin && { title: '4. Produção', items: [{ id: 'admin-records', label: 'Registros de Produção', icon: ClipboardList }] },
-      { title: '5. Paradas', items: [{ id: 'downtimes', label: 'Paradas', icon: PauseCircle }] },
-      { title: '6. Perdas', items: [{ id: 'losses', label: 'Perdas e Refugos', icon: PackageX }] },
+      (irog || isAdmin) && {
+        title: '4. Produção',
+        items: [
+          ...(irog ? [{ id: 'orders-analytics' as AppRoute, label: 'Produção por OP', icon: ClipboardList }] : []),
+          ...(isAdmin ? [{ id: 'admin-records' as AppRoute, label: 'Registros de Produção', icon: ClipboardList }] : []),
+        ],
+      },
+      {
+        title: '5. Paradas',
+        items: [
+          ...(irog ? [{ id: 'downtime-analytics' as AppRoute, label: 'Análise de Paradas', icon: PauseCircle }] : []),
+          { id: 'downtimes', label: 'Apontar Parada', icon: PauseCircle },
+        ],
+      },
+      {
+        title: '6. Perdas',
+        items: [
+          ...(irog ? [{ id: 'loss-analytics' as AppRoute, label: 'Análise de Perdas', icon: PackageX }] : []),
+          { id: 'losses', label: 'Registrar Perda', icon: PackageX },
+        ],
+      },
       irog && { title: '7. Setores e Linhas', items: [{ id: 'irog-drilldown', label: 'Setores e Linhas', icon: Network }] },
       (irog || isAdmin) && {
         title: '8. Relatórios',
