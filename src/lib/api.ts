@@ -1,4 +1,5 @@
 import { supabase, isSupabaseConfigured } from './supabase';
+import { activeSource } from './sources';
 import type {
   CatalogData,
   DashboardFilters,
@@ -352,6 +353,7 @@ export const api = {
           .order('id', { ascending: true })
           .range(from, from + PAGE - 1);
 
+        query = activeSource(query); // fora os dados substituídos (ver lib/sources.ts)
         if (filters?.startDate) query = query.gte('production_date', filters.startDate);
         if (filters?.endDate) query = query.lte('production_date', filters.endDate);
         if (filters?.shiftId) query = query.eq('shift_id', filters.shiftId);

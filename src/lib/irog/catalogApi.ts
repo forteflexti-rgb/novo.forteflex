@@ -4,6 +4,7 @@
  * Autor e data de cada alteração ficam em audit_log (trigger) e em created_by (default auth.uid()).
  */
 import { supabase } from '../supabase';
+import { activeSource, SOURCED_TABLES } from '../sources';
 
 function db() {
   if (!supabase) throw new Error('Supabase não configurado.');
@@ -14,6 +15,7 @@ async function fetchAll<T = any>(table: string, apply?: (q: any) => any): Promis
   const out: T[] = [];
   for (let from = 0; ; from += 1000) {
     let q = db().from(table).select('*').range(from, from + 999);
+    if (SOURCED_TABLES.has(table)) q = activeSource(q);
     if (apply) q = apply(q);
     const { data, error } = await q;
     if (error) throw new Error(`${table}: ${error.message}`);

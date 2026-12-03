@@ -4,6 +4,7 @@
  * /api/alerts, /api/admin/audit-logs), que não existem na Vercel.
  */
 import { supabase } from '../supabase';
+import { activeSource, SOURCED_TABLES } from '../sources';
 import { buildIrogOverview, type IrogSourceData } from './overview';
 import { analyzeOperators, ieoScope, type OperatorEfficiencyResult } from './operators';
 import { analyzeEquipment, type EquipmentEfficiency } from './equipment';
@@ -38,6 +39,7 @@ async function fetchAll<T = any>(table: string, select = '*', apply?: (q: any) =
   const out: T[] = [];
   for (let from = 0; ; from += 1000) {
     let q = db().from(table).select(select).range(from, from + 999);
+    if (SOURCED_TABLES.has(table)) q = activeSource(q);
     if (apply) q = apply(q);
     const { data, error } = await q;
     if (error) throw new Error(`${table}: ${error.message}`);
@@ -177,7 +179,7 @@ export async function getDataStatus(period: { startDate?: string; endDate?: stri
   let sources: SourceCounts | null = null;
   if (period.startDate && period.endDate) {
     const count = async (apply: (q: any) => any) => {
-      const q = apply(db().from('production_events').select('id', { count: 'exact', head: true })
+      const q = apply(activeSource(db().from('production_events').select('id', { count: 'exact', head: true }))
         .gte('production_date', period.startDate).lte('production_date', period.endDate));
       const { count: n, error: e } = await q;
       if (e) throw new Error(`production_events: ${e.message}`);

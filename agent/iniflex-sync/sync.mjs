@@ -113,7 +113,19 @@ async function iniflex(grupoComando, filtros = {}) {
       });
       const text = await res.text();
       let json;
-      try { json = JSON.parse(text); } catch { throw new Error(`Resposta não é JSON (HTTP ${res.status}): ${text.slice(0, 200)}`); }
+      try {
+        json = JSON.parse(text);
+      } catch {
+        // O Iniflex às vezes manda quebra de linha/caractere de controle crus dentro de textos
+        // (ex.: observação da OP), o que o JSON não aceita. Fora das aspas eles são só espaço,
+        // então trocar por espaço não muda a estrutura.
+        try {
+          json = JSON.parse(text.replace(/[\u0000-\u001F]+/g, ' '));
+        } catch (e2) {
+          const pos = Number(/position (\d+)/.exec(String(e2.message))?.[1] ?? 0);
+          throw new Error(`Resposta não é JSON (HTTP ${res.status}): ${e2.message} — trecho: ${text.slice(Math.max(0, pos - 120), pos + 80)}`);
+        }
+      }
       if (res.status === 401 || json?.retorno === 'Erro ao validar acesso!') {
         // erro de acesso não adianta repetir
         throw Object.assign(new Error(`Acesso negado pelo Iniflex: ${String(json.detalhes || '').split('Caused by')[0].trim()}`), { fatal: true });
