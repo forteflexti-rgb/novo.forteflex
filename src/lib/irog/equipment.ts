@@ -26,6 +26,8 @@ export interface EquipmentEfficiency {
   /** Turnos sem nenhum apontamento: conta contra a máquina (IROG), não contra o operador. */
   unmannedHours: number;
   kgPerHour: number | null;
+  /** Média real: kg produzido ÷ horas de turno da máquina (inclui parada e turno sem operador). */
+  avgKgPerShiftHour: number | null;
   targetKgPerHour: number | null;
   performance: number | null;
   utilization: number | null;
@@ -146,7 +148,7 @@ export function analyzeEquipment(
     producedKg: kg, records: events.length, orders: byOrder.size,
     workedHours: workedH, scheduledHours: scheduledMin / 60, operatedShiftHours: operatedMin / 60,
     unmannedHours: Math.max(0, (scheduledMin - operatedMin) / 60),
-    kgPerHour: workedH > 0 ? kg / workedH : null, targetKgPerHour: m.target,
+    kgPerHour: workedH > 0 ? kg / workedH : null, avgKgPerShiftHour: scheduledMin > 0 ? kg / (scheduledMin / 60) : null, targetKgPerHour: m.target,
     performance: m.perf, utilization, quality,
     teamIndex: m.perf !== null && utilization !== null && quality !== null ? m.perf * utilization * quality : null,
     processLossKg, setupLossKg,

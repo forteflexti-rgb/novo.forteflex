@@ -49,10 +49,10 @@ function EquipmentPanel({ r }: { r: EquipmentEfficiency }) {
   const maxLoss = Math.max(1, ...r.lossByReason.map((x) => x.kg));
   const p100 = (v: number | null) => (v === null ? null : v * 100);
   // escala do ritmo: até 25% acima do maior entre real e meta, em dezenas
-  const rateMax = Math.max(10, Math.ceil((Math.max(r.kgPerHour ?? 0, r.targetKgPerHour ?? 0) * 1.25) / 10) * 10);
+  const rateMax = Math.max(10, Math.ceil((Math.max(r.kgPerHour ?? 0, r.avgKgPerShiftHour ?? 0, r.targetKgPerHour ?? 0) * 1.25) / 10) * 10);
   return (
     <div className="space-y-6">
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6 gap-4">
         <Gauge
           label="IEO da equipe"
           value={p100(r.teamIndex)}
@@ -72,6 +72,16 @@ function EquipmentPanel({ r }: { r: EquipmentEfficiency }) {
           display={`${f1(r.kgPerHour)} kg/h`}
           target={r.targetKgPerHour}
           targetLabel={`Meta das OPs: ${f1(r.targetKgPerHour)} kg/h`}
+          sub="kg ÷ horas apontadas (enquanto produzia)"
+        />
+        <Gauge
+          label="Média real kg/h"
+          value={r.avgKgPerShiftHour}
+          max={rateMax}
+          display={`${f1(r.avgKgPerShiftHour)} kg/h`}
+          target={r.targetKgPerHour}
+          targetLabel={`Meta das OPs: ${f1(r.targetKgPerHour)} kg/h`}
+          sub={`${f0(r.producedKg)} kg ÷ ${f0(r.scheduledHours)} h de turno (inclui paradas e turno sem operador)`}
         />
       </div>
 
