@@ -297,6 +297,11 @@ export async function getDowntimeAnalyticsData(params: Period & { resourceIds?: 
   };
 }
 
+/** Etapas de OP para a Diretoria (aderência ao programado e carga em fila). */
+export async function getBoardOperations(): Promise<import('../analytics/board').BoardOperation[]> {
+  return fetchAll('production_order_operations', 'order_number,resource_id,resource_code,planned_weight_kg,planned_minutes,status,scheduled_end,actual_end');
+}
+
 /** Máquinas com turnos do operador cadastrados (onde existe IEO / eficiência por OP) — hoje a 101. */
 export async function getMachinesWithOperatorShifts(): Promise<string[]> {
   const { data, error } = await db().from('operator_shift_schedules').select('resource_id');

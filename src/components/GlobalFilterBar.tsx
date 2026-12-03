@@ -19,6 +19,7 @@ export const FILTER_SCOPE: Partial<Record<AppRoute, { keys: FilterKey[]; note?: 
   'irog-factory': { keys: ['sector', 'line', 'machine'], note: IROG_NOTE },
   'irog-machines': { keys: ['sector', 'line', 'machine'], note: IROG_NOTE },
   'irog-drilldown': { keys: ['sector', 'line', 'machine'], note: IROG_NOTE },
+  board: { keys: ['sector', 'line', 'machine'], note: IROG_NOTE },
   'irog-operators': {
     keys: ['sector', 'machine', 'operator'],
     note: 'IEO somente da extrusora 101. O operador escolhido abre a ficha dele. Turno, produto e OP não se aplicam: o índice é do operador no período.',

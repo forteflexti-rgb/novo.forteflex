@@ -20,6 +20,7 @@ import {
   BellRing,
   UserCheck,
   Activity,
+  Briefcase,
   Network,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
@@ -42,6 +43,7 @@ export type AppRoute =
   | 'irog-factory'
   | 'irog-drilldown'
   | 'irog-machines'
+  | 'board'
   | 'orders-analytics'
   | 'loss-analytics'
   | 'downtime-analytics'
@@ -82,6 +84,7 @@ const ROUTE_TITLES: Record<AppRoute, { section: string; title: string }> = {
   'admin-tv': { section: 'Gestão à Vista', title: 'Modo TV / Projeção' },
   'irog-factory': { section: 'Visão Geral', title: 'Visão Geral da Fábrica' },
   'irog-machines': { section: 'Máquinas', title: 'Indicadores por Máquina' },
+  'board': { section: 'Visão Geral', title: 'Visão da Diretoria' },
   'orders-analytics': { section: 'Produção', title: 'Produção por OP' },
   'loss-analytics': { section: 'Perdas', title: 'Análise de Perdas (Pareto)' },
   'downtime-analytics': { section: 'Paradas', title: 'Análise de Paradas (Pareto)' },
@@ -113,6 +116,7 @@ export function LayoutShell({ activeRoute, onNavigate, children }: LayoutShellPr
         title: '1. Visão Geral',
         items: [
           { id: 'irog-factory', label: 'Visão Geral da Fábrica', icon: Gauge },
+          { id: 'board', label: 'Visão da Diretoria', icon: Briefcase },
           ...(isAdmin ? [{ id: 'admin-dashboard' as AppRoute, label: 'Resumo da Produção', icon: BarChart3 }] : []),
         ],
       },

@@ -78,3 +78,33 @@ test('OP: apontamento fora do roteiro vira etapa sinalizada; todas encerradas = 
   assert.equal(o.steps[1].progressPct, null); // sem planejado: não inventa percentual
   assert.equal(o.stepsTotal, 1);
 });
+
+import { compareMetric, planAdherence, previousPeriod, queueLoad, weakestComponent } from './board';
+
+test('Diretoria: período anterior de mesmo tamanho e variação', () => {
+  assert.deepEqual(previousPeriod({ startDate: '2026-11-01', endDate: '2026-11-15' }), { startDate: '2026-10-17', endDate: '2026-10-31' });
+  assert.deepEqual(previousPeriod({ startDate: '2026-11-01', endDate: '2026-11-30' }), { startDate: '2026-10-02', endDate: '2026-10-31' });
+  assert.deepEqual(compareMetric(60, 50), { current: 60, previous: 50, diff: 10, relPct: 20 });
+  assert.equal(compareMetric(60, null).diff, null);
+  assert.equal(compareMetric(5, 0).relPct, null); // não divide por zero
+});
+
+test('Diretoria: aderência ao programado (término no período) e carga em fila', () => {
+  const ops = [
+    { order_number: '1', resource_id: 'a', resource_code: '101', planned_weight_kg: 100, planned_minutes: 60, status: 'E', scheduled_end: '2026-11-10T20:00:00Z', actual_end: '2026-11-10T18:00:00Z' }, // no prazo
+    { order_number: '2', resource_id: 'a', resource_code: '101', planned_weight_kg: 50, planned_minutes: 120, status: 'E', scheduled_end: '2026-11-10T20:00:00Z', actual_end: '2026-11-12T10:00:00Z' }, // atrasou
+    { order_number: '3', resource_id: 'a', resource_code: '101', planned_weight_kg: 70, planned_minutes: 90, status: 'F', scheduled_end: '2026-11-20T20:00:00Z', actual_end: null }, // não terminou
+    { order_number: '4', resource_id: 'b', resource_code: '502', planned_weight_kg: 10, planned_minutes: 0, status: 'P', scheduled_end: '2026-12-20T20:00:00Z', actual_end: null }, // fora do período
+  ];
+  const r = planAdherence(ops, { startDate: '2026-11-01', endDate: '2026-11-30' });
+  assert.equal(r.total.scheduled, 3);
+  assert.equal(r.total.done, 2);
+  assert.equal(r.total.onTime, 1);
+  assert.equal(r.total.late, 2);
+  assert.ok(Math.abs(r.total.onTimePct! - 33.333) < 0.01);
+  assert.equal(r.rows.length, 1);
+  const q = queueLoad(ops);
+  assert.deepEqual(q.map((x) => [x.resourceCode, x.operations, x.hours, x.withoutTime]), [['101', 1, 1.5, 0], ['502', 1, 0, 1]]);
+  assert.equal(weakestComponent({ availabilityPercent: 80, performancePercent: 60, qualityPercent: null }), 'Desempenho');
+  assert.equal(weakestComponent({ availabilityPercent: null, performancePercent: null, qualityPercent: null }), null);
+});

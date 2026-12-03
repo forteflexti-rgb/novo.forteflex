@@ -29,6 +29,7 @@ import { DowntimeModule } from './components/DowntimeModule';
 import { LossesModule } from './components/LossesModule';
 import { OrdersAnalyticsView } from './components/analytics/OrdersAnalyticsView';
 import { MachinePageView } from './components/irog/MachinePageView';
+import { BoardView } from './components/analytics/BoardView';
 import { LossAnalyticsView } from './components/analytics/LossAnalyticsView';
 import { DowntimeAnalyticsView } from './components/analytics/DowntimeAnalyticsView';
 import { AdminAlertsAuditView } from './components/admin/AdminAlertsAuditView';
@@ -81,7 +82,7 @@ function Workspace() {
   const irog = canViewIrog(user);
   const blocked =
     (route.startsWith('irog-') && !irog) ||
-    ((route === 'admin-alerts' || route.endsWith('-analytics')) && !irog) ||
+    ((route === 'admin-alerts' || route === 'board' || route.endsWith('-analytics')) && !irog) ||
     (route.startsWith('admin-') && route !== 'admin-alerts' && !isAdmin);
   const safeRoute: AppRoute = blocked ? 'production-entry' : route;
 
@@ -142,6 +143,7 @@ function Workspace() {
 
           {safeRoute === 'losses' && <LossesModule catalog={catalog} />}
 
+          {irog && safeRoute === 'board' && <BoardView catalog={catalog} />}
           {irog && safeRoute === 'orders-analytics' && <OrdersAnalyticsView catalog={catalog} />}
           {irog && safeRoute === 'loss-analytics' && <LossAnalyticsView catalog={catalog} />}
           {irog && safeRoute === 'downtime-analytics' && <DowntimeAnalyticsView catalog={catalog} />}

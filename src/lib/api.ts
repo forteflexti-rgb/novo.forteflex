@@ -311,6 +311,7 @@ export const api = {
   getDataStatus: irogApi.getDataStatus,
   getOperatorNames: irogApi.getOperatorNames,
   getMachinesWithOperatorShifts: irogApi.getMachinesWithOperatorShifts,
+  getBoardOperations: irogApi.getBoardOperations,
   getOrdersAnalyticsData: irogApi.getOrdersAnalyticsData,
   getLossAnalyticsData: irogApi.getLossAnalyticsData,
   getDowntimeAnalyticsData: irogApi.getDowntimeAnalyticsData,
