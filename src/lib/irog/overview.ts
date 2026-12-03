@@ -6,6 +6,7 @@
  * Janela do dia: 00:00–24:00 no horário de Brasília (UTC−3).
  */
 import { buildOpMetaIndex } from './opMeta';
+import { splitDowntimeByDay } from './downtimeSplit';
 import {
   IROG_CALC_VERSION,
   MAX_EVENT_MINUTES,
@@ -39,7 +40,7 @@ export interface IrogSourceData {
     operator_name?: string | null;
   }>;
   losses: Array<{ id: string; resource_id: string; order_id?: string | null; production_date: string; quantity: number | null; unit: string | null; weight_kg: number | null; reason_id: string | null; reason_text: string | null; source: string; created_at: string; operator_name?: string | null; machine_operator_name?: string | null }>;
-  downtime: Array<{ id: string; resource_id: string | null; production_date: string | null; duration_minutes: number; reason: string; reason_id: string | null; status: string; started_at: string | null; created_at: string; source: string | null }>;
+  downtime: Array<{ id: string; resource_id: string | null; production_date: string | null; duration_minutes: number; reason: string; reason_id: string | null; status: string; started_at: string | null; ended_at?: string | null; created_at: string; source: string | null }>;
   calendars: Array<{ resource_id: string; weekday: number; shift_id: string; planned_minutes: number; valid_from: string; valid_to: string | null }>;
   exceptions: Array<{ resource_id: string | null; exception_date: string; shift_id: string | null; kind: string; minutes: number | null }>;
   standards: Array<{ resource_id: string; product_id: string | null; step_id: string | null; standard_type: 'rate_per_hour' | 'cycle_seconds'; value: number; unit: string; valid_from: string; valid_to: string | null; source?: string | null }>;
@@ -114,7 +115,36 @@ export function buildIrogOverview(data: IrogSourceData, filters: Partial<Dashboa
   );
   // Perdas e paradas do Iniflex são por recurso × dia: filtros de produto/OP/operador não se aplicam a elas.
   const losses = data.losses.filter((l) => resourceIds.has(l.resource_id) && l.production_date >= start && l.production_date <= end && keep(l.source));
-  const downtime = data.downtime.filter(
+  // paradas de vários dias: cada dia recebe a parte que caiu nos turnos programados da máquina
+  // (ver ./downtimeSplit.ts). Janelas = turnos do calendário que começam no dia (+ turno extra − feriado).
+  const hm = (t: string | null | undefined) => {
+    const m = /^(\d{1,2}):(\d{2})/.exec(t ?? '');
+    return m ? Number(m[1]) * 60 + Number(m[2]) : null;
+  };
+  const shiftById = new Map(data.shifts.map((s) => [s.id, s]));
+  const withCalendar = new Set(data.calendars.map((c) => c.resource_id));
+  const shiftWindow = (date: string, shiftId: string | null): [number, number, number] | null => {
+    const s = shiftId ? shiftById.get(shiftId) : null;
+    const a = hm(s?.start_time);
+    const b = hm(s?.end_time);
+    if (a === null || b === null) return null;
+    const start = dayStartMs(date) + a * 60000;
+    const gross = ((b - a + 1440) % 1440) || 1440;
+    const net = Math.max(0, gross - Number(s?.break_minutes ?? 0));
+    return [start, start + gross * 60000, net / gross];
+  };
+  const scheduleWindows = (resourceId: string, date: string): Array<[number, number, number]> | null => {
+    if (!withCalendar.has(resourceId)) return null;
+    const exc = data.exceptions.filter((x) => x.exception_date === date && (x.resource_id === null || x.resource_id === resourceId));
+    if (exc.some((x) => (x.kind === 'holiday' || x.kind === 'planned_stop') && !x.shift_id && x.minutes === null)) return [];
+    const ids = data.calendars
+      .filter((c) => c.resource_id === resourceId && c.weekday === weekday(date) && inRange(date, c.valid_from, c.valid_to))
+      .map((c) => c.shift_id)
+      .filter((id) => !exc.some((x) => (x.kind === 'holiday' || x.kind === 'planned_stop') && x.shift_id === id));
+    for (const x of exc) if (x.kind === 'extra_shift' && x.shift_id) ids.push(x.shift_id);
+    return ids.map((id) => shiftWindow(date, id)).filter((w): w is [number, number, number] => !!w);
+  };
+  const downtime = splitDowntimeByDay(data.downtime, scheduleWindows).filter(
     (d) => d.resource_id && resourceIds.has(d.resource_id) && d.production_date && d.production_date >= start && d.production_date <= end && keep(d.source),
   );
 

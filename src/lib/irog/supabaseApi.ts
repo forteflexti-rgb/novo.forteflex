@@ -147,7 +147,12 @@ async function loadIrogSourceData(filters: Partial<DashboardFilters> = {}): Prom
       fetchAll('resources', 'id,code,name,sector_id,line_id,active,schedule_mode'),
       fetchAll('production_events', 'id,resource_id,step_id,product_id,shift_id,operator_id,order_id,production_date,started_at,ended_at,worked_minutes,quantity,unit,net_weight_kg,source,operator_name', dateFilter),
       fetchAll('loss_events', 'id,resource_id,order_id,production_date,quantity,unit,weight_kg,reason_id,reason_text,source,created_at,operator_name,machine_operator_name', dateFilter),
-      fetchAll('downtime_records', 'id,resource_id,production_date,duration_minutes,reason,reason_id,status,started_at,created_at,source', dateFilter),
+      // paradas: começa 15 dias antes, porque uma parada longa iniciada antes do período também ocupa dias dele
+      fetchAll('downtime_records', 'id,resource_id,production_date,duration_minutes,reason,reason_id,status,started_at,ended_at,created_at,source', (q: any) => {
+        if (filters.startDate) q = q.gte('production_date', new Date(Date.parse(`${filters.startDate}T12:00:00Z`) - 15 * 86400000).toISOString().slice(0, 10));
+        if (filters.endDate) q = q.lte('production_date', filters.endDate);
+        return q;
+      }),
       fetchAll('work_calendars', 'resource_id,weekday,shift_id,planned_minutes,valid_from,valid_to'),
       fetchAll('calendar_exceptions', 'resource_id,exception_date,shift_id,kind,minutes'),
       fetchAll('resource_standards', 'resource_id,product_id,step_id,standard_type,value,unit,valid_from,valid_to,source'),

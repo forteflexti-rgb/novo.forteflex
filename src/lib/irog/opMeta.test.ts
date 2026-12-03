@@ -47,3 +47,49 @@ test('IROG 1.5: desempenho pela meta da OP; oficial da engenharia vence; sem met
   assert.ok(Math.abs(c.performance! - 1.0) < 1e-9);
   assert.equal(c.totals.basisKg!.official, 400);
 });
+
+import { splitDowntimeByDay } from './downtimeSplit';
+
+test('parada de vários dias é dividida pelos dias que atravessou (total igual)', () => {
+  // 01/05 20:00 → 03/05 08:00 (Brasília) = 36 h = 2.160 min: 4 h no dia 1, 24 h no dia 2, 8 h no dia 3
+  const rows = [
+    { id: 'd1', production_date: '2026-05-01', duration_minutes: 2160, started_at: '2026-05-01T23:00:00Z', ended_at: '2026-05-03T11:00:00Z' },
+    { id: 'd2', production_date: '2026-05-01', duration_minutes: 30, started_at: '2026-05-01T13:00:00Z', ended_at: '2026-05-01T13:30:00Z' },
+    { id: 'd3', production_date: '2026-05-01', duration_minutes: 50, started_at: null, ended_at: null },
+  ];
+  const out = splitDowntimeByDay(rows);
+  const d1 = out.filter((r) => r.id.startsWith('d1#'));
+  assert.deepEqual(d1.map((r) => [r.production_date, r.duration_minutes]), [['2026-05-01', 240], ['2026-05-02', 1440], ['2026-05-03', 480]]);
+  assert.equal(out.find((r) => r.id === 'd2')!.duration_minutes, 30);
+  assert.equal(out.find((r) => r.id === 'd3')!.duration_minutes, 50);
+  // sem fim apontado: usa início + duração
+  const s = splitDowntimeByDay([{ id: 'x', production_date: '2026-05-01', duration_minutes: 120, started_at: '2026-05-02T02:00:00Z' }]);
+  assert.deepEqual(s.map((r) => [r.production_date, r.duration_minutes]), [['2026-05-01', 60], ['2026-05-02', 60]]);
+});
+
+test('parada longa conta só dentro dos turnos programados da máquina', () => {
+  // máquina com 2 turnos (06–14 e 14–22, Brasília) de seg a sex; parada de sex 10:00 a seg 08:00
+  const win = (date: string): Array<[number, number]> => {
+    const wd = new Date(`${date}T12:00:00Z`).getUTCDay();
+    if (wd === 0 || wd === 6) return [];
+    const d0 = Date.parse(`${date}T00:00:00Z`) + 3 * 3600000;
+    return [[d0 + 6 * 3600000, d0 + 14 * 3600000], [d0 + 14 * 3600000, d0 + 22 * 3600000]];
+  };
+  const rows = [{ id: 'p', resource_id: 'm', production_date: '2026-05-08', duration_minutes: 70 * 60, started_at: '2026-05-08T13:00:00Z', ended_at: '2026-05-11T11:00:00Z' }];
+  const out = splitDowntimeByDay(rows, (_r, d) => win(d));
+  // sexta 10:00–22:00 = 12 h; sábado e domingo sem turno; segunda 06:00–08:00 = 2 h
+  assert.deepEqual(out.map((r) => [r.production_date, r.duration_minutes]), [['2026-05-08', 720], ['2026-05-11', 120]]);
+  // máquina sem calendário (null): só divide pelos dias
+  const free = splitDowntimeByDay(rows, () => null);
+  assert.equal(free.reduce((s, r) => s + r.duration_minutes, 0), 4200);
+});
+
+test('parada que cobre o turno inteiro desconta o intervalo (fração programada da janela)', () => {
+  const d0 = Date.parse('2026-05-08T00:00:00Z') + 3 * 3600000;
+  // turno 06–14 (480 min) com 60 min de intervalo → 420 programados
+  const out = splitDowntimeByDay(
+    [{ id: 'p', resource_id: 'm', production_date: '2026-05-08', duration_minutes: 1560, started_at: '2026-05-08T03:00:00Z', ended_at: '2026-05-09T05:00:00Z' }],
+    (_r, d) => (d === '2026-05-08' ? [[d0 + 6 * 3600000, d0 + 14 * 3600000, 420 / 480]] : []),
+  );
+  assert.deepEqual(out.map((r) => [r.production_date, r.duration_minutes]), [['2026-05-08', 420]]);
+});
