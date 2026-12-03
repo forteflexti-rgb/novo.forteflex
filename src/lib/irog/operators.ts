@@ -165,6 +165,8 @@ export interface OperatorEfficiencyResult {
   teamPerformancePercent: number | null;
   teamUtilizationPercent: number | null;
   teamQualityPercent: number | null;
+  /** Média real da equipe: Σ kg ÷ Σ horas de turno (só de quem tem índice). */
+  teamAvgKgPerShiftHour?: number | null;
   totalShifts: number;
   detail: (name: string) => OperatorDetail | null;
   /** Máquinas no escopo do IEO (ver ieoScope); null = todas. Preenchido por getOperatorEfficiency. */
@@ -408,6 +410,7 @@ export function analyzeOperators(
       shiftMinutes: Math.round(shiftMinutes),
       producedKg: r1(kg),
       kgPerHour: minutes > 0 ? r1(kg / (minutes / 60)) : null,
+      avgKgPerShiftHour: shiftMinutes > 0 ? r1(kg / (shiftMinutes / 60)) : null,
       targetKgPerHour,
       standardMinutes: Math.round(ideal),
       performancePercent: pct(performance),
@@ -622,6 +625,7 @@ export function analyzeOperators(
     teamPerformancePercent: tWorked > 0 ? pct(tStd / tWorked) : null,
     teamUtilizationPercent: tShift > 0 ? pct(tWorked / tShift) : null,
     teamQualityPercent: tKg > 0 ? pct((tKg - tLoss) / tKg) : null,
+    teamAvgKgPerShiftHour: tShift > 0 ? r1(tKg / (tShift / 60)) : null,
     totalShifts: withIndex.reduce((s, r) => s + r.shiftCount, 0),
     detail,
   };

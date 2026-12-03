@@ -146,6 +146,8 @@ export interface OperatorRankingRow {
   shiftMinutes: number;
   producedKg: number;
   kgPerHour: number | null;
+  /** Média real: kg produzido ÷ horas dos turnos do operador (inclui o tempo parado no turno). */
+  avgKgPerShiftHour?: number | null;
   /** Meta em kg/h (média das metas das OPs, ponderada pelo kg) — só em máquinas com meta da OP. */
   targetKgPerHour?: number | null;
   /** Minutos-meta: soma de quantidade ÷ padrão de ciclo de cada item produzido. */

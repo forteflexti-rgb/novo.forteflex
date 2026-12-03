@@ -204,7 +204,7 @@ export function OperatorEfficiencyView({ catalog, initialOperator, initialMachin
       ) : result ? (
         <>
           {/* Cartões da equipe */}
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
             <Card
               label="IEO da equipe"
               value={fmtPct(result.teamIndexPercent)}
@@ -213,6 +213,11 @@ export function OperatorEfficiencyView({ catalog, initialOperator, initialMachin
             <Card label="Desempenho" value={fmtPct(result.teamPerformancePercent)} sub="ritmo contra a meta dos itens" />
             <Card label="Aproveitamento do turno" value={fmtPct(result.teamUtilizationPercent)} sub="horas apontadas ÷ horas de turno" />
             <Card label="Qualidade" value={fmtPct(result.teamQualityPercent)} sub="kg sem perda ÷ kg produzido" />
+            <Card
+              label="Média real kg/h"
+              value={result.teamAvgKgPerShiftHour == null ? '—' : `${fmt1(result.teamAvgKgPerShiftHour)} kg/h`}
+              sub="kg produzido ÷ horas de turno"
+            />
           </div>
 
           {/* Ranking */}
@@ -256,6 +261,7 @@ export function OperatorEfficiencyView({ catalog, initialOperator, initialMachin
                           <span className="block text-sm font-semibold text-[#0f2544] truncate">{titleCase(r.name)}</span>
                           <span className="block text-[11px] text-slate-500">
                             Máq. {r.machines.join(', ')} · {fmt1(r.shiftCount)} turnos · {fmt0(r.producedKg)} kg
+                            {r.avgKgPerShiftHour != null && <> · média real {fmt1(r.avgKgPerShiftHour)} kg/h</>}
                           </span>
                         </span>
                         <span className="col-start-2 sm:col-start-auto flex items-center gap-3">
@@ -305,6 +311,8 @@ const OperatorDetailPanel = React.forwardRef<HTMLDivElement, { detail: OperatorD
   const s = detail.summary;
   const weak = weakest(s);
   const shiftHours = s.shiftMinutes / 60;
+  // escala do ritmo: até 25% acima do maior entre ritmo, média real e meta, em dezenas
+  const rateMax = Math.max(10, Math.ceil((Math.max(s.kgPerHour ?? 0, s.avgKgPerShiftHour ?? 0, s.targetKgPerHour ?? 0) * 1.25) / 10) * 10);
   return (
     <div ref={ref} className="bg-white border border-slate-200 rounded-xl p-5 space-y-6 scroll-mt-4">
       {/* Cabeçalho da ficha */}
@@ -322,7 +330,7 @@ const OperatorDetailPanel = React.forwardRef<HTMLDivElement, { detail: OperatorD
       </div>
 
       {/* Índice e fatores */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6 gap-3">
         <Gauge
           label="Índice de Eficiência (IEO)"
           value={s.efficiencyIndexPercent}
@@ -354,11 +362,20 @@ const OperatorDetailPanel = React.forwardRef<HTMLDivElement, { detail: OperatorD
         <Gauge
           label="Ritmo"
           value={s.kgPerHour}
-          max={Math.max(10, Math.ceil((Math.max(s.kgPerHour ?? 0, s.targetKgPerHour ?? 0) * 1.25) / 10) * 10)}
+          max={rateMax}
           display={`${fmt1(s.kgPerHour)} kg/h`}
           target={s.targetKgPerHour ?? null}
           targetLabel={s.targetKgPerHour ? `Meta das OPs: ${fmt1(s.targetKgPerHour)} kg/h` : undefined}
           sub={`${fmt0(s.producedKg)} kg em ${fmtH(s.workedMinutes)} apontadas`}
+        />
+        <Gauge
+          label="Média real kg/h"
+          value={s.avgKgPerShiftHour ?? null}
+          max={rateMax}
+          display={`${fmt1(s.avgKgPerShiftHour)} kg/h`}
+          target={s.targetKgPerHour ?? null}
+          targetLabel={s.targetKgPerHour ? `Meta das OPs: ${fmt1(s.targetKgPerHour)} kg/h` : undefined}
+          sub={`${fmt0(s.producedKg)} kg ÷ ${fmtH(s.shiftMinutes)} de turno (inclui paradas no turno)`}
         />
       </div>
 
