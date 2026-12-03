@@ -507,6 +507,11 @@ export function AdminDashboard({ catalog, onOpenTvMode }: AdminDashboardProps) {
             <div className="mb-4">
               <h3 className="text-sm font-display font-bold text-[#0f2544]">Produção por funcionário</h3>
               <p className="text-xs text-slate-500">Total produzido e aprovado por operador responsável</p>
+              {(kpis?.derivedApprovedCount ?? 0) > 0 && (
+                <p className="text-[11px] text-amber-700 mt-0.5">
+                  O Iniflex não informa quantidade aprovada: nos registros dele, aprovado = produzido − perdas apontadas.
+                </p>
+              )}
             </div>
             <div className="h-64">
               <ResponsiveContainer width="100%" height="100%">

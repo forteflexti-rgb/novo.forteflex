@@ -19,6 +19,7 @@ import type {
 } from '../types';
 
 import * as irogApi from './irog/supabaseApi';
+import { approvedQuantityOf, approvedTotalForDisplay, isApprovedDerived } from './quantities';
 import * as catalogApi from './irog/catalogApi';
 
 const EMPTY_IROG_CATALOG = {
@@ -515,15 +516,20 @@ export const api = {
       const downtimeReasonMap = new Map<string, { minutes: number; occurrences: number }>();
 
       let demoRecordsCount = 0;
+      let derivedApprovedCount = 0;
 
       for (const r of records) {
         if (!filters.includeDemo && r.is_demo) {
           continue;
         }
 
+        // Iniflex não informa aprovado: aprovado = produzido − perda (ver src/lib/quantities.ts)
+        const approved = approvedQuantityOf(r);
+        if (isApprovedDerived(r)) derivedApprovedCount++;
+
         plannedTotal += r.planned_quantity;
         realizedTotal += r.produced_quantity;
-        approvedTotal += r.approved_quantity;
+        approvedTotal += approved;
         lossesTotal += r.loss_quantity;
         totalDowntimeMinutes += r.total_downtime_minutes || 0;
         if (r.is_demo) demoRecordsCount++;
@@ -539,7 +545,7 @@ export const api = {
         const dEntry = dailyMap.get(r.production_date) || { planned: 0, realized: 0, approved: 0, losses: 0 };
         dEntry.planned += r.planned_quantity;
         dEntry.realized += r.produced_quantity;
-        dEntry.approved += r.approved_quantity;
+        dEntry.approved += approved;
         dEntry.losses += r.loss_quantity;
         dailyMap.set(r.production_date, dEntry);
 
@@ -567,7 +573,7 @@ export const api = {
         for (const sh of shares) {
           const empEntry = employeeMap.get(sh.name) || { realized: 0, approved: 0, losses: 0 };
           empEntry.realized += r.produced_quantity * sh.f;
-          empEntry.approved += r.approved_quantity * sh.f;
+          empEntry.approved += approved * sh.f;
           empEntry.losses += r.loss_quantity * sh.f;
           employeeMap.set(sh.name, empEntry);
         }
@@ -596,7 +602,7 @@ export const api = {
       if (records.length > 0 && plannedTotal > 0 && realizedTotal > 0) {
         const scheduledMinutes = records.length * 480;
         const availability = Math.max(0, (scheduledMinutes - totalDowntimeMinutes) / scheduledMinutes);
-        const quality = Math.min(1, approvedTotal / realizedTotal);
+        const quality = Math.min(1, approvedTotalForDisplay(approvedTotal) / realizedTotal);
         const performance = Math.min(1.15, realizedTotal / plannedTotal);
         productiveEfficiencyPercent = Math.min(100, availability * quality * performance * 100);
       }
@@ -607,7 +613,7 @@ export const api = {
           date,
           planned: Math.round(v.planned),
           realized: Math.round(v.realized),
-          approved: Math.round(v.approved),
+          approved: Math.round(approvedTotalForDisplay(v.approved)),
         }));
 
       const lossEvolution = Array.from(dailyMap.entries())
@@ -636,7 +642,7 @@ export const api = {
         .map(([name, v]) => ({
           name,
           realized: Math.round(v.realized),
-          approved: Math.round(v.approved),
+          approved: Math.round(approvedTotalForDisplay(v.approved)),
           losses: Math.round(v.losses),
         }))
         .sort((a, b) => b.realized - a.realized);
@@ -674,6 +680,7 @@ export const api = {
           productiveEfficiencyPercent: Number(productiveEfficiencyPercent.toFixed(1)),
           recordsCount: records.length,
           demoRecordsCount,
+          derivedApprovedCount,
         },
         charts: {
           dailyProduction,

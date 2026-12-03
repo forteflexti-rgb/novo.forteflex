@@ -211,6 +211,8 @@ export interface DashboardSummary {
     productiveEfficiencyPercent: number;
     recordsCount: number;
     demoRecordsCount: number;
+    /** Registros cujo aprovado foi derivado (produzido − perda) por a origem não informar aprovado. */
+    derivedApprovedCount?: number;
   };
   charts: {
     dailyProduction: Array<{ date: string; planned: number; realized: number; approved: number }>;
