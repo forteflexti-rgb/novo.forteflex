@@ -57,3 +57,16 @@ test('origem e idade em texto', () => {
   assert.equal(formatAge(185), 'há 3 h 05 min');
   assert.equal(formatAge(3 * 1440), 'há 3 dias');
 });
+
+test('limite por hora do Iniflex (HTTP 429): um aviso só, com mensagem clara', () => {
+  const now = Date.parse('2026-12-03T17:20:00Z');
+  const err = { erro: 'HTTP 429: {\n  "retorno" : "Muitas requisições!",\n  "detalhes" : "Chave utilizada muitas vezes na última hora!"\n}' };
+  const runs = ['EXP_AP_PRODUCAO_V1', 'EXP_AP_PERDA_V1', 'EXP_AP_PARADA_V1'].flatMap((command) => [
+    { command, status: 'success', started_at: '2026-12-03T17:00:00Z', finished_at: '2026-12-03T17:00:10Z' },
+    { command, status: 'failed', started_at: '2026-12-03T17:15:00Z', finished_at: '2026-12-03T17:15:05Z', error_detail: err },
+  ]);
+  const s = summarizeSync(runs as any, now);
+  assert.equal(s.rateLimited, true);
+  assert.equal(s.activeFailures.length, 3);
+  assert.match(s.activeFailures[0].lastError!, /limitou a chave/);
+});

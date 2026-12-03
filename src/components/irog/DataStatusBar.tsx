@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, CheckCircle2, ChevronDown, Clock, Database, RefreshCw, XCircle } from 'lucide-react';
 import { api } from '../../lib/api';
-import { describeSources, formatAge, summarizeSync, SYNC_LATE_MINUTES, SYNC_STOPPED_MINUTES, type SourceCounts, type SyncRunRow } from '../../lib/irog/dataStatus';
+import { describeSources, formatAge, RATE_LIMIT_MESSAGE, summarizeSync, SYNC_LATE_MINUTES, SYNC_STOPPED_MINUTES, type SourceCounts, type SyncRunRow } from '../../lib/irog/dataStatus';
 
 /**
  * Faixa de situação dos dados (todas as telas de indicadores): última atualização vinda do Iniflex,
@@ -103,7 +103,12 @@ export const DataStatusBar: React.FC<Props> = ({ startDate, endDate, loadedAt, o
           </button>
         </span>
       </div>
-      {s.activeFailures.map((f) => (
+      {s.rateLimited && (
+        <div className="border-t border-black/10 px-3 py-1.5">
+          <b>Iniflex limitou as consultas:</b> {RATE_LIMIT_MESSAGE}
+        </div>
+      )}
+      {!s.rateLimited && s.activeFailures.map((f) => (
         <div key={f.command} className="border-t border-black/10 px-3 py-1.5">
           <b>{f.label}:</b> última tentativa falhou em {fmtDateTime(f.lastRunAt)} — {f.lastError}
           {f.lastSuccessAt ? ` Último sucesso: ${fmtDateTime(f.lastSuccessAt)}.` : ''}

@@ -58,7 +58,14 @@ export interface SyncSummary {
   failuresLast24h: number;
   /** Há apontamento novo gravado depois de `loadedAtMs` (a tela pode ser atualizada). */
   newDataSinceLoad: boolean;
+  /** Todas as falhas ativas são o limite por hora do Iniflex (mostrar um aviso só). */
+  rateLimited: boolean;
 }
+
+/** Iniflex recusa a chave quando ela é usada muitas vezes na última hora (HTTP 429). */
+const RATE_LIMIT_RE = /HTTP 429|Muitas requisi/i;
+export const RATE_LIMIT_MESSAGE =
+  'O Iniflex limitou a chave de integração por excesso de consultas na última hora. A sincronização tenta de novo sozinha a cada 10 minutos; os dados já gravados continuam valendo.';
 
 const at = (r: SyncRunRow) => r.finished_at ?? r.started_at;
 const ms = (s: string) => Date.parse(s);
@@ -67,6 +74,7 @@ function errorMessage(detail: unknown): string | null {
   if (detail === null || detail === undefined) return null;
   const raw = typeof detail === 'object' && detail !== null && 'erro' in detail ? String((detail as { erro: unknown }).erro) : JSON.stringify(detail);
   if (/fetch failed|ECONN|ETIMEDOUT|network/i.test(raw)) return 'Falha de rede entre o agente da fábrica e o servidor.';
+  if (RATE_LIMIT_RE.test(raw)) return RATE_LIMIT_MESSAGE;
   return raw.length > 180 ? `${raw.slice(0, 177)}…` : raw;
 }
 
@@ -116,7 +124,9 @@ export function summarizeSync(runs: SyncRunRow[], nowMs: number, loadedAtMs?: nu
         (Number(r.inserted_count ?? 0) + Number(r.updated_count ?? 0) + Number(r.removed_count ?? 0)) > 0,
     );
 
-  return { health, dataUpToDateAt, lastSuccessAt, minutesSinceUpdate, commands, activeFailures, failuresLast24h, newDataSinceLoad };
+  const rateLimited = activeFailures.length > 0 && activeFailures.every((c) => c.lastError === RATE_LIMIT_MESSAGE);
+
+  return { health, dataUpToDateAt, lastSuccessAt, minutesSinceUpdate, commands, activeFailures, failuresLast24h, newDataSinceLoad, rateLimited };
 }
 
 /** Origem dos apontamentos no período (contagem por `source` de production_events). */
