@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { allocateConcurrentMinutes } from './engine';
 import { machineShiftWindows, opRateKgPerHour, splitShifts } from './extrusion';
 import { analyzeOperators } from './operators';
 
@@ -109,4 +110,151 @@ test('máquina sem turnos do operador continua com o método antigo (turno intei
   const c = r.ranking[0];
   assert.equal(c.shiftMinutes, 420); // turno inteiro líquido, como antes
   assert.equal(c.performancePercent, 50); // 10 mil ÷ 10 mil/h = 60 min-meta ÷ 120 min
+});
+
+test('06/10/2026: 2 OPs simultâneas (11391, 11392) em 03:35-05:50 BRT (T3 = 135 min) rateiam tempo sem duplicar', () => {
+  const ev = (id: string, op: string, prod: string, kg: number) => ({
+    id, resource_id: 'res-101', step_id: null, product_id: prod, shift_id: null, operator_id: null, order_id: op,
+    production_date: '2026-10-06', started_at: iso('2026-10-06T03:35:00'), ended_at: iso('2026-10-06T05:50:00'),
+    worked_minutes: 135, quantity: kg * 40, unit: 'mt', net_weight_kg: kg, source: 'iniflex_api', operator_name: 'OPERADOR A',
+  });
+  const events = [ev('e1', 'o1', 'p1', 110), ev('e2', 'o2', 'p2', 73)];
+  const r = analyzeOperators(events as any, [], {
+    standards: [], shifts: [], products: [{ id: 'p1', name: 'Prod 11391' }, { id: 'p2', name: 'Prod 11392' }],
+    resources: [{ id: 'res-101', code: '101', name: 'Extrusora', sector_id: 's', line_id: null, active: true }],
+    lossReasons: [],
+    orders: [{ id: 'o1', order_number: '11391' }, { id: 'o2', order_number: '11392' }],
+    orderOperations: [
+      { order_number: '11391', resource_id: 'res-101', resource_code: '101', step_code: '10', planned_weight_kg: 110, planned_minutes: 81, planned_quantity: 1, status: 'E' },
+      { order_number: '11392', resource_id: 'res-101', resource_code: '101', step_code: '10', planned_weight_kg: 73, planned_minutes: 54, planned_quantity: 1, status: 'E' },
+    ],
+    operatorShifts: SCHED,
+  });
+  const op = r.ranking[0];
+  assert.equal(op.workedMinutes, 135);
+  assert.equal(op.shiftMinutes, 509); // T3 de 05/10 (21:31-06:00)
+  const det = r.detail('OPERADOR A')!;
+  assert.equal(det.shifts.length, 1);
+  assert.equal(det.shifts[0].date, '2026-10-05');
+  assert.equal(det.shifts[0].shiftCode, 'T3');
+  assert.equal(det.shifts[0].workedMinutes, 135);
+  assert.equal(det.items.reduce((s, i) => s + i.spentMinutes, 0), 135);
+});
+
+test('27/10/2026: 4 OPs simultâneas (11452-11455) em 11:00-15:50 BRT (T1 = 201 min, T2 = 89 min, total = 290 min)', () => {
+  const ops = [
+    { id: 'e1', orderId: 'o1', num: '11452', prod: 'p1', kg: 77.9 },
+    { id: 'e2', orderId: 'o2', num: '11453', prod: 'p2', kg: 78.4 },
+    { id: 'e3', orderId: 'o3', num: '11454', prod: 'p3', kg: 77.9 },
+    { id: 'e4', orderId: 'o4', num: '11455', prod: 'p4', kg: 78.4 },
+  ];
+  const events = ops.map((o) => ({
+    id: o.id, resource_id: 'res-101', step_id: null, product_id: o.prod, shift_id: null, operator_id: null, order_id: o.orderId,
+    production_date: '2026-10-27', started_at: iso('2026-10-27T11:00:00'), ended_at: iso('2026-10-27T15:50:00'),
+    worked_minutes: 290, quantity: o.kg * 20, unit: 'mt', net_weight_kg: o.kg, source: 'iniflex_api', operator_name: 'OPERADOR B',
+  }));
+  const r = analyzeOperators(events as any, [], {
+    standards: [], shifts: [],
+    products: ops.map((o) => ({ id: o.prod, name: `Prod ${o.num}` })),
+    resources: [{ id: 'res-101', code: '101', name: 'Extrusora', sector_id: 's', line_id: null, active: true }],
+    lossReasons: [],
+    orders: ops.map((o) => ({ id: o.orderId, order_number: o.num })),
+    orderOperations: ops.map((o) => ({
+      order_number: o.num, resource_id: 'res-101', resource_code: '101', step_code: '10',
+      planned_weight_kg: o.kg, planned_minutes: 150, planned_quantity: 1, status: 'E',
+    })),
+    operatorShifts: SCHED,
+  });
+  const op = r.ranking[0];
+  assert.equal(op.workedMinutes, 290);
+  const det = r.detail('OPERADOR B')!;
+  assert.deepEqual(det.shifts.map((s) => [s.shiftCode, s.workedMinutes]), [['T1', 201], ['T2', 89]]);
+  const sumSpent = det.items.reduce((s, i) => s + i.spentMinutes, 0);
+  assert.ok(Math.abs(sumSpent - 290) <= 2, `esperado ~290 min, obtido ${sumSpent}`);
+});
+
+test('30/11/2026: 4 OPs simultâneas (11536-11539) Lucas Souza Rocha em 14:20-18:50 BRT (T1 = 1 min, T2 = 269 min)', () => {
+  const ops = [
+    { id: 'e1', orderId: 'o1', num: '11536', prod: 'p1', kg: 80.0 },
+    { id: 'e2', orderId: 'o2', num: '11537', prod: 'p2', kg: 79.8 },
+    { id: 'e3', orderId: 'o3', num: '11538', prod: 'p3', kg: 80.0 },
+    { id: 'e4', orderId: 'o4', num: '11539', prod: 'p4', kg: 80.8 },
+  ];
+  const events = ops.map((o) => ({
+    id: o.id, resource_id: 'res-101', step_id: null, product_id: o.prod, shift_id: null, operator_id: null, order_id: o.orderId,
+    production_date: '2026-11-30', started_at: iso('2026-11-30T14:20:00'), ended_at: iso('2026-11-30T18:50:00'),
+    worked_minutes: 270, quantity: o.kg, unit: 'kg', net_weight_kg: o.kg, source: 'iniflex_api', operator_name: 'LUCAS SOUZA ROCHA',
+  }));
+  const r = analyzeOperators(events as any, [], {
+    standards: [], shifts: [],
+    products: ops.map((o) => ({ id: o.prod, name: `Prod ${o.num}` })),
+    resources: [{ id: 'res-101', code: '101', name: 'Extrusora', sector_id: 's', line_id: null, active: true }],
+    lossReasons: [],
+    orders: ops.map((o) => ({ id: o.orderId, order_number: o.num })),
+    orderOperations: ops.map((o) => ({
+      order_number: o.num, resource_id: 'res-101', resource_code: '101', step_code: '10',
+      planned_weight_kg: 120, planned_minutes: 270, planned_quantity: 120, status: 'E',
+    })),
+    operatorShifts: SCHED,
+  });
+  const op = r.ranking[0];
+  assert.equal(op.workedMinutes, 270);
+  const det = r.detail('LUCAS SOUZA ROCHA')!;
+  assert.deepEqual(det.shifts.map((s) => [s.shiftCode, s.workedMinutes]), [['T1', 1], ['T2', 269]]);
+  // Sem a correção, somava 1080 min; com rateio, soma ~270 min (tolerância apenas de Math.round por item)
+  const sumSpent = det.items.reduce((s, i) => s + i.spentMinutes, 0);
+  assert.ok(Math.abs(sumSpent - 270) <= 2, `esperado ~270 min, obtido ${sumSpent}`);
+});
+
+test('fallback de rateio: padrão inválido usa peso líquido quando disponível e igualitário quando ausente', () => {
+  const a = T('2026-11-30T14:20:00');
+  const b = T('2026-11-30T18:50:00'); // 270 min
+  const byWeight = allocateConcurrentMinutes([
+    { id: 'x1', resourceId: 'res-101', startMs: a, endMs: b, stdMinutes: 100, weightKg: 180 },
+    { id: 'x2', resourceId: 'res-101', startMs: a, endMs: b, stdMinutes: null, weightKg: 90 },
+  ]);
+  assert.equal(byWeight.get('x1')!.allocationMethod, 'weight_proportional');
+  assert.equal(Math.round(byWeight.get('x1')!.allocatedMinutes), 180);
+  assert.equal(Math.round(byWeight.get('x2')!.allocatedMinutes), 90);
+
+  const byEqual = allocateConcurrentMinutes([
+    { id: 'y1', resourceId: 'res-101', startMs: a, endMs: b, stdMinutes: null, weightKg: null },
+    { id: 'y2', resourceId: 'res-101', startMs: a, endMs: b, stdMinutes: null, weightKg: 90 },
+  ]);
+  assert.equal(byEqual.get('y1')!.allocationMethod, 'equal_split');
+  assert.equal(byEqual.get('y1')!.allocatedMinutes, 135);
+  assert.equal(byEqual.get('y2')!.allocatedMinutes, 135);
+});
+
+test('operador em duas máquinas no mesmo turno não duplica workedMinutes nem shiftMinutes', () => {
+  const sched2 = [
+    ...SCHED,
+    { resource_id: 'res-102', code: 'T1', start_time: '06:00:00', end_time: '14:21:00', break_minutes: 0, valid_from: '2026-10-01', valid_to: null },
+  ];
+  const events = [
+    {
+      id: 'm1', resource_id: 'res-101', step_id: null, product_id: 'p1', shift_id: null, operator_id: null, order_id: 'o1',
+      production_date: '2026-11-30', started_at: iso('2026-11-30T06:00:00'), ended_at: iso('2026-11-30T10:00:00'),
+      worked_minutes: 240, quantity: 100, unit: 'kg', net_weight_kg: 100, source: 'iniflex_api', operator_name: 'MARCOS',
+    },
+    {
+      id: 'm2', resource_id: 'res-102', step_id: null, product_id: 'p2', shift_id: null, operator_id: null, order_id: 'o2',
+      production_date: '2026-11-30', started_at: iso('2026-11-30T06:00:00'), ended_at: iso('2026-11-30T10:00:00'),
+      worked_minutes: 240, quantity: 100, unit: 'kg', net_weight_kg: 100, source: 'iniflex_api', operator_name: 'MARCOS',
+    },
+  ];
+  const r = analyzeOperators(events as any, [], {
+    standards: [], shifts: [], products: [{ id: 'p1', name: 'P1' }, { id: 'p2', name: 'P2' }],
+    resources: [
+      { id: 'res-101', code: '101', name: 'Ext 1', sector_id: 's', line_id: null, active: true },
+      { id: 'res-102', code: '102', name: 'Ext 2', sector_id: 's', line_id: null, active: true },
+    ],
+    lossReasons: [],
+    orders: [{ id: 'o1', order_number: '1' }, { id: 'o2', order_number: '2' }],
+    orderOperations: [],
+    operatorShifts: sched2,
+  });
+  const op = r.ranking[0];
+  assert.equal(op.workedMinutes, 240);
+  assert.equal(op.shiftMinutes, 501); // nunca 1002
 });

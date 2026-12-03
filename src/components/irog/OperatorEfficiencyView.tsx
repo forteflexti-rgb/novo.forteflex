@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { AlertCircle, ChevronRight, Info, Loader2, RefreshCw, UserCheck, X } from 'lucide-react';
 import { api } from '../../lib/api';
-import type { OperatorDetail, OperatorEfficiencyResult } from '../../lib/irog/operators';
+import type { OperatorDetail, OperatorEfficiencyResult, OperatorItemRow } from '../../lib/irog/operators';
 import type { CatalogData, DashboardFilters, OperatorRankingRow } from '../../types';
 import { Gauge } from './Gauge';
 
@@ -17,6 +17,17 @@ const fmt1 = (n: number | null | undefined) =>
 const fmt0 = (n: number | null | undefined) => (n === null || n === undefined ? '—' : new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 0 }).format(n));
 const fmtPct = (n: number | null | undefined) => (n === null || n === undefined ? '—' : `${fmt1(n)}%`);
 const fmtH = (min: number) => `${fmt1(min / 60)} h`;
+/** Minutos inteiros como "1h05": linhas já arredondadas mantendo a soma, então Σ linhas = total. */
+const fmtHM = (min: number) => {
+  const m = Math.round(min);
+  return `${Math.floor(m / 60)}h${String(m % 60).padStart(2, '0')}`;
+};
+const ALLOCATION_LABEL: Record<OperatorItemRow['allocationMethod'], string> = {
+  exclusive: 'Tempo medido pelos horários do apontamento.',
+  std_proportional: 'OPs simultâneas: trecho medido, repartido pela meta de cada OP.',
+  weight_proportional: 'OPs simultâneas: trecho medido, repartido pelo peso de cada OP.',
+  equal_split: 'Tempo ESTIMADO: OPs simultâneas sem meta nem peso, divididas em partes iguais. Não é medição real.',
+};
 const fmtDay = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
 const titleCase = (s: string) =>
   s.toLowerCase().replace(/(^|\s)(\p{L})/gu, (m) => m.toUpperCase()).replace(/\b(De|Da|Do|Dos|Das|E)\b/g, (m) => m.toLowerCase());
@@ -438,6 +449,12 @@ const OperatorDetailPanel = React.forwardRef<HTMLDivElement, { detail: OperatorD
         <h4 className="text-sm font-display font-bold text-[#0f2544] mb-1">Item a item — produção contra a meta</h4>
         <p className="text-xs text-slate-500 mb-2">
           % da meta = minutos-meta ÷ tempo gasto no item. A participação no tempo mostra quanto cada item pesa no resultado.
+          {detail.items.some((i) => i.allocationMethod !== 'exclusive') && (
+            <> OPs simultâneas na mesma máquina dividem o tempo (passe o mouse no tempo para ver como).</>
+          )}
+          {detail.items.some((i) => i.timeIsEstimated) && (
+            <span className="text-amber-700"> ≈ = tempo estimado (divisão igual, sem meta nem peso): não é medição real.</span>
+          )}
         </p>
         <div className="overflow-x-auto">
           <table className="w-full text-xs">
@@ -463,16 +480,41 @@ const OperatorDetailPanel = React.forwardRef<HTMLDivElement, { detail: OperatorD
                   <td className="py-1.5 pr-3 text-right tabular-nums">
                     {fmt1(it.quantity)} {it.unit}
                   </td>
-                  <td className="py-1.5 pr-3 text-right tabular-nums">{fmtH(it.spentMinutes)}</td>
+                  <td
+                    className={`py-1.5 pr-3 text-right tabular-nums ${it.timeIsEstimated ? 'text-amber-700 italic' : ''}`}
+                    title={ALLOCATION_LABEL[it.allocationMethod]}
+                  >
+                    {it.timeIsEstimated ? '≈ ' : ''}
+                    {fmtHM(it.spentMinutesDisplay)}
+                    {it.timeIsEstimated && <span className="ml-1 text-[10px] not-italic font-semibold uppercase">estimado</span>}
+                  </td>
                   <td className="py-1.5 pr-3 text-right tabular-nums">{fmt1(it.targetPerHour)}</td>
                   <td className="py-1.5 pr-3 text-right tabular-nums">{fmt1(it.actualPerHour)}</td>
                   <td className={`py-1.5 pr-3 text-right tabular-nums font-semibold ${it.targetPercent !== null && it.targetPercent < 80 ? 'text-amber-700' : 'text-[#0f2544]'}`}>
                     {fmtPct(it.targetPercent)}
                   </td>
-                  <td className="py-1.5 text-right tabular-nums">{fmt1(it.timeSharePercent)}%</td>
+                  <td className="py-1.5 text-right tabular-nums">{fmt1(it.timeSharePercentDisplay)}%</td>
                 </tr>
               ))}
             </tbody>
+            {detail.items.length > 1 && (
+              <tfoot className="border-t border-slate-200 text-slate-700 font-semibold">
+                <tr>
+                  <td className="py-1.5 pr-3" colSpan={3}>
+                    Total dos itens
+                  </td>
+                  <td
+                    className={`py-1.5 pr-3 text-right tabular-nums ${detail.items.some((i) => i.timeIsEstimated) ? 'text-amber-700' : ''}`}
+                    title={detail.items.some((i) => i.timeIsEstimated) ? 'Inclui tempo estimado (divisão igual).' : undefined}
+                  >
+                    {detail.items.some((i) => i.timeIsEstimated) ? '≈ ' : ''}
+                    {fmtHM(detail.itemsSpentMinutesDisplay)}
+                  </td>
+                  <td colSpan={3} />
+                  <td className="py-1.5 text-right tabular-nums">100,0%</td>
+                </tr>
+              </tfoot>
+            )}
           </table>
         </div>
       </div>
@@ -499,7 +541,7 @@ const OperatorDetailPanel = React.forwardRef<HTMLDivElement, { detail: OperatorD
                     <td className="py-1.5 pr-3 tabular-nums">{fmtDay(t.date)}</td>
                     <td className="py-1.5 pr-3">{t.shiftCode}</td>
                     <td className="py-1.5 pr-3">{t.machines.join(', ')}</td>
-                    <td className="py-1.5 pr-3 text-right tabular-nums">{fmtH(t.workedMinutes)}</td>
+                    <td className="py-1.5 pr-3 text-right tabular-nums">{fmtHM(t.workedMinutes)}</td>
                     <td className="py-1.5 pr-3 text-right tabular-nums">{fmtPct(t.utilizationPercent)}</td>
                     <td className="py-1.5 text-right tabular-nums">{fmtPct(t.performancePercent)}</td>
                   </tr>

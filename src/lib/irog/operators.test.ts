@@ -1,0 +1,216 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { allocateConcurrentMinutes } from './engine';
+import { analyzeOperators, roundToTarget, type OperatorDetail } from './operators';
+
+// Turnos da extrusora aprovados em 02/12/2026, repetidos numa 2ª máquina de teste (102)
+const SCHED = ['res-101', 'res-102'].flatMap((r) => [
+  { resource_id: r, code: 'T1', start_time: '06:00:00', end_time: '14:21:00', break_minutes: 0, valid_from: '2026-10-01', valid_to: null },
+  { resource_id: r, code: 'T2', start_time: '14:21:00', end_time: '21:31:00', break_minutes: 0, valid_from: '2026-10-01', valid_to: null },
+  { resource_id: r, code: 'T3', start_time: '21:31:00', end_time: '06:00:00', break_minutes: 0, valid_from: '2026-10-01', valid_to: null },
+]);
+const T = (s: string) => Date.parse(`${s}-03:00`);
+const iso = (s: string) => new Date(T(s)).toISOString();
+const RESOURCES = [
+  { id: 'res-101', code: '101', name: 'Ext 1', sector_id: 's', line_id: null, active: true },
+  { id: 'res-102', code: '102', name: 'Ext 2', sector_id: 's', line_id: null, active: true },
+];
+
+type Ev = { id: string; res: string; a: string; b: string; kg: number | null; meta?: boolean };
+/** Cada apontamento numa OP própria; `meta` (padrão true) = OP com meta de 100 kg/h. */
+function run(list: Ev[], name = 'MARCOS') {
+  const events = list.map((e) => ({
+    id: e.id, resource_id: e.res, step_id: null, product_id: `p-${e.id}`, shift_id: null, operator_id: null, order_id: `o-${e.id}`,
+    production_date: e.a.slice(0, 10), started_at: iso(e.a), ended_at: iso(e.b), worked_minutes: null,
+    quantity: e.kg ?? 0, unit: 'kg', net_weight_kg: e.kg, source: 'iniflex_api', operator_name: name,
+  }));
+  const r = analyzeOperators(events as any, [], {
+    standards: [], shifts: [], products: [], resources: RESOURCES, lossReasons: [],
+    orders: events.map((e) => ({ id: e.order_id, order_number: e.order_id })),
+    orderOperations: list
+      .filter((e) => e.meta !== false)
+      .map((e) => ({ order_number: `o-${e.id}`, resource_id: e.res, resource_code: '', step_code: '10', planned_weight_kg: 100, planned_minutes: 60, planned_quantity: 1, status: 'E' })),
+    operatorShifts: SCHED,
+  });
+  return r.detail(name)!;
+}
+
+/** Σ dos turnos de cada dia = linha do dia; uma linha por (data, turno). */
+function assertShiftsMatchDaily(det: OperatorDetail) {
+  const keys = det.shifts.map((s) => `${s.date}|${s.shiftCode}`);
+  assert.equal(new Set(keys).size, keys.length, `turno duplicado em det.shifts: ${keys.join(', ')}`);
+  for (const d of det.daily) {
+    const rows = det.shifts.filter((s) => s.date === d.date);
+    assert.equal(rows.reduce((s, x) => s + x.workedMinutes, 0), d.workedMinutes, `worked ${d.date}`);
+    assert.equal(rows.reduce((s, x) => s + x.shiftMinutes, 0), d.shiftMinutes, `shift ${d.date}`);
+    assert.equal(rows.reduce((s, x) => s + x.standardMinutes, 0), d.standardMinutes, `std ${d.date}`);
+    assert.equal(Math.round(rows.reduce((s, x) => s + x.producedKg, 0) * 10) / 10, d.producedKg, `kg ${d.date}`);
+  }
+}
+
+test('mesmo operador em duas máquinas no mesmo turno, ao mesmo tempo: 1 linha, minutos não duplicados', () => {
+  const det = run([
+    { id: 'a1', res: 'res-101', a: '2026-11-30T06:00:00', b: '2026-11-30T10:00:00', kg: 400 },
+    { id: 'a2', res: 'res-102', a: '2026-11-30T06:00:00', b: '2026-11-30T10:00:00', kg: 300 },
+  ]);
+  assert.equal(det.summary.workedMinutes, 240);
+  assert.equal(det.summary.shiftMinutes, 501);
+  assert.equal(det.shifts.length, 1);
+  assert.deepEqual(
+    [det.shifts[0].shiftCode, det.shifts[0].shiftMinutes, det.shifts[0].workedMinutes, det.shifts[0].producedKg, det.shifts[0].machines],
+    ['T1', 501, 240, 700, ['101', '102']],
+  );
+  assert.equal(det.daily[0].workedMinutes, 240); // antes: 480
+  assert.equal(det.daily[0].producedKg, 700); // antes: 1400
+  assertShiftsMatchDaily(det);
+});
+
+test('mesmo operador em duas máquinas em horários diferentes do mesmo turno: os dois períodos somam', () => {
+  const det = run([
+    { id: 'b1', res: 'res-101', a: '2026-11-30T06:00:00', b: '2026-11-30T08:00:00', kg: 200 },
+    { id: 'b2', res: 'res-102', a: '2026-11-30T10:00:00', b: '2026-11-30T12:00:00', kg: 150 },
+  ]);
+  assert.equal(det.summary.workedMinutes, 240);
+  assert.equal(det.shifts.length, 1);
+  assert.equal(det.shifts[0].workedMinutes, 240); // antes: 2 linhas de 120
+  assert.equal(det.shifts[0].standardMinutes, 210); // 200 kg ÷ 100 kg/h + 150 kg ÷ 100 kg/h
+  assert.equal(det.shifts[0].producedKg, 350);
+  assert.equal(det.daily[0].workedMinutes, 240);
+  assertShiftsMatchDaily(det);
+});
+
+test('sobreposição parcial 14:00–16:00 (101) e 15:00–17:00 (102): união = 180 min, recortada por turno', () => {
+  const det = run([
+    { id: 'c1', res: 'res-101', a: '2026-11-30T14:00:00', b: '2026-11-30T16:00:00', kg: 200 },
+    { id: 'c2', res: 'res-102', a: '2026-11-30T15:00:00', b: '2026-11-30T17:00:00', kg: 200 },
+  ]);
+  assert.equal(det.summary.workedMinutes, 180);
+  // T1 termina às 14:21: 21 min no T1 (só a 101), 159 min no T2 (14:21–17:00, união das duas)
+  assert.deepEqual(det.shifts.map((s) => [s.shiftCode, s.workedMinutes]), [['T1', 21], ['T2', 159]]);
+  assert.equal(det.daily[0].workedMinutes, 180); // antes: 240
+  assert.equal(det.daily[0].producedKg, 400); // antes: 765
+  assertShiftsMatchDaily(det);
+});
+
+test('sobreposição total (09:00–11:00 dentro de 08:00–12:00): conta só o intervalo maior', () => {
+  const det = run([
+    { id: 'd1', res: 'res-101', a: '2026-11-30T08:00:00', b: '2026-11-30T12:00:00', kg: 400 },
+    { id: 'd2', res: 'res-102', a: '2026-11-30T09:00:00', b: '2026-11-30T11:00:00', kg: 200 },
+  ]);
+  assert.equal(det.summary.workedMinutes, 240);
+  assert.equal(det.shifts.length, 1);
+  assert.equal(det.shifts[0].workedMinutes, 240); // antes: 240 + 120 em 2 linhas
+  assert.equal(det.daily[0].workedMinutes, 240); // antes: 360
+  assert.equal(det.daily[0].producedKg, 600);
+  assertShiftsMatchDaily(det);
+});
+
+test('rateio estimado (equal_split) é identificado no item e não altera pesos nem quantidades', () => {
+  // 2 OPs simultâneas na 101, sem meta e sem peso: só dá para dividir em partes iguais
+  const det = run([
+    { id: 'e1', res: 'res-101', a: '2026-11-30T06:00:00', b: '2026-11-30T08:00:00', kg: null, meta: false },
+    { id: 'e2', res: 'res-101', a: '2026-11-30T06:00:00', b: '2026-11-30T08:00:00', kg: null, meta: false },
+  ]);
+  assert.equal(det.items.length, 2);
+  for (const it of det.items) {
+    assert.equal(it.allocationMethod, 'equal_split');
+    assert.equal(it.timeIsEstimated, true);
+    assert.equal(it.estimatedMinutes, 60);
+    assert.equal(it.spentMinutes, 60);
+    assert.equal(it.producedKg, 0);
+  }
+  // com meta: rateio por meta, trecho medido (não é estimado); pesos intactos
+  const det2 = run([
+    { id: 'f1', res: 'res-101', a: '2026-11-30T06:00:00', b: '2026-11-30T08:00:00', kg: 150 },
+    { id: 'f2', res: 'res-101', a: '2026-11-30T06:00:00', b: '2026-11-30T08:00:00', kg: 50 },
+  ]);
+  assert.deepEqual(det2.items.map((i) => [i.allocationMethod, i.timeIsEstimated, i.producedKg, i.quantity]), [
+    ['std_proportional', false, 150, 150],
+    ['std_proportional', false, 50, 50],
+  ]);
+  assert.equal(det2.summary.producedKg, 200);
+  // operador sozinho na máquina: tempo medido
+  const det3 = run([{ id: 'g1', res: 'res-101', a: '2026-11-30T06:00:00', b: '2026-11-30T08:00:00', kg: 100 }]);
+  assert.equal(det3.items[0].allocationMethod, 'exclusive');
+  assert.equal(det3.items[0].timeIsEstimated, false);
+});
+
+test('engine: o método mais fraco de qualquer trecho prevalece e os minutos estimados são separados', () => {
+  const a = T('2026-11-30T06:00:00');
+  // x1 06:00–08:00 com padrão; x2 06:00–07:00 sem padrão nem peso (trecho igualitário); x3 07:00–08:00 com padrão
+  const out = allocateConcurrentMinutes([
+    { id: 'x1', resourceId: 'r', startMs: a, endMs: a + 120 * 60000, stdMinutes: 100, weightKg: 100 },
+    { id: 'x2', resourceId: 'r', startMs: a, endMs: a + 60 * 60000, stdMinutes: null, weightKg: null },
+    { id: 'x3', resourceId: 'r', startMs: a + 60 * 60000, endMs: a + 120 * 60000, stdMinutes: 50, weightKg: 50 },
+  ]);
+  assert.equal(out.get('x1')!.allocationMethod, 'equal_split');
+  assert.equal(out.get('x1')!.estimatedMinutes, 30);
+  assert.equal(out.get('x2')!.estimatedMinutes, 30);
+  assert.equal(out.get('x3')!.allocationMethod, 'std_proportional');
+  assert.equal(out.get('x3')!.estimatedMinutes, 0);
+  const total = [...out.values()].reduce((s, v) => s + v.allocatedMinutes, 0);
+  assert.ok(Math.abs(total - 120) < 1e-9); // soma física preservada
+});
+
+test('consistência det.shifts × det.daily em vários dias, turnos e máquinas', () => {
+  const det = run([
+    { id: 'h1', res: 'res-101', a: '2026-11-29T05:10:00', b: '2026-11-29T07:07:00', kg: 77.7 }, // T3 de 28 + T1 de 29
+    { id: 'h2', res: 'res-102', a: '2026-11-29T06:33:00', b: '2026-11-29T09:41:00', kg: 33.3 },
+    { id: 'h3', res: 'res-101', a: '2026-11-29T13:50:00', b: '2026-11-29T15:13:00', kg: 51.9 },
+    { id: 'h4', res: 'res-102', a: '2026-11-29T22:05:00', b: '2026-11-30T01:59:00', kg: 120.4 },
+    { id: 'h5', res: 'res-101', a: '2026-11-30T23:00:00', b: '2026-12-01T02:20:00', kg: 99.9 },
+  ]);
+  assertShiftsMatchDaily(det);
+  // Σ dos dias = total do ranking (minutos de turno e kg)
+  assert.equal(det.daily.reduce((s, d) => s + d.shiftMinutes, 0), det.summary.shiftMinutes);
+  assert.equal(Math.round(det.daily.reduce((s, d) => s + d.producedKg, 0) * 10) / 10, det.summary.producedKg);
+  // nenhum intervalo cai fora do turno: Σ worked dos turnos = união total (máquinas 24 h)
+  assert.equal(det.daily.reduce((s, d) => s + d.workedMinutes, 0), det.summary.workedMinutes);
+});
+
+test('soma dos minutos dos itens = total consolidado (arredondamento só na apresentação)', () => {
+  // 3 OPs simultâneas sem meta nem peso em 100 min: 33,33 min cada
+  const det = run([
+    { id: 'i1', res: 'res-101', a: '2026-11-30T06:00:00', b: '2026-11-30T07:40:00', kg: null, meta: false },
+    { id: 'i2', res: 'res-101', a: '2026-11-30T06:00:00', b: '2026-11-30T07:40:00', kg: null, meta: false },
+    { id: 'i3', res: 'res-101', a: '2026-11-30T06:00:00', b: '2026-11-30T07:40:00', kg: null, meta: false },
+  ]);
+  assert.ok(Math.abs(det.items[0].spentMinutes - 100 / 3) < 1e-9); // precisão interna mantida
+  assert.ok(Math.abs(det.itemsSpentMinutes - 100) < 1e-9);
+  assert.equal(det.itemsSpentMinutesDisplay, 100);
+  assert.equal(det.items.reduce((s, i) => s + i.spentMinutesDisplay, 0), 100); // antes: 33 + 33 + 33 = 99
+  assert.equal(Math.round(det.items.reduce((s, i) => s + i.timeSharePercentDisplay, 0) * 10) / 10, 100); // antes: 99,9
+  assert.equal(det.itemsSpentMinutesDisplay, det.summary.workedMinutes);
+});
+
+test('OP 11431: 19:00–20:10 (70 min) + 20:10–06:00 (590 min = 81 no T2 + 509 no T3); minutos corridos, não planejados', () => {
+  const ev = (id: string, a: string, b: string, kg: number) => ({
+    id, resource_id: 'res-101', step_id: null, product_id: 'p1', shift_id: null, operator_id: null, order_id: 'o1',
+    production_date: a.slice(0, 10), started_at: iso(a), ended_at: iso(b), worked_minutes: null,
+    quantity: kg, unit: 'kg', net_weight_kg: kg, source: 'iniflex_api', operator_name: 'OPERADOR C',
+  });
+  const r = analyzeOperators(
+    [ev('a', '2026-11-10T19:00:00', '2026-11-10T20:10:00', 60), ev('b', '2026-11-10T20:10:00', '2026-11-11T06:00:00', 500)] as any,
+    [],
+    {
+      standards: [], shifts: [], products: [], resources: RESOURCES, lossReasons: [],
+      orders: [{ id: 'o1', order_number: '11431' }], orderOperations: [], operatorShifts: SCHED,
+    },
+  );
+  const det = r.detail('OPERADOR C')!;
+  assert.equal(det.summary.workedMinutes, 660); // 70 + 590
+  // T2 = 70 (1º apontamento) + 81 (20:10–21:31 do 2º); T3 = 509 (21:31–06:00), turno do dia em que começou
+  assert.deepEqual(det.shifts.map((s) => [s.date, s.shiftCode, s.workedMinutes]), [['2026-11-10', 'T2', 151], ['2026-11-10', 'T3', 509]]);
+  assert.equal(det.summary.producedKg, 560); // pesos individuais preservados
+  assert.equal(det.items[0].spentMinutesDisplay, 660);
+  assertShiftsMatchDaily(det);
+});
+
+test('roundToTarget mantém a soma e respeita o alvo informado', () => {
+  assert.deepEqual(roundToTarget([33.333, 33.333, 33.334]), [33, 33, 34]);
+  assert.deepEqual(roundToTarget([250.5, 250.5]), [251, 250]);
+  assert.deepEqual(roundToTarget([10.04, 20.04, 30.04], undefined, 1), [10.1, 20, 30]);
+  assert.deepEqual(roundToTarget([0.4, 0.4, 0.4], 1), [1, 0, 0]);
+  assert.deepEqual(roundToTarget([1.6, 1.6], 2), [1, 1]);
+  assert.deepEqual(roundToTarget([]), []);
+});

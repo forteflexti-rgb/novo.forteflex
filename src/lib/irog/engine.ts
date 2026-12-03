@@ -82,6 +82,122 @@ export function unionMinutes(intervals: Array<[number, number]>, windowStart: nu
   return total / 60000;
 }
 
+export type AllocationMethod = 'exclusive' | 'std_proportional' | 'weight_proportional' | 'equal_split';
+
+/**
+ * Grau de "estimativa" de cada método (maior = menos medido). 'exclusive' é tempo medido;
+ * 'equal_split' é tempo ESTIMADO (sem padrão nem peso para repartir) e nunca deve ser
+ * apresentado como medição real.
+ */
+export const ALLOCATION_METHOD_RANK: Record<AllocationMethod, number> = {
+  exclusive: 0,
+  std_proportional: 1,
+  weight_proportional: 2,
+  equal_split: 3,
+};
+
+/** Método menos confiável entre os informados (o que deve ser exibido para um agregado). */
+export function weakestAllocationMethod(methods: Iterable<AllocationMethod>): AllocationMethod {
+  let out: AllocationMethod = 'exclusive';
+  for (const m of methods) if (ALLOCATION_METHOD_RANK[m] > ALLOCATION_METHOD_RANK[out]) out = m;
+  return out;
+}
+
+export interface AllocatedEventTime {
+  eventId: string;
+  allocatedMinutes: number;
+  /** Método menos confiável usado em algum trecho sobreposto do apontamento. */
+  allocationMethod: AllocationMethod;
+  concurrentCount: number;
+  /** Parte de allocatedMinutes repartida por 'equal_split' (tempo estimado, não medido). */
+  estimatedMinutes: number;
+}
+
+export interface ConcurrentTimeInput {
+  id: string;
+  resourceId: string;
+  startMs: number | null;
+  endMs: number | null;
+  stdMinutes?: number | null;
+  weightKg?: number | null;
+}
+
+/**
+ * Distribui o tempo físico (união de intervalos) entre apontamentos simultâneos no mesmo recurso.
+ * Regra de rateio em trechos sobrepostos:
+ *   1. Proporcional ao tempo-padrão (stdMinutes / duração) quando todos os ativos no trecho têm padrão válido (> 0).
+ *   2. Fallback proporcional ao peso líquido (weightKg / duração) quando não há padrão válido para todos, mas todos têm peso > 0.
+ *   3. Fallback igualitário (1 / N) quando não há padrão nem peso válidos para todos, preservando a soma física do recurso.
+ */
+export function allocateConcurrentMinutes(events: ConcurrentTimeInput[]): Map<string, AllocatedEventTime> {
+  const out = new Map<string, AllocatedEventTime>();
+  const byRes = new Map<string, Array<{ id: string; a: number; b: number; durMin: number; stdMin: number | null; weightKg: number | null }>>();
+
+  for (const e of events) {
+    out.set(e.id, { eventId: e.id, allocatedMinutes: 0, allocationMethod: 'exclusive', concurrentCount: 1, estimatedMinutes: 0 });
+    if (e.startMs === null || e.endMs === null || !Number.isFinite(e.startMs) || !Number.isFinite(e.endMs)) continue;
+    const durMin = (e.endMs - e.startMs) / 60000;
+    if (durMin <= 0 || durMin > MAX_EVENT_MINUTES) continue;
+    const list = byRes.get(e.resourceId) ?? [];
+    list.push({
+      id: e.id,
+      a: e.startMs,
+      b: e.endMs,
+      durMin,
+      stdMin: e.stdMinutes !== undefined && e.stdMinutes !== null && Number.isFinite(e.stdMinutes) && e.stdMinutes > 0 ? e.stdMinutes : null,
+      weightKg: e.weightKg !== undefined && e.weightKg !== null && Number.isFinite(e.weightKg) && e.weightKg > 0 ? e.weightKg : null,
+    });
+    byRes.set(e.resourceId, list);
+  }
+
+  for (const list of byRes.values()) {
+    const pts = [...new Set(list.flatMap((x) => [x.a, x.b]))].sort((x, y) => x - y);
+    for (let i = 0; i < pts.length - 1; i++) {
+      const s = pts[i];
+      const t = pts[i + 1];
+      const deltaMin = (t - s) / 60000;
+      if (deltaMin <= 0) continue;
+      const active = list.filter((x) => x.a <= s && x.b >= t);
+      if (active.length === 0) continue;
+
+      if (active.length === 1) {
+        const cur = out.get(active[0].id)!;
+        cur.allocatedMinutes += deltaMin;
+        continue;
+      }
+
+      let method: AllocationMethod = 'equal_split';
+      let weights: number[];
+      if (active.every((x) => x.stdMin !== null)) {
+        const rates = active.map((x) => (x.stdMin as number) / x.durMin);
+        const sum = rates.reduce((acc, v) => acc + v, 0);
+        weights = sum > 0 ? rates.map((v) => v / sum) : active.map(() => 1 / active.length);
+        method = sum > 0 ? 'std_proportional' : 'equal_split';
+      } else if (active.every((x) => x.weightKg !== null)) {
+        const rates = active.map((x) => (x.weightKg as number) / x.durMin);
+        const sum = rates.reduce((acc, v) => acc + v, 0);
+        weights = sum > 0 ? rates.map((v) => v / sum) : active.map(() => 1 / active.length);
+        method = sum > 0 ? 'weight_proportional' : 'equal_split';
+      } else {
+        weights = active.map(() => 1 / active.length);
+      }
+
+      for (let k = 0; k < active.length; k++) {
+        const cur = out.get(active[k].id)!;
+        const part = deltaMin * weights[k];
+        cur.allocatedMinutes += part;
+        if (method === 'equal_split') cur.estimatedMinutes += part;
+        if (active.length > cur.concurrentCount) cur.concurrentCount = active.length;
+        // guarda o método MENOS confiável usado em qualquer trecho (um trecho estimado não some
+        // porque outro trecho, com mais OPs, foi rateado por padrão)
+        if (ALLOCATION_METHOD_RANK[method] > ALLOCATION_METHOD_RANK[cur.allocationMethod]) cur.allocationMethod = method;
+      }
+    }
+  }
+
+  return out;
+}
+
 export interface DowntimeFact {
   id: string;
   minutes: number;

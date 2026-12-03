@@ -18,7 +18,10 @@
  *
  * Funções puras: recebem os dados já carregados (mesmo formato do painel IROG).
  */
-import { MAX_EVENT_MINUTES, findStandard, idealMinutesFor, unionMinutes, type ResourceStandard } from './engine';
+import {
+  MAX_EVENT_MINUTES, allocateConcurrentMinutes, findStandard, idealMinutesFor, unionMinutes, weakestAllocationMethod,
+  type AllocationMethod, type ResourceStandard,
+} from './engine';
 import { isSetupLoss, machineShiftWindows, opRateKgPerHour, scheduledResources, splitShifts, type CreditedShift } from './extrusion';
 import type { IrogSourceData } from './overview';
 import type { OperatorRankingRow } from '../../types';
@@ -37,6 +40,34 @@ const r1 = (v: number) => Math.round(v * 10) / 10;
 type OpEvent = IrogSourceData['events'][number];
 type OpLoss = IrogSourceData['losses'][number];
 
+/**
+ * Arredonda uma lista mantendo a soma (maior resto): Σ arredondados = `target` (padrão: Σ valores
+ * arredondada). Serve só para APRESENTAÇÃO — os cálculos usam sempre os valores com precisão total —
+ * e garante que a soma visual das linhas bata com o total mostrado.
+ */
+export function roundToTarget(values: number[], target?: number, decimals = 0): number[] {
+  if (!values.length) return [];
+  const f = 10 ** decimals;
+  const scaled = values.map((v) => Math.round(v * f * 1e6) / 1e6);
+  const goal = Math.round(target !== undefined ? target * f : scaled.reduce((s, v) => s + v, 0));
+  const out = scaled.map((v) => Math.floor(v));
+  let diff = goal - out.reduce((s, v) => s + v, 0);
+  const order = scaled.map((v, i) => ({ i, r: v - Math.floor(v) }));
+  if (diff > 0) {
+    order.sort((x, y) => y.r - x.r || x.i - y.i);
+    for (let k = 0; diff > 0; k = (k + 1) % order.length, diff--) out[order[k].i] += 1;
+  } else if (diff < 0) {
+    order.sort((x, y) => x.r - y.r || x.i - y.i);
+    for (let k = 0, guard = 0; diff < 0 && guard < order.length * 4; k = (k + 1) % order.length, guard++) {
+      if (out[order[k].i] > 0) {
+        out[order[k].i] -= 1;
+        diff++;
+      }
+    }
+  }
+  return out.map((v) => v / f);
+}
+
 export interface OperatorItemRow {
   machine: string;
   productId: string | null;
@@ -45,22 +76,45 @@ export interface OperatorItemRow {
   records: number;
   quantity: number;
   producedKg: number;
-  /** Soma da duração dos apontamentos do item (tempo gasto no item). */
+  /**
+   * Tempo gasto no item, com precisão total (minutos): duração dos apontamentos, com o trecho de
+   * OPs simultâneas no mesmo recurso rateado entre elas.
+   */
   spentMinutes: number;
+  /** spentMinutes arredondado para exibição; Σ dos itens = itemsSpentMinutesDisplay. */
+  spentMinutesDisplay: number;
+  /**
+   * Como o tempo foi repartido (o método menos confiável entre os apontamentos do item):
+   * 'exclusive' = medido; 'std_proportional'/'weight_proportional' = rateio por meta/peso de um
+   * trecho medido; 'equal_split' = rateio igualitário, tempo ESTIMADO.
+   */
+  allocationMethod: AllocationMethod;
+  /** Minutos do item repartidos por 'equal_split' (estimados). */
+  estimatedMinutes: number;
+  /** true quando parte do tempo é estimada (equal_split): não é medição real confirmada. */
+  timeIsEstimated: boolean;
   standardMinutes: number | null;
   /** Meta (padrão de ciclo) e ritmo real, na unidade do item por hora. */
   targetPerHour: number | null;
   actualPerHour: number | null;
   /** % da meta = minutos-meta ÷ tempo gasto. */
   targetPercent: number | null;
-  /** Participação do item no tempo apontado do operador. */
+  /** Participação do item no tempo dos itens (precisão total, 0–100). */
   timeSharePercent: number;
+  /** timeSharePercent com 1 casa para exibição; Σ dos itens = 100,0. */
+  timeSharePercentDisplay: number;
 }
 
 export interface OperatorShiftRow {
   date: string;
   shiftCode: string;
+  /**
+   * Uma linha por (data, turno), mesmo que o operador tenha atuado em várias máquinas.
+   * Minutos inteiros e kg com 1 casa, arredondados para exibição de forma que a soma das linhas
+   * de cada dia seja igual à linha do dia em `daily`.
+   */
   shiftMinutes: number;
+  /** União dos horários reais do operador dentro das janelas do turno (sem contar em dobro). */
   workedMinutes: number;
   standardMinutes: number;
   producedKg: number;
@@ -96,6 +150,9 @@ export interface OperatorLossRow {
 export interface OperatorDetail {
   summary: OperatorRankingRow;
   items: OperatorItemRow[];
+  /** Σ spentMinutes dos itens (precisão total) e o mesmo total arredondado para exibição. */
+  itemsSpentMinutes: number;
+  itemsSpentMinutesDisplay: number;
   shifts: OperatorShiftRow[];
   daily: OperatorDailyRow[];
   losses: OperatorLossRow[];
@@ -136,6 +193,8 @@ function shiftWindows(shifts: IrogSourceData['shifts'], fromMs: number, toMs: nu
 }
 
 const overlap = (a: number, b: number, c: number, d: number) => Math.max(0, Math.min(b, d) - Math.max(a, c));
+/** Origem dos intervalos das máquinas SEM turnos do operador (turnos do cadastro geral). */
+const GLOBAL_SRC = '*';
 
 interface Analyzed {
   name: string;
@@ -241,6 +300,7 @@ export function analyzeOperators(
   const windows = allIv.length ? shiftWindows(data.shifts, Math.min(...allIv.map((x) => x[0])), Math.max(...allIv.map((x) => x[1]))) : [];
 
   // Máquinas COM turnos do operador (extrusora): turno repartido entre quem apontou nele.
+  // Se o mesmo operador atuar em 2+ máquinas no mesmo (date, code), limita o crédito ao máximo físico do turno.
   const credited = new Map<string, CreditedShift[]>();
   for (const resourceId of scheduled) {
     const ivMap = new Map<string, Array<[number, number]>>();
@@ -253,25 +313,50 @@ export function analyzeOperators(
     const ws = machineShiftWindows(data.operatorShifts ?? [], resourceId, Math.min(...all.map((x) => x[0])), Math.max(...all.map((x) => x[1])));
     for (const [name, list] of splitShifts(ws, ivMap)) credited.set(name, [...(credited.get(name) ?? []), ...list]);
   }
+  for (const [name, list] of credited) {
+    const byShiftKey = new Map<string, CreditedShift[]>();
+    for (const c of list) {
+      const k = `${c.date}|${c.code}`;
+      const g = byShiftKey.get(k) ?? [];
+      g.push(c);
+      byShiftKey.set(k, g);
+    }
+    const normalized: CreditedShift[] = [];
+    for (const group of byShiftKey.values()) {
+      if (group.length === 1) {
+        normalized.push(group[0]);
+        continue;
+      }
+      const maxNet = Math.max(...group.map((g) => g.net));
+      const sumCredited = group.reduce((s, g) => s + g.credited, 0);
+      const factor = sumCredited > maxNet && sumCredited > 0 ? maxNet / sumCredited : 1;
+      for (const g of group) {
+        normalized.push({ ...g, credited: g.credited * factor, share: g.share * factor });
+      }
+    }
+    credited.set(name, normalized);
+  }
 
-  const counted = new Map<string, Array<Window & { worked: number }>>();
+  /** Janela contada para o operador; `src` = de onde vêm os intervalos dela (GLOBAL_SRC ou id da máquina). */
+  type Counted = Window & { worked: number; src: string };
+  const counted = new Map<string, Counted[]>();
   const summaryOf = (a: Analyzed): OperatorRankingRow => {
     const lo = a.iv.length ? Math.min(...a.iv.map((x) => x[0])) : 0;
     const hi = a.iv.length ? Math.max(...a.iv.map((x) => x[1])) : 0;
     const minutes = a.iv.length ? unionMinutes(a.iv, lo, hi) : 0;
-    const ws: Array<Window & { worked: number }> = [];
+    const ws: Counted[] = [];
     if (a.ivGlobal.length) {
       for (const w of windows) {
         if (w.b < lo || w.a > hi) continue;
         const worked = unionMinutes(a.ivGlobal, w.a, w.b);
-        if (worked >= OPERATOR_SHIFT_MIN_MINUTES) ws.push({ ...w, worked });
+        if (worked >= OPERATOR_SHIFT_MIN_MINUTES) ws.push({ ...w, worked, src: GLOBAL_SRC });
       }
     }
     const globalCount = ws.length;
     let sharedCount = 0;
     for (const c of credited.get(a.name) ?? []) {
       // na extrusora o "turno" do operador é a parte dele: net = minutos de turno atribuídos a ele
-      ws.push({ key: c.key, date: c.date, code: c.code, a: c.a, b: c.b, net: c.credited, worked: c.worked });
+      ws.push({ key: c.key, date: c.date, code: c.code, a: c.a, b: c.b, net: c.credited, worked: c.worked, src: c.resourceId });
       sharedCount += c.share;
     }
     counted.set(a.name, ws);
@@ -335,36 +420,57 @@ export function analyzeOperators(
 
     // Item a item (máquina × produto × unidade)
     // Extrusora: item medido em kg (a meta da OP é kg/h); demais máquinas: na unidade do apontamento.
-    const itemMap = new Map<string, OperatorItemRow & { _std: ResourceStandard | null; _stdMin: number; _stdSpent: number; _kgMeta: number; _kgBasis: boolean }>();
+    // Tempo gasto por item é rateado entre OPs simultâneas no mesmo recurso (soma = tempo físico).
+    const allocated = allocateConcurrentMinutes(
+      a.events.map((e) => ({
+        id: e.id,
+        resourceId: e.resource_id,
+        startMs: e.startMs,
+        endMs: e.endMs,
+        stdMinutes: e.stdMinutes,
+        weightKg: e.net_weight_kg !== null ? Number(e.net_weight_kg) : null,
+      })),
+    );
+    type ItemAcc = Omit<OperatorItemRow, 'spentMinutesDisplay' | 'timeSharePercentDisplay' | 'timeIsEstimated'> & {
+      _std: ResourceStandard | null; _stdMin: number; _stdSpent: number; _kgMeta: number; _kgBasis: boolean; _methods: Set<AllocationMethod>;
+    };
+    const itemMap = new Map<string, ItemAcc>();
     for (const e of a.events) {
       const machine = resourceCode.get(e.resource_id) ?? e.resource_id;
       const unit = e.kgBasis ? 'kg' : e.unit;
       const key = `${machine}|${e.product_id ?? ''}|${unit}`;
-      const it = itemMap.get(key) ?? {
+      const it: ItemAcc = itemMap.get(key) ?? {
         machine, productId: e.product_id, productName: (e.product_id && productName.get(e.product_id)) || 'Produto não identificado', unit,
-        records: 0, quantity: 0, producedKg: 0, spentMinutes: 0, standardMinutes: null, targetPerHour: null, actualPerHour: null, targetPercent: null, timeSharePercent: 0,
-        _std: e.std, _stdMin: 0, _stdSpent: 0, _kgMeta: 0, _kgBasis: e.kgBasis,
+        records: 0, quantity: 0, producedKg: 0, spentMinutes: 0, allocationMethod: 'exclusive', estimatedMinutes: 0,
+        standardMinutes: null, targetPerHour: null, actualPerHour: null, targetPercent: null, timeSharePercent: 0,
+        _std: e.std, _stdMin: 0, _stdSpent: 0, _kgMeta: 0, _kgBasis: e.kgBasis, _methods: new Set<AllocationMethod>(),
       };
       itemMap.set(key, it);
       it.records += 1;
       it.quantity += e.kgBasis ? Number(e.net_weight_kg ?? 0) : Number(e.quantity);
       if (e.kgBasis && e.stdMinutes !== null) it._kgMeta += Number(e.net_weight_kg ?? 0);
       it.producedKg += Number(e.net_weight_kg ?? 0);
-      const dur = e.startMs !== null && e.endMs !== null ? (e.endMs - e.startMs) / 60000 : 0;
+      const alloc = allocated.get(e.id);
+      const dur = alloc?.allocatedMinutes ?? 0;
       it.spentMinutes += dur;
+      if (alloc && dur > 0) {
+        it._methods.add(alloc.allocationMethod);
+        it.estimatedMinutes += alloc.estimatedMinutes;
+      }
       if (e.stdMinutes !== null) {
         it._stdMin += e.stdMinutes;
         it._stdSpent += dur;
         it._std = it._std ?? e.std;
       }
     }
+    // Precisão total nos cálculos; só os campos *Display são arredondados (mantendo a soma).
     const totalSpent = [...itemMap.values()].reduce((s, i) => s + i.spentMinutes, 0);
-    const items: OperatorItemRow[] = [...itemMap.values()]
-      .map(({ _std, _stdMin, _stdSpent, _kgMeta, _kgBasis, ...i }) => ({
+    const itemsRaw = [...itemMap.values()]
+      .map(({ _std, _stdMin, _stdSpent, _kgMeta, _kgBasis, _methods, ...i }) => ({
         ...i,
         quantity: Math.round(i.quantity * 1000) / 1000,
         producedKg: r1(i.producedKg),
-        spentMinutes: Math.round(i.spentMinutes),
+        allocationMethod: weakestAllocationMethod(_methods),
         standardMinutes: _stdSpent > 0 ? Math.round(_stdMin) : null,
         // extrusora: meta ponderada das OPs do item (kg com meta ÷ minutos-meta)
         targetPerHour: _kgBasis
@@ -372,61 +478,107 @@ export function analyzeOperators(
           : _std ? r1(_std.type === 'rate_per_hour' ? _std.value : 3600 / _std.value) : null,
         actualPerHour: i.spentMinutes > 0 ? r1(i.quantity / (i.spentMinutes / 60)) : null,
         targetPercent: _stdSpent > 0 ? pct(_stdMin / _stdSpent) : null,
-        timeSharePercent: totalSpent > 0 ? Math.round((i.spentMinutes / totalSpent) * 1000) / 10 : 0,
+        timeSharePercent: totalSpent > 0 ? (i.spentMinutes / totalSpent) * 100 : 0,
       }))
       .sort((x, y) => y.spentMinutes - x.spentMinutes);
+    const itemsSpentMinutesDisplay = Math.round(totalSpent);
+    const spentDisp = roundToTarget(itemsRaw.map((i) => i.spentMinutes), itemsSpentMinutesDisplay);
+    const shareDisp = totalSpent > 0 ? roundToTarget(itemsRaw.map((i) => i.timeSharePercent), 100, 1) : itemsRaw.map(() => 0);
+    const items: OperatorItemRow[] = itemsRaw.map((i, k) => ({
+      ...i,
+      spentMinutesDisplay: spentDisp[k],
+      timeSharePercentDisplay: shareDisp[k],
+      timeIsEstimated: i.allocationMethod === 'equal_split' && i.estimatedMinutes > 0,
+    }));
 
-    // Turnos: minutos-meta e kg rateados pela parte de cada apontamento dentro do turno
-    const shiftRows: OperatorShiftRow[] = ws
-      .map((w) => {
+    // Turnos: UMA linha por (data, código do turno), mesmo com várias máquinas no turno.
+    //  - shiftMinutes: soma dos minutos creditados (já normalizados no ranking: sem duplicar turno).
+    //  - worked: união dos intervalos reais do operador, cada um recortado na janela do turno da
+    //    máquina de onde veio — simultâneo conta uma vez; horários distintos somam.
+    //  - minutos-meta e kg: parte de cada apontamento dentro da janela do turno da SUA máquina.
+    const ivOf = (src: string) => (src === GLOBAL_SRC ? a.ivGlobal : a.ivByResource.get(src) ?? []);
+    const srcOf = (e: Analyzed['events'][number]) => (e.kgBasis ? e.resource_id : GLOBAL_SRC);
+    const groups = new Map<string, Counted[]>();
+    for (const w of ws) {
+      const k = `${w.date}|${w.code}`;
+      groups.set(k, [...(groups.get(k) ?? []), w]);
+    }
+    const shiftRaw = [...groups.values()]
+      .map((g) => {
+        const clipped: Array<[number, number]> = [];
+        for (const w of g) {
+          for (const [s, f] of ivOf(w.src)) {
+            const x = Math.max(s, w.a);
+            const y = Math.min(f, w.b);
+            if (y > x) clipped.push([x, y]);
+          }
+        }
+        const worked = clipped.length ? unionMinutes(clipped, -Infinity, Infinity) : 0;
         let std = 0;
         let kg = 0;
         const machines = new Set<string>();
         for (const e of a.events) {
           if (e.startMs === null || e.endMs === null) continue;
+          const mine = g.filter((w) => w.src === srcOf(e));
+          if (!mine.length) continue;
           const dur = e.endMs - e.startMs;
-          const part = dur > 0 ? overlap(e.startMs, e.endMs, w.a, w.b) / dur : e.startMs >= w.a && e.startMs < w.b ? 1 : 0;
+          const part = dur > 0
+            ? mine.reduce((s, w) => s + overlap(e.startMs!, e.endMs!, w.a, w.b), 0) / dur
+            : mine.some((w) => e.startMs! >= w.a && e.startMs! < w.b) ? 1 : 0;
           if (part <= 0) continue;
           std += (e.stdMinutes ?? 0) * part;
           kg += Number(e.net_weight_kg ?? 0) * part;
           machines.add(resourceCode.get(e.resource_id) ?? e.resource_id);
         }
-        return {
-          date: w.date, shiftCode: w.code, shiftMinutes: w.net, workedMinutes: Math.round(w.worked), standardMinutes: Math.round(std),
-          producedKg: r1(kg), machines: [...machines].sort(),
-          utilizationPercent: pct(w.worked / w.net), performancePercent: w.worked > 0 ? pct(std / w.worked) : null,
-        };
+        return { date: g[0].date, code: g[0].code, net: g.reduce((s, w) => s + w.net, 0), worked, std, kg, machines: [...machines].sort() };
       })
-      .sort((x, y) => x.date.localeCompare(y.date) || x.shiftCode.localeCompare(y.shiftCode));
+      .sort((x, y) => x.date.localeCompare(y.date) || x.code.localeCompare(y.code));
 
-    // Dia a dia (data do turno)
-    const dayMap = new Map<string, { shift: number; worked: number; std: number; kg: number; loss: number }>();
-    for (const s of shiftRows) {
-      const d = dayMap.get(s.date) ?? { shift: 0, worked: 0, std: 0, kg: 0, loss: 0 };
-      d.shift += s.shiftMinutes;
-      d.worked += s.workedMinutes;
-      d.std += s.standardMinutes;
-      d.kg += s.producedKg;
+    // Dia a dia (data do turno), somado com precisão total a partir dos turnos consolidados
+    const dayMap = new Map<string, { shift: number; worked: number; std: number; kg: number; loss: number; rows: typeof shiftRaw }>();
+    for (const s of shiftRaw) {
+      const d = dayMap.get(s.date) ?? { shift: 0, worked: 0, std: 0, kg: 0, loss: 0, rows: [] };
+      d.shift += s.net;
+      d.worked += s.worked;
+      d.std += s.std;
+      d.kg += s.kg;
+      d.rows.push(s);
       dayMap.set(s.date, d);
     }
     for (const l of [...a.losses, ...a.setupLosses]) {
       const d = dayMap.get(l.production_date);
       if (d) d.loss += Number(l.weight_kg ?? 0);
     }
-    const daily: OperatorDailyRow[] = [...dayMap]
-      .sort(([x], [y]) => x.localeCompare(y))
-      .map(([date, d]) => {
-        const perf = d.worked > 0 ? d.std / d.worked : null;
-        const util = d.shift > 0 ? d.worked / d.shift : null;
-        const apiKg = a.apiKgByDay.get(date) ?? 0;
-        const q = apiKg > 0 ? Math.max(0, (apiKg - d.loss) / apiKg) : null;
-        return {
-          date, shiftMinutes: d.shift, workedMinutes: d.worked, standardMinutes: d.std, producedKg: r1(d.kg),
-          lossKg: apiKg > 0 ? r1(d.loss) : null,
-          performancePercent: pct(perf), utilizationPercent: pct(util), qualityPercent: pct(q),
-          efficiencyIndexPercent: perf !== null && util !== null && q !== null ? pct(perf * util * q) : null,
-        };
-      });
+    const days = [...dayMap].sort(([x], [y]) => x.localeCompare(y));
+    // Arredondamento só na apresentação, em cascata (período → dia → turno): Σ turnos = dia.
+    const dShift = roundToTarget(days.map(([, d]) => d.shift));
+    const dWorked = roundToTarget(days.map(([, d]) => d.worked));
+    const dStd = roundToTarget(days.map(([, d]) => d.std));
+    const dKg = roundToTarget(days.map(([, d]) => d.kg), undefined, 1);
+    const shiftRows: OperatorShiftRow[] = [];
+    const daily: OperatorDailyRow[] = days.map(([date, d], i) => {
+      const sShift = roundToTarget(d.rows.map((s) => s.net), dShift[i]);
+      const sWorked = roundToTarget(d.rows.map((s) => s.worked), dWorked[i]);
+      const sStd = roundToTarget(d.rows.map((s) => s.std), dStd[i]);
+      const sKg = roundToTarget(d.rows.map((s) => s.kg), dKg[i], 1);
+      d.rows.forEach((s, k) =>
+        shiftRows.push({
+          date: s.date, shiftCode: s.code, shiftMinutes: sShift[k], workedMinutes: sWorked[k], standardMinutes: sStd[k],
+          producedKg: sKg[k], machines: s.machines,
+          utilizationPercent: s.net > 0 ? pct(s.worked / s.net) : null, performancePercent: s.worked > 0 ? pct(s.std / s.worked) : null,
+        }),
+      );
+      const perf = d.worked > 0 ? d.std / d.worked : null;
+      const util = d.shift > 0 ? d.worked / d.shift : null;
+      const apiKg = a.apiKgByDay.get(date) ?? 0;
+      const q = apiKg > 0 ? Math.max(0, (apiKg - d.loss) / apiKg) : null;
+      return {
+        date, shiftMinutes: dShift[i], workedMinutes: dWorked[i], standardMinutes: dStd[i], producedKg: dKg[i],
+        lossKg: apiKg > 0 ? r1(d.loss) : null,
+        performancePercent: pct(perf), utilizationPercent: pct(util), qualityPercent: pct(q),
+        efficiencyIndexPercent: perf !== null && util !== null && q !== null ? pct(perf * util * q) : null,
+      };
+    });
 
     const lossRows: OperatorLossRow[] = [...a.losses.map((l) => ({ l, setup: false })), ...a.setupLosses.map((l) => ({ l, setup: true }))]
       .map(({ l, setup }) => ({
@@ -439,7 +591,7 @@ export function analyzeOperators(
       }))
       .sort((x, y) => x.date.localeCompare(y.date));
 
-    return { summary, items, shifts: shiftRows, daily, losses: lossRows };
+    return { summary, items, itemsSpentMinutes: totalSpent, itemsSpentMinutesDisplay, shifts: shiftRows, daily, losses: lossRows };
   };
 
   return {
