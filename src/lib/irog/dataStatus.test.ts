@@ -1,0 +1,59 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { describeSources, formatAge, summarizeSync, type SyncRunRow } from './dataStatus';
+
+const NOW = Date.parse('2026-12-03T15:20:00Z');
+const run = (command: string, minAgo: number, status = 'success', extra: Partial<SyncRunRow> = {}): SyncRunRow => {
+  const t = new Date(NOW - minAgo * 60000).toISOString();
+  return { command, status, started_at: t, finished_at: t, inserted_count: 0, updated_count: 0, removed_count: 0, ...extra };
+};
+const cycle = (minAgo: number) => [run('EXP_AP_PRODUCAO_V1', minAgo), run('EXP_AP_PERDA_V1', minAgo), run('EXP_AP_PARADA_V1', minAgo)];
+
+test('sincronização em dia: ok, com a idade do apontamento mais atrasado', () => {
+  const s = summarizeSync([...cycle(3), ...cycle(13), run('EXP_ORDEM_PRODUCAO_V1', 2)], NOW);
+  assert.equal(s.health, 'ok');
+  assert.equal(Math.round(s.minutesSinceUpdate!), 3);
+  assert.equal(s.activeFailures.length, 0);
+});
+
+test('falha superada pela execução seguinte não fica ativa, mas conta nas últimas 24 h', () => {
+  const s = summarizeSync([run('EXP_AP_PRODUCAO_V1', 60, 'failed', { error_detail: { erro: 'fetch failed' } }), ...cycle(5)], NOW);
+  assert.equal(s.health, 'ok');
+  assert.equal(s.activeFailures.length, 0);
+  assert.equal(s.failuresLast24h, 1);
+});
+
+test('última execução de um comando falhou: falha ativa com mensagem legível', () => {
+  const s = summarizeSync([...cycle(15), run('EXP_AP_PERDA_V1', 4, 'failed', { error_detail: { erro: 'fetch failed' } })], NOW);
+  assert.equal(s.health, 'falha');
+  assert.equal(s.activeFailures[0].label, 'Perdas');
+  assert.match(s.activeFailures[0].lastError!, /rede/);
+});
+
+test('sem sincronizar há mais de 30 min: atrasada; mais de 2 h: parada; nada gravado: sem dados', () => {
+  assert.equal(summarizeSync(cycle(45), NOW).health, 'atrasada');
+  assert.equal(summarizeSync(cycle(180), NOW).health, 'parada');
+  // um comando de apontamento parado segura a "data de atualização" dos dados
+  assert.equal(summarizeSync([...cycle(500), run('EXP_AP_PRODUCAO_V1', 2), run('EXP_AP_PERDA_V1', 2)], NOW).health, 'parada');
+  assert.equal(summarizeSync([run('TESTE', 1)], NOW).health, 'sem_dados');
+  assert.equal(summarizeSync([], NOW).health, 'sem_dados');
+});
+
+test('dados novos depois de a tela carregar: só apontamento que gravou algo', () => {
+  const loadedAt = NOW - 10 * 60000;
+  assert.equal(summarizeSync([...cycle(5), run('EXP_ORDEM_PRODUCAO_V1', 5, 'success', { updated_count: 100 })], NOW, loadedAt).newDataSinceLoad, false);
+  assert.equal(summarizeSync([run('EXP_AP_PRODUCAO_V1', 5, 'success', { inserted_count: 3 })], NOW, loadedAt).newDataSinceLoad, true);
+  assert.equal(summarizeSync([run('EXP_AP_PRODUCAO_V1', 15, 'success', { inserted_count: 3 })], NOW, loadedAt).newDataSinceLoad, false);
+});
+
+test('origem e idade em texto', () => {
+  assert.deepEqual(describeSources({ iniflexApi: 10, iniflexReport: 5, other: 0 }), [
+    'Iniflex — integração automática (API)',
+    'Iniflex — relatório importado (planilha de outubro)',
+  ]);
+  assert.deepEqual(describeSources(null), []);
+  assert.equal(formatAge(0.4), 'agora');
+  assert.equal(formatAge(12), 'há 12 min');
+  assert.equal(formatAge(185), 'há 3 h 05 min');
+  assert.equal(formatAge(3 * 1440), 'há 3 dias');
+});

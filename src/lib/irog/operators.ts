@@ -167,6 +167,8 @@ export interface OperatorEfficiencyResult {
   teamQualityPercent: number | null;
   totalShifts: number;
   detail: (name: string) => OperatorDetail | null;
+  /** Máquinas no escopo do IEO (ver ieoScope); null = todas. Preenchido por getOperatorEfficiency. */
+  scopeResourceIds?: string[] | null;
 }
 
 type Window = { key: string; date: string; code: string; a: number; b: number; net: number };
@@ -214,6 +216,26 @@ interface Analyzed {
   /** kg produzido em apontamentos da API (onde a perda tem operador), total e por dia. */
   apiKg: number;
   apiKgByDay: Map<string, number>;
+}
+
+/**
+ * Escopo do IEO (decisão de 03/12/2026): por enquanto, SÓ as máquinas com turnos do operador
+ * cadastrados (operator_shift_schedules) — hoje a extrusora 101. As demais máquinas ficam fora do
+ * IEO até terem as regras validadas. Sem nenhum turno de operador cadastrado, vale para todas
+ * (comportamento anterior). `resourceIds` = null significa "todas".
+ */
+export function ieoScope<E extends { resource_id: string }, L extends { resource_id: string }>(
+  events: E[],
+  losses: L[],
+  operatorShifts: IrogSourceData['operatorShifts'],
+): { events: E[]; losses: L[]; resourceIds: string[] | null } {
+  const scope = scheduledResources(operatorShifts);
+  if (scope.size === 0) return { events, losses, resourceIds: null };
+  return {
+    events: events.filter((e) => scope.has(e.resource_id)),
+    losses: losses.filter((l) => scope.has(l.resource_id)),
+    resourceIds: [...scope],
+  };
 }
 
 /** Calcula o ranking e, sob demanda, a ficha de cada operador. */

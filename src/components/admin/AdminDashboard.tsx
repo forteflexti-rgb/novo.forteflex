@@ -28,6 +28,7 @@ import {
   Tv,
 } from 'lucide-react';
 import { api } from '../../lib/api';
+import { DataStatusBar } from '../irog/DataStatusBar';
 import type { CatalogData, DashboardFilters, DashboardSummary } from '../../types';
 
 interface AdminDashboardProps {
@@ -62,6 +63,7 @@ export function AdminDashboard({ catalog, onOpenTvMode }: AdminDashboardProps) {
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [loadedAt, setLoadedAt] = useState<number | null>(null);
 
   const loadSummary = useCallback(async (activeFilters: DashboardFilters) => {
     setLoading(true);
@@ -69,6 +71,7 @@ export function AdminDashboard({ catalog, onOpenTvMode }: AdminDashboardProps) {
     try {
       const data = await api.getDashboardSummary(activeFilters);
       setSummary(data);
+      setLoadedAt(Date.now());
     } catch (err: any) {
       setError(err.message || 'Erro ao calcular indicadores do dashboard.');
     } finally {
@@ -99,6 +102,8 @@ export function AdminDashboard({ catalog, onOpenTvMode }: AdminDashboardProps) {
 
   return (
     <div className="space-y-6">
+      <DataStatusBar startDate={filters.startDate} endDate={filters.endDate} loadedAt={loadedAt} onRefresh={() => loadSummary(filters)} />
+
       {/* Transparent Demonstration Data Notice */}
       {kpis && kpis.demoRecordsCount > 0 && (
         <div className="bg-blue-50/80 border border-blue-200 rounded-xl px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-blue-900">

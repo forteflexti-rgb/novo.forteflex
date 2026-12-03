@@ -3,6 +3,7 @@ import { Calculator, Cpu, Layers, GitBranch, Clock, AlertTriangle } from 'lucide
 import { api } from '../../lib/api';
 import type { CatalogData, IrogEntityMetrics, IrogFactoryOverview } from '../../types';
 import { IrogCalculationMemoryModal } from './IrogCalculationMemoryModal';
+import { DataStatusBar } from './DataStatusBar';
 
 interface IrogDrilldownViewProps {
   catalog: CatalogData;
@@ -24,6 +25,7 @@ export function IrogDrilldownView({ catalog, initialTarget }: IrogDrilldownViewP
   const [overview, setOverview] = useState<IrogFactoryOverview | null>(null);
   const [loading, setLoading] = useState(true);
   const [memoryEntity, setMemoryEntity] = useState<IrogEntityMetrics | null>(null);
+  const [loadedAt, setLoadedAt] = useState<number | null>(null);
 
   useEffect(() => {
     if (initialTarget) {
@@ -37,6 +39,7 @@ export function IrogDrilldownView({ catalog, initialTarget }: IrogDrilldownViewP
     try {
       const res = await api.getIrogOverview({ includeDemo });
       setOverview(res);
+      setLoadedAt(Date.now());
     } finally {
       setLoading(false);
     }
@@ -85,6 +88,8 @@ export function IrogDrilldownView({ catalog, initialTarget }: IrogDrilldownViewP
 
   return (
     <div className="space-y-6">
+      <DataStatusBar loadedAt={loadedAt} onRefresh={loadData} />
+
       {/* Selector Header */}
       <section className="bg-white border border-slate-200 rounded-xl p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div className="flex flex-wrap items-center gap-2">

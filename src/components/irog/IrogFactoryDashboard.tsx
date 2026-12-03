@@ -38,6 +38,7 @@ import type {
   IrogFactoryOverview,
 } from '../../types';
 import { IrogCalculationMemoryModal } from './IrogCalculationMemoryModal';
+import { DataStatusBar } from './DataStatusBar';
 
 interface IrogFactoryDashboardProps {
   catalog: CatalogData;
@@ -188,6 +189,7 @@ export function IrogFactoryDashboard({ catalog, onOpenTvMode, onDrilldown, onOpe
   const [error, setError] = useState<string | null>(null);
   const [periodChartMode, setPeriodChartMode] = useState<'weekly' | 'monthly'>('weekly');
   const [memoryEntity, setMemoryEntity] = useState<IrogEntityMetrics | null>(null);
+  const [loadedAt, setLoadedAt] = useState<number | null>(null);
 
   const loadData = useCallback(async (activeFilters: DashboardFilters) => {
     setLoading(true);
@@ -195,6 +197,7 @@ export function IrogFactoryDashboard({ catalog, onOpenTvMode, onDrilldown, onOpe
     try {
       const data = await api.getIrogOverview(activeFilters);
       setOverview(data);
+      setLoadedAt(Date.now());
     } catch (err: any) {
       setError(err.message || 'Erro ao calcular indicadores IROG.');
     } finally {
@@ -256,6 +259,8 @@ export function IrogFactoryDashboard({ catalog, onOpenTvMode, onDrilldown, onOpe
 
   return (
     <div className="space-y-6">
+      <DataStatusBar startDate={filters.startDate} endDate={filters.endDate} loadedAt={loadedAt} onRefresh={() => loadData(filters)} />
+
       {/* Demo Data Notice */}
       {overview && overview.demoRecordsCount > 0 && (
         <div className="bg-blue-50/80 border border-blue-200 rounded-xl px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-blue-900">

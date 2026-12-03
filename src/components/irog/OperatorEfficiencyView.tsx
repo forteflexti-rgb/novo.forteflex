@@ -5,6 +5,8 @@ import { api } from '../../lib/api';
 import type { OperatorDetail, OperatorEfficiencyResult, OperatorItemRow } from '../../lib/irog/operators';
 import type { CatalogData, DashboardFilters, OperatorRankingRow } from '../../types';
 import { Gauge } from './Gauge';
+import { DataStatusBar } from './DataStatusBar';
+import { IeoMethodology } from './IeoMethodology';
 
 /**
  * Índice de Eficiência do Operador (IEO) = Desempenho × Aproveitamento do turno × Qualidade.
@@ -113,6 +115,7 @@ export function OperatorEfficiencyView({ catalog, initialOperator, initialMachin
   const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState<string | null>(initialOperator ?? null);
   const [showHow, setShowHow] = useState(false);
+  const [loadedAt, setLoadedAt] = useState<number | null>(null);
   const detailRef = useRef<HTMLDivElement>(null);
 
   const load = useCallback(async (f: Partial<DashboardFilters>) => {
@@ -120,6 +123,7 @@ export function OperatorEfficiencyView({ catalog, initialOperator, initialMachin
     setError(null);
     try {
       setResult(await api.getOperatorEfficiency(f));
+      setLoadedAt(Date.now());
     } catch (err: any) {
       setError(err.message || 'Erro ao calcular o índice dos operadores.');
     } finally {
@@ -141,10 +145,14 @@ export function OperatorEfficiencyView({ catalog, initialOperator, initialMachin
   const withIndex = ranking.filter((r) => r.efficiencyIndexPercent !== null);
   const withoutIndex = ranking.filter((r) => r.efficiencyIndexPercent === null);
   const maxIdx = Math.max(100, ...withIndex.map((r) => r.efficiencyIndexPercent ?? 0));
-  const machines = catalog.machines.filter((m) => m.active && (!filters.sectorId || m.sector_id === filters.sectorId));
+  // IEO só da extrusora por enquanto: lista só as máquinas do escopo (ver ieoScope)
+  const scope = result?.scopeResourceIds ? new Set(result.scopeResourceIds) : null;
+  const machines = catalog.machines.filter((m) => m.active && (!filters.sectorId || m.sector_id === filters.sectorId) && (!scope || scope.has(m.id)));
 
   return (
     <div className="space-y-6">
+      <DataStatusBar startDate={filters.startDate} endDate={filters.endDate} loadedAt={loadedAt} onRefresh={() => load(filters)} />
+
       {/* Cabeçalho e filtros */}
       <div className="bg-white border border-slate-200 rounded-xl p-5">
         <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-4 mb-4">
@@ -154,7 +162,7 @@ export function OperatorEfficiencyView({ catalog, initialOperator, initialMachin
               Índice de Eficiência do Operador
             </h2>
             <p className="text-xs text-slate-500 mt-1">
-              Tudo o que o operador produziu, contra a meta de cada item, sobre as horas dos turnos que ele trabalhou — descontadas as perdas.
+              Extrusora 101: tudo o que o operador produziu contra a meta de cada OP, sobre as horas dos turnos que ele trabalhou — descontadas as perdas.
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -164,7 +172,7 @@ export function OperatorEfficiencyView({ catalog, initialOperator, initialMachin
               className="px-3 py-1.5 text-xs font-medium text-[#0f2544] bg-slate-100 hover:bg-slate-200 rounded-lg inline-flex items-center gap-1.5 cursor-pointer"
             >
               <Info className="w-3.5 h-3.5" />
-              Como é calculado
+              {showHow ? 'Fechar explicação' : 'Como o IEO é calculado'}
             </button>
             <button
               type="button"
@@ -177,26 +185,7 @@ export function OperatorEfficiencyView({ catalog, initialOperator, initialMachin
           </div>
         </div>
 
-        {showHow && (
-          <div className="mb-4 p-4 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-700 space-y-2">
-            <div className="font-mono text-[13px] text-[#0f2544]">IEO = Desempenho × Aproveitamento × Qualidade</div>
-            <ul className="list-disc pl-5 space-y-1">
-              <li>
-                <b>Desempenho</b> = minutos-meta ÷ horas apontadas. Cada apontamento vale <i>quantidade ÷ meta do item</i> (o padrão de ciclo da
-                máquina para aquele produto), então cada produto pesa pela sua própria meta.
-              </li>
-              <li>
-                <b>Aproveitamento</b> = horas apontadas ÷ horas de turno. Cada turno (T1/T2/T3) em que ele apontou pelo menos 60 min conta o turno
-                inteiro, 420 min líquidos do intervalo. Apontamentos simultâneos não contam em dobro.
-              </li>
-              <li>
-                <b>Qualidade</b> = (kg produzido − perdas) ÷ kg produzido. A perda vai para quem estava na máquina no horário dela (no Iniflex, o
-                nome na perda é de quem lançou). Disponível a partir de nov/2026 — a planilha de outubro não tem perda por operador.
-              </li>
-              <li>Multiplicando os três: IEO = minutos-meta produzidos ÷ minutos de turno, descontadas as perdas.</li>
-            </ul>
-          </div>
-        )}
+        {showHow && <IeoMethodology />}
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
           <div>
@@ -239,7 +228,7 @@ export function OperatorEfficiencyView({ catalog, initialOperator, initialMachin
               onChange={(e) => setFilters((p) => ({ ...p, machineId: e.target.value }))}
               className="w-full min-h-[38px] px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
             >
-              <option value="">Todas</option>
+              <option value="">{scope ? 'Todas do escopo' : 'Todas'}</option>
               {machines.map((m) => (
                 <option key={m.id} value={m.id}>
                   {m.name}

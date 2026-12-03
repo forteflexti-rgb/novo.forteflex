@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { allocateConcurrentMinutes } from './engine';
-import { analyzeOperators, roundToTarget, type OperatorDetail } from './operators';
+import { analyzeOperators, ieoScope, roundToTarget, type OperatorDetail } from './operators';
 
 // Turnos da extrusora aprovados em 02/12/2026, repetidos numa 2ª máquina de teste (102)
 const SCHED = ['res-101', 'res-102'].flatMap((r) => [
@@ -204,6 +204,18 @@ test('OP 11431: 19:00–20:10 (70 min) + 20:10–06:00 (590 min = 81 no T2 + 509
   assert.equal(det.summary.producedKg, 560); // pesos individuais preservados
   assert.equal(det.items[0].spentMinutesDisplay, 660);
   assertShiftsMatchDaily(det);
+});
+
+test('escopo do IEO: só máquinas com turnos do operador (extrusora); sem cadastro, todas', () => {
+  const evs = [{ resource_id: 'res-101' }, { resource_id: 'res-501' }];
+  const ls = [{ resource_id: 'res-501' }, { resource_id: 'res-101' }];
+  const only101 = ieoScope(evs, ls, SCHED.filter((s) => s.resource_id === 'res-101'));
+  assert.deepEqual(only101.events, [{ resource_id: 'res-101' }]);
+  assert.deepEqual(only101.losses, [{ resource_id: 'res-101' }]);
+  assert.deepEqual(only101.resourceIds, ['res-101']);
+  const none = ieoScope(evs, ls, []);
+  assert.equal(none.events.length, 2);
+  assert.equal(none.resourceIds, null);
 });
 
 test('roundToTarget mantém a soma e respeita o alvo informado', () => {

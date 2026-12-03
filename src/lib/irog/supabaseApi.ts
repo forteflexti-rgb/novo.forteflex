@@ -5,8 +5,9 @@
  */
 import { supabase } from '../supabase';
 import { buildIrogOverview, type IrogSourceData } from './overview';
-import { analyzeOperators, type OperatorEfficiencyResult } from './operators';
+import { analyzeOperators, ieoScope, type OperatorEfficiencyResult } from './operators';
 import { analyzeEquipment, type EquipmentEfficiency } from './equipment';
+import type { SourceCounts, SyncRunRow } from './dataStatus';
 import type {
   AuditLogEntry,
   CycleTimeStandard,
@@ -159,6 +160,39 @@ export async function getIrogOverview(filters: Partial<DashboardFilters> = {}): 
   return buildIrogOverview(await loadIrogSourceData(filters), filters);
 }
 
+/**
+ * Situação dos dados (ver ./dataStatus.ts): execuções do agente Iniflex nos últimos 7 dias
+ * (sync_runs, leitura liberada a quem tem acesso industrial) e origem dos apontamentos no período.
+ * Só leitura; não usa integration_agents (tabela de administrador, guarda o hash do segredo).
+ */
+export async function getDataStatus(period: { startDate?: string; endDate?: string } = {}): Promise<{ runs: SyncRunRow[]; sources: SourceCounts | null }> {
+  const since = new Date(Date.now() - 7 * 86400000).toISOString();
+  const { data, error } = await db()
+    .from('sync_runs')
+    .select('command,status,started_at,finished_at,inserted_count,updated_count,removed_count,error_detail')
+    .gte('started_at', since)
+    .order('started_at', { ascending: false })
+    .limit(2000);
+  if (error) throw new Error(`sync_runs: ${error.message}`);
+  let sources: SourceCounts | null = null;
+  if (period.startDate && period.endDate) {
+    const count = async (apply: (q: any) => any) => {
+      const q = apply(db().from('production_events').select('id', { count: 'exact', head: true })
+        .gte('production_date', period.startDate).lte('production_date', period.endDate));
+      const { count: n, error: e } = await q;
+      if (e) throw new Error(`production_events: ${e.message}`);
+      return n ?? 0;
+    };
+    const [iniflexApi, iniflexReport, other] = await Promise.all([
+      count((q) => q.eq('source', 'iniflex_api')),
+      count((q) => q.eq('source', 'iniflex_report')),
+      count((q) => q.or('source.is.null,source.not.in.(iniflex_api,iniflex_report)')),
+    ]);
+    sources = { iniflexApi, iniflexReport, other };
+  }
+  return { runs: (data ?? []) as SyncRunRow[], sources };
+}
+
 /** Índice de Eficiência do Operador: ranking da equipe + ficha de cada operador (ver ./operators.ts). */
 export async function getOperatorEfficiency(filters: Partial<DashboardFilters> = {}): Promise<OperatorEfficiencyResult> {
   const data = await loadIrogSourceData(filters);
@@ -172,7 +206,9 @@ export async function getOperatorEfficiency(filters: Partial<DashboardFilters> =
   const keep = (src: string | null | undefined) => src !== 'demo';
   const events = data.events.filter((e) => resources.has(e.resource_id) && e.production_date >= start && e.production_date <= end && keep(e.source));
   const losses = data.losses.filter((l) => resources.has(l.resource_id) && l.production_date >= start && l.production_date <= end && keep(l.source));
-  return analyzeOperators(events, losses, data);
+  // IEO só da extrusora por enquanto (máquinas com turnos do operador) — ver ieoScope
+  const scoped = ieoScope(events, losses, data.operatorShifts);
+  return { ...analyzeOperators(scoped.events, scoped.losses, data), scopeResourceIds: scoped.resourceIds };
 }
 
 /**

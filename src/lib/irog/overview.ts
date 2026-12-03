@@ -14,7 +14,7 @@ import {
   type IrogResult,
   type ResourceStandard,
 } from './engine';
-import { analyzeOperators } from './operators';
+import { analyzeOperators, ieoScope } from './operators';
 import type {
   CalculationStatus,
   DashboardFilters,
@@ -420,7 +420,9 @@ export function buildIrogOverview(data: IrogSourceData, filters: Partial<Dashboa
 export function buildOperatorRanking(
   events: IrogSourceData['events'],
   losses: IrogSourceData['losses'],
-  data: Pick<IrogSourceData, 'standards' | 'shifts' | 'products' | 'resources' | 'lossReasons'>,
+  data: Pick<IrogSourceData, 'standards' | 'shifts' | 'products' | 'resources' | 'lossReasons'> & Partial<Pick<IrogSourceData, 'operatorShifts'>>,
 ): OperatorRankingRow[] {
-  return analyzeOperators(events, losses, data).ranking;
+  // mesmo escopo da tela de Operadores: IEO só da extrusora por enquanto (ver ieoScope)
+  const scoped = ieoScope(events, losses, data.operatorShifts);
+  return analyzeOperators(scoped.events, scoped.losses, data).ranking;
 }

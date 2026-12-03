@@ -6,6 +6,7 @@ import type { EquipmentEfficiency } from '../../lib/irog/equipment';
 import type { CatalogData } from '../../types';
 import { OperatorEfficiencyView } from './OperatorEfficiencyView';
 import { Gauge } from './Gauge';
+import { DataStatusBar } from './DataStatusBar';
 
 /**
  * Eficiência da Produção — por equipamento e por operador (aprovado em 02/12/2026, extrusora 101).
@@ -235,6 +236,7 @@ export function ProductionEfficiencyView({ catalog }: { catalog: CatalogData }) 
   const [result, setResult] = useState<EquipmentEfficiency | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [loadedAt, setLoadedAt] = useState<number | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -243,6 +245,7 @@ export function ProductionEfficiencyView({ catalog }: { catalog: CatalogData }) 
       const r = await api.getEquipmentEfficiency({ resourceId, startDate: period.startDate, endDate: period.endDate });
       setMachines(r.machines);
       setResult(r.result);
+      setLoadedAt(Date.now());
       if (!resourceId && r.result) setResourceId(r.result.resourceId);
     } catch (err: any) {
       setError(err.message || 'Erro ao calcular a eficiência da produção.');
@@ -257,6 +260,7 @@ export function ProductionEfficiencyView({ catalog }: { catalog: CatalogData }) 
 
   return (
     <div className="space-y-6">
+      <DataStatusBar startDate={period.startDate} endDate={period.endDate} loadedAt={loadedAt} onRefresh={load} />
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h2 className="text-lg font-display font-bold text-[#0f2544] inline-flex items-center gap-2">
