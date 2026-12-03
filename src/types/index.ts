@@ -192,6 +192,9 @@ export interface DashboardFilters {
   machineId?: string;
   productId: string;
   orderId?: string;
+  /** Número da OP (production_records guarda o número, não o id). */
+  orderNumber?: string;
+  /** Operador: NOME do operador no Iniflex (ou id de usuário do app, nos lançamentos manuais). */
   operatorId: string;
   includeDemo: boolean;
 }

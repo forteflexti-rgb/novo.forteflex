@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ResponsiveContainer,
   BarChart,
@@ -20,7 +20,6 @@ import {
   Calculator,
   Clock,
   Cpu,
-  FilterX,
   Info,
   PackageCheck,
   Target,
@@ -39,6 +38,8 @@ import type {
 } from '../../types';
 import { IrogCalculationMemoryModal } from './IrogCalculationMemoryModal';
 import { DataStatusBar } from './DataStatusBar';
+import { useGlobalFilters } from '../../context/GlobalFiltersContext';
+import { scopedQueryFilters } from '../GlobalFilterBar';
 
 interface IrogFactoryDashboardProps {
   catalog: CatalogData;
@@ -47,17 +48,6 @@ interface IrogFactoryDashboardProps {
   onOpenOperators?: () => void;
 }
 
-const DEFAULT_FILTERS: DashboardFilters = {
-  startDate: '',
-  endDate: '',
-  shiftId: '',
-  sectorId: '',
-  lineId: '',
-  machineId: '',
-  productId: '',
-  operatorId: '',
-  includeDemo: true,
-};
 
 /** Eixo de percentual: 0–100%, ou até o próximo múltiplo de 25 quando algum valor passar de 100%. */
 const PCT_DOMAIN: [number, (max: number) => number] = [0, (max: number) => Math.max(100, Math.ceil(max / 25) * 25)];
@@ -183,7 +173,10 @@ function pendingHint(reasons: string[]): string {
 }
 
 export function IrogFactoryDashboard({ catalog, onOpenTvMode, onDrilldown, onOpenOperators }: IrogFactoryDashboardProps) {
-  const [filters, setFilters] = useState<DashboardFilters>(DEFAULT_FILTERS);
+  // Filtros globais (barra no topo); aqui só a opção de incluir dados demonstrativos
+  const { filters: global } = useGlobalFilters();
+  const [includeDemo, setIncludeDemo] = useState(true);
+  const filters: DashboardFilters = useMemo(() => ({ ...scopedQueryFilters('irog-factory', global), includeDemo }), [global, includeDemo]);
   const [overview, setOverview] = useState<IrogFactoryOverview | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -210,26 +203,8 @@ export function IrogFactoryDashboard({ catalog, onOpenTvMode, onDrilldown, onOpe
   }, [filters, loadData]);
 
   const updateFilter = <K extends keyof DashboardFilters>(key: K, value: DashboardFilters[K]) => {
-    setFilters((prev) => {
-      const next = { ...prev, [key]: value };
-      if (key === 'sectorId') {
-        next.lineId = '';
-        next.machineId = '';
-      }
-      if (key === 'lineId') {
-        next.machineId = '';
-      }
-      return next;
-    });
+    if (key === 'includeDemo') setIncludeDemo(Boolean(value));
   };
-
-  const filteredLines = filters.sectorId
-    ? catalog.lines.filter((l) => l.sector_id === filters.sectorId)
-    : catalog.lines;
-
-  const filteredMachines = catalog.machines.filter(
-    (m) => (!filters.sectorId || m.sector_id === filters.sectorId) && (!filters.lineId || m.line_id === filters.lineId)
-  );
 
   const factory = overview?.factory;
   const mc = overview?.machineCounts;
@@ -305,14 +280,6 @@ export function IrogFactoryDashboard({ catalog, onOpenTvMode, onDrilldown, onOpe
                 <span>Incluir demo</span>
               </label>
             )}
-            <button
-              type="button"
-              onClick={() => setFilters(DEFAULT_FILTERS)}
-              className="px-3 py-1.5 text-xs font-medium text-slate-600 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 rounded-lg inline-flex items-center gap-1.5 cursor-pointer"
-            >
-              <FilterX className="w-3.5 h-3.5" />
-              <span>Limpar</span>
-            </button>
             {factory && (
               <button
                 type="button"
@@ -336,116 +303,6 @@ export function IrogFactoryDashboard({ catalog, onOpenTvMode, onDrilldown, onOpe
           </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-8 gap-3">
-          <div>
-            <label className="block text-xs font-medium text-slate-600 mb-1">Data inicial</label>
-            <input
-              type="date"
-              value={filters.startDate}
-              onChange={(e) => updateFilter('startDate', e.target.value)}
-              className="w-full min-h-[38px] px-2.5 py-1.5 text-xs font-mono border border-slate-300 rounded-lg"
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-medium text-slate-600 mb-1">Data final</label>
-            <input
-              type="date"
-              value={filters.endDate}
-              onChange={(e) => updateFilter('endDate', e.target.value)}
-              className="w-full min-h-[38px] px-2.5 py-1.5 text-xs font-mono border border-slate-300 rounded-lg"
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-medium text-slate-600 mb-1">Turno</label>
-            <select
-              value={filters.shiftId}
-              onChange={(e) => updateFilter('shiftId', e.target.value)}
-              className="w-full min-h-[38px] px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
-            >
-              <option value="">Todos</option>
-              {catalog.shifts.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div>
-            <label className="block text-xs font-medium text-slate-600 mb-1">Setor</label>
-            <select
-              value={filters.sectorId}
-              onChange={(e) => updateFilter('sectorId', e.target.value)}
-              className="w-full min-h-[38px] px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
-            >
-              <option value="">Todos</option>
-              {catalog.sectors.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div>
-            <label className="block text-xs font-medium text-slate-600 mb-1">Linha</label>
-            <select
-              value={filters.lineId}
-              onChange={(e) => updateFilter('lineId', e.target.value)}
-              className="w-full min-h-[38px] px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
-            >
-              <option value="">Todas</option>
-              {filteredLines.map((l) => (
-                <option key={l.id} value={l.id}>
-                  {l.code}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div>
-            <label className="block text-xs font-medium text-slate-600 mb-1">Máquina</label>
-            <select
-              value={filters.machineId || ''}
-              onChange={(e) => updateFilter('machineId', e.target.value)}
-              className="w-full min-h-[38px] px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
-            >
-              <option value="">Todas</option>
-              {filteredMachines.map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.code}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div>
-            <label className="block text-xs font-medium text-slate-600 mb-1">Produto</label>
-            <select
-              value={filters.productId}
-              onChange={(e) => updateFilter('productId', e.target.value)}
-              className="w-full min-h-[38px] px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
-            >
-              <option value="">Todos</option>
-              {catalog.products.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div>
-            <label className="block text-xs font-medium text-slate-600 mb-1">Operador</label>
-            <select
-              value={filters.operatorId}
-              onChange={(e) => updateFilter('operatorId', e.target.value)}
-              className="w-full min-h-[38px] px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
-            >
-              <option value="">Todos</option>
-              {catalog.operators.map((o) => (
-                <option key={o.id} value={o.id}>
-                  {o.full_name}
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
       </section>
 
       {error && (

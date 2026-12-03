@@ -30,6 +30,8 @@ import { LossesModule } from './components/LossesModule';
 import { AdminAlertsAuditView } from './components/admin/AdminAlertsAuditView';
 import { canViewIrog, isAdminUser } from './lib/access';
 import { AlertCircle } from 'lucide-react';
+import { GlobalFiltersProvider } from './context/GlobalFiltersContext';
+import { GlobalFilterBar } from './components/GlobalFilterBar';
 
 function Workspace() {
   const { user, loading: authLoading } = useAuth();
@@ -81,7 +83,7 @@ function Workspace() {
 
   const handleDrilldown = (target: { level: 'sector' | 'line' | 'machine'; id: string }) => {
     setDrilldownTarget(target);
-    setRoute('irog-drilldown');
+    setRoute(target.level === 'machine' ? 'irog-machines' : 'irog-drilldown');
   };
 
   if (isAdmin && safeRoute === 'admin-tv' && catalog) {
@@ -109,6 +111,8 @@ function Workspace() {
         </div>
       ) : (
         <>
+          <GlobalFilterBar route={safeRoute} catalog={catalog} />
+
           {irog && safeRoute === 'irog-factory' && (
             <IrogFactoryDashboard
               catalog={catalog}
@@ -123,7 +127,11 @@ function Workspace() {
           {irog && safeRoute === 'irog-efficiency' && <ProductionEfficiencyView catalog={catalog} />}
 
           {irog && safeRoute === 'irog-drilldown' && (
-            <IrogDrilldownView catalog={catalog} initialTarget={drilldownTarget} />
+            <IrogDrilldownView key="sectors" route="irog-drilldown" catalog={catalog} initialTarget={drilldownTarget} />
+          )}
+
+          {irog && safeRoute === 'irog-machines' && (
+            <IrogDrilldownView key="machines" route="irog-machines" catalog={catalog} initialTarget={drilldownTarget?.level === 'machine' ? drilldownTarget : { level: 'machine', id: '' }} />
           )}
 
           {safeRoute === 'downtimes' && <DowntimeModule catalog={catalog} onCatalogUpdated={loadCatalog} />}
@@ -187,7 +195,9 @@ export default function App() {
   return (
     <ErrorBoundary>
       <AuthProvider>
-        <Workspace />
+        <GlobalFiltersProvider>
+          <Workspace />
+        </GlobalFiltersProvider>
       </AuthProvider>
     </ErrorBoundary>
   );

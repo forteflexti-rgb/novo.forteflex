@@ -7,6 +7,8 @@ import type { CatalogData, DashboardFilters, OperatorRankingRow } from '../../ty
 import { Gauge } from './Gauge';
 import { DataStatusBar } from './DataStatusBar';
 import { IeoMethodology } from './IeoMethodology';
+import { useGlobalFilters } from '../../context/GlobalFiltersContext';
+import { scopedQueryFilters } from '../GlobalFilterBar';
 
 /**
  * Índice de Eficiência do Operador (IEO) = Desempenho × Aproveitamento do turno × Qualidade.
@@ -50,19 +52,6 @@ function weakest(r: OperatorRankingRow): FactorKey | null {
     if (!best || v < best.v) best = { k: f.key, v };
   }
   return best?.k ?? null;
-}
-
-/** Último mês completo quando o mês atual tem menos de 7 dias; senão, o mês atual até hoje. */
-function defaultPeriod(): { startDate: string; endDate: string } {
-  const now = new Date(Date.now() - 3 * 3600000);
-  const y = now.getUTCFullYear();
-  const m = now.getUTCMonth();
-  if (now.getUTCDate() < 7) {
-    const first = new Date(Date.UTC(y, m - 1, 1));
-    const last = new Date(Date.UTC(y, m, 0));
-    return { startDate: first.toISOString().slice(0, 10), endDate: last.toISOString().slice(0, 10) };
-  }
-  return { startDate: new Date(Date.UTC(y, m, 1)).toISOString().slice(0, 10), endDate: now.toISOString().slice(0, 10) };
 }
 
 function Bar({ value, max, strong }: { value: number | null; max: number; strong?: boolean }) {
@@ -109,7 +98,18 @@ interface Props {
 }
 
 export function OperatorEfficiencyView({ catalog, initialOperator, initialMachineId, initialPeriod }: Props) {
-  const [filters, setFilters] = useState<Partial<DashboardFilters>>(() => ({ ...(initialPeriod ?? defaultPeriod()), sectorId: '', machineId: initialMachineId ?? '' }));
+  // Filtros globais (barra no topo). Embutida na Eficiência da Extrusora, usa o período e a máquina de lá.
+  const { filters: global } = useGlobalFilters();
+  const filters: Partial<DashboardFilters> = useMemo(() => {
+    const q = scopedQueryFilters('irog-operators', global);
+    return {
+      startDate: initialPeriod?.startDate ?? q.startDate,
+      endDate: initialPeriod?.endDate ?? q.endDate,
+      sectorId: initialMachineId ? '' : q.sectorId,
+      machineId: initialMachineId ?? q.machineId,
+    };
+  }, [global, initialPeriod?.startDate, initialPeriod?.endDate, initialMachineId]);
+  const globalOperator = initialPeriod ? '' : global.operatorName;
   const [result, setResult] = useState<OperatorEfficiencyResult | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -135,6 +135,10 @@ export function OperatorEfficiencyView({ catalog, initialOperator, initialMachin
     load(filters);
   }, [filters, load]);
 
+  useEffect(() => {
+    if (globalOperator) setSelected(globalOperator);
+  }, [globalOperator]);
+
   const detail: OperatorDetail | null = useMemo(() => (selected && result ? result.detail(selected) : null), [selected, result]);
 
   useEffect(() => {
@@ -145,9 +149,6 @@ export function OperatorEfficiencyView({ catalog, initialOperator, initialMachin
   const withIndex = ranking.filter((r) => r.efficiencyIndexPercent !== null);
   const withoutIndex = ranking.filter((r) => r.efficiencyIndexPercent === null);
   const maxIdx = Math.max(100, ...withIndex.map((r) => r.efficiencyIndexPercent ?? 0));
-  // IEO só da extrusora por enquanto: lista só as máquinas do escopo (ver ieoScope)
-  const scope = result?.scopeResourceIds ? new Set(result.scopeResourceIds) : null;
-  const machines = catalog.machines.filter((m) => m.active && (!filters.sectorId || m.sector_id === filters.sectorId) && (!scope || scope.has(m.id)));
 
   return (
     <div className="space-y-6">
@@ -187,56 +188,6 @@ export function OperatorEfficiencyView({ catalog, initialOperator, initialMachin
 
         {showHow && <IeoMethodology />}
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-          <div>
-            <label className="block text-xs font-medium text-slate-600 mb-1">Data inicial</label>
-            <input
-              type="date"
-              value={filters.startDate ?? ''}
-              onChange={(e) => setFilters((p) => ({ ...p, startDate: e.target.value }))}
-              className="w-full min-h-[38px] px-2.5 py-1.5 text-xs font-mono border border-slate-300 rounded-lg"
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-medium text-slate-600 mb-1">Data final</label>
-            <input
-              type="date"
-              value={filters.endDate ?? ''}
-              onChange={(e) => setFilters((p) => ({ ...p, endDate: e.target.value }))}
-              className="w-full min-h-[38px] px-2.5 py-1.5 text-xs font-mono border border-slate-300 rounded-lg"
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-medium text-slate-600 mb-1">Setor</label>
-            <select
-              value={filters.sectorId ?? ''}
-              onChange={(e) => setFilters((p) => ({ ...p, sectorId: e.target.value, machineId: '' }))}
-              className="w-full min-h-[38px] px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
-            >
-              <option value="">Todos</option>
-              {catalog.sectors.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div>
-            <label className="block text-xs font-medium text-slate-600 mb-1">Máquina</label>
-            <select
-              value={filters.machineId ?? ''}
-              onChange={(e) => setFilters((p) => ({ ...p, machineId: e.target.value }))}
-              className="w-full min-h-[38px] px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
-            >
-              <option value="">{scope ? 'Todas do escopo' : 'Todas'}</option>
-              {machines.map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.name}
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
       </div>
 
       {error && (

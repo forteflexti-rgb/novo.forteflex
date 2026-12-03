@@ -193,6 +193,17 @@ export async function getDataStatus(period: { startDate?: string; endDate?: stri
   return { runs: (data ?? []) as SyncRunRow[], sources };
 }
 
+/** Nomes dos operadores que apontaram no período (o Iniflex identifica o operador pelo nome). */
+export async function getOperatorNames(period: { startDate?: string; endDate?: string } = {}): Promise<string[]> {
+  const rows = await fetchAll<{ operator_name: string | null }>('production_events', 'operator_name', (q) => {
+    q = q.not('operator_name', 'is', null);
+    if (period.startDate) q = q.gte('production_date', period.startDate);
+    if (period.endDate) q = q.lte('production_date', period.endDate);
+    return q;
+  });
+  return [...new Set(rows.map((r) => r.operator_name?.trim()).filter((x): x is string => !!x))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
+}
+
 /** Índice de Eficiência do Operador: ranking da equipe + ficha de cada operador (ver ./operators.ts). */
 export async function getOperatorEfficiency(filters: Partial<DashboardFilters> = {}): Promise<OperatorEfficiencyResult> {
   const data = await loadIrogSourceData(filters);

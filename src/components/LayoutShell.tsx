@@ -20,6 +20,7 @@ import {
   BellRing,
   UserCheck,
   Activity,
+  Network,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { canViewIrog, isAdminUser } from '../lib/access';
@@ -40,6 +41,7 @@ export type AppRoute =
   | 'admin-tv'
   | 'irog-factory'
   | 'irog-drilldown'
+  | 'irog-machines'
   | 'irog-operators'
   | 'irog-efficiency'
   | 'downtimes'
@@ -52,6 +54,11 @@ interface NavItem {
   icon: React.ComponentType<{ className?: string }>;
 }
 
+interface NavGroup {
+  title: string;
+  items: NavItem[];
+}
+
 interface LayoutShellProps {
   activeRoute: AppRoute;
   onNavigate: (route: AppRoute) => void;
@@ -62,7 +69,7 @@ const ROUTE_TITLES: Record<AppRoute, { section: string; title: string }> = {
   'production-entry': { section: 'Produção', title: 'Registro de Produção' },
   'my-records': { section: 'Produção', title: 'Meus Registros' },
   'service-orders': { section: 'Tecnologia & Suporte', title: 'Ordens de Serviço (OS)' },
-  'admin-dashboard': { section: 'Gestão Executiva', title: 'Dashboard Gerencial' },
+  'admin-dashboard': { section: 'Visão Geral', title: 'Resumo da Produção' },
   'admin-records': { section: 'Operações', title: 'Todos os Registros' },
   'admin-reports': { section: 'Análises', title: 'Relatórios e Exportação' },
   'admin-users': { section: 'Administração', title: 'Usuários e Permissões' },
@@ -70,10 +77,11 @@ const ROUTE_TITLES: Record<AppRoute, { section: string; title: string }> = {
   'admin-imports': { section: 'Integrações', title: 'Importação e ERP Iniflex' },
   'admin-settings': { section: 'Sistema', title: 'Configurações Gerais' },
   'admin-tv': { section: 'Gestão à Vista', title: 'Modo TV / Projeção' },
-  'irog-factory': { section: 'IROG ForteFlex', title: 'Visão Geral da Fábrica' },
-  'irog-drilldown': { section: 'IROG ForteFlex', title: 'Setor, Linha e Máquina' },
-  'irog-operators': { section: 'IROG ForteFlex', title: 'Índice de Eficiência do Operador' },
-  'irog-efficiency': { section: 'IROG ForteFlex', title: 'Eficiência da Produção' },
+  'irog-factory': { section: 'Visão Geral', title: 'Visão Geral da Fábrica' },
+  'irog-machines': { section: 'Máquinas', title: 'Indicadores por Máquina' },
+  'irog-drilldown': { section: 'Setores e Linhas', title: 'Setores e Linhas' },
+  'irog-operators': { section: 'Operadores', title: 'Índice de Eficiência do Operador' },
+  'irog-efficiency': { section: 'Máquinas', title: 'Eficiência da Extrusora 101' },
   downtimes: { section: 'Chão de Fábrica', title: 'Gestão de Paradas' },
   losses: { section: 'Chão de Fábrica', title: 'Perdas e Qualidade' },
   'admin-alerts': { section: 'IROG ForteFlex', title: 'Alertas e Auditoria' },
@@ -90,42 +98,60 @@ export function LayoutShell({ activeRoute, onNavigate, children }: LayoutShellPr
   const isAdmin = isAdminUser(user);
   const irog = canViewIrog(user);
 
-  const irogItems: NavItem[] = [
-    { id: 'irog-factory', label: 'IROG — Visão da Fábrica', icon: Gauge },
-    { id: 'irog-drilldown', label: 'IROG — Setor, Linha e Máquina', icon: Factory },
-    { id: 'irog-operators', label: 'IROG — Operadores', icon: UserCheck },
-    { id: 'irog-efficiency', label: 'Eficiência da Produção', icon: Activity },
-  ];
-  const floorItems: NavItem[] = [
-    { id: 'downtimes', label: 'Paradas', icon: PauseCircle },
-    { id: 'losses', label: 'Perdas e Qualidade', icon: PackageX },
-  ];
-
-  const navItems: NavItem[] = isAdmin
-    ? [
-        ...irogItems,
-        { id: 'admin-dashboard', label: 'Dashboard Gerencial', icon: BarChart3 },
-        ...floorItems,
-        { id: 'admin-alerts', label: 'Alertas e Auditoria', icon: BellRing },
-        { id: 'service-orders', label: 'Ordens de Serviço (OS)', icon: LifeBuoy },
-        { id: 'admin-tv', label: 'Modo TV / Projeção', icon: Tv },
-        { id: 'admin-records', label: 'Registros de Produção', icon: ClipboardList },
-        { id: 'production-entry', label: 'Novo Lançamento', icon: ClipboardPlus },
-        { id: 'admin-reports', label: 'Relatórios', icon: FileSpreadsheet },
-        { id: 'admin-users', label: 'Usuários e Permissões', icon: Users },
-        { id: 'admin-catalog', label: 'Setores, Linhas e Turnos', icon: Settings2 },
-        { id: 'admin-imports', label: 'Importação e Iniflex', icon: UploadCloud },
-        { id: 'admin-settings', label: 'Configurações Gerais', icon: SlidersHorizontal },
-      ]
-    : [
-        ...(irog ? [...irogItems, { id: 'admin-alerts' as AppRoute, label: 'Alertas e Auditoria', icon: BellRing }] : []),
-        { id: 'production-entry', label: 'Registrar Produção', icon: ClipboardPlus },
-        ...floorItems,
-        { id: 'service-orders', label: 'Chamados TI / Abrir OS', icon: LifeBuoy },
-        ...(user.permissions.can_view_own_records || user.permissions.can_view_sector_records
-          ? [{ id: 'my-records' as AppRoute, label: 'Meus Registros', icon: ClipboardList }]
-          : []),
-      ];
+  // Menu da plataforma de indicadores (prompt mestre, seção 7): 1 Visão Geral … 8 Relatórios.
+  // Telas de digitação e suporte ficam em "Administração" / "Lançamentos e suporte".
+  const ownRecords = user.permissions.can_view_own_records || user.permissions.can_view_sector_records;
+  const groups: NavGroup[] = (
+    [
+      irog && {
+        title: '1. Visão Geral',
+        items: [
+          { id: 'irog-factory', label: 'Visão Geral da Fábrica', icon: Gauge },
+          ...(isAdmin ? [{ id: 'admin-dashboard' as AppRoute, label: 'Resumo da Produção', icon: BarChart3 }] : []),
+        ],
+      },
+      irog && {
+        title: '2. Máquinas',
+        items: [
+          { id: 'irog-machines', label: 'Máquinas', icon: Factory },
+          { id: 'irog-efficiency', label: 'Eficiência da Extrusora 101', icon: Activity },
+        ],
+      },
+      irog && { title: '3. Operadores', items: [{ id: 'irog-operators', label: 'Operadores (IEO)', icon: UserCheck }] },
+      isAdmin && { title: '4. Produção', items: [{ id: 'admin-records', label: 'Registros de Produção', icon: ClipboardList }] },
+      { title: '5. Paradas', items: [{ id: 'downtimes', label: 'Paradas', icon: PauseCircle }] },
+      { title: '6. Perdas', items: [{ id: 'losses', label: 'Perdas e Refugos', icon: PackageX }] },
+      irog && { title: '7. Setores e Linhas', items: [{ id: 'irog-drilldown', label: 'Setores e Linhas', icon: Network }] },
+      (irog || isAdmin) && {
+        title: '8. Relatórios',
+        items: [
+          ...(isAdmin ? [{ id: 'admin-reports' as AppRoute, label: 'Relatórios', icon: FileSpreadsheet }] : []),
+          ...(irog ? [{ id: 'admin-alerts' as AppRoute, label: 'Alertas e Auditoria', icon: BellRing }] : []),
+          ...(isAdmin ? [{ id: 'admin-tv' as AppRoute, label: 'Modo TV / Projeção', icon: Tv }] : []),
+        ],
+      },
+      isAdmin
+        ? {
+            title: 'Administração',
+            items: [
+              { id: 'admin-imports', label: 'Integração Iniflex', icon: UploadCloud },
+              { id: 'admin-catalog', label: 'Cadastros Industriais', icon: Settings2 },
+              { id: 'admin-users', label: 'Usuários e Permissões', icon: Users },
+              { id: 'admin-settings', label: 'Configurações Gerais', icon: SlidersHorizontal },
+              { id: 'production-entry', label: 'Lançamento Manual', icon: ClipboardPlus },
+              { id: 'service-orders', label: 'Ordens de Serviço (OS)', icon: LifeBuoy },
+            ],
+          }
+        : {
+            title: 'Lançamentos e suporte',
+            items: [
+              { id: 'production-entry', label: 'Registrar Produção', icon: ClipboardPlus },
+              ...(ownRecords ? [{ id: 'my-records' as AppRoute, label: 'Meus Registros', icon: ClipboardList }] : []),
+              { id: 'service-orders', label: 'Chamados TI / Abrir OS', icon: LifeBuoy },
+            ],
+          },
+    ] as Array<NavGroup | false>
+  ).filter((g): g is NavGroup => !!g && g.items.length > 0);
 
   const meta = ROUTE_TITLES[activeRoute];
 
@@ -164,26 +190,31 @@ export function LayoutShell({ activeRoute, onNavigate, children }: LayoutShellPr
           </button>
         </div>
 
-        <nav className="flex-1 px-3 py-5 space-y-1 overflow-y-auto" aria-label="Navegação principal">
-          {navItems.map((item) => {
-            const Icon = item.icon;
-            const active = activeRoute === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => handleSelect(item.id)}
-                className={`w-full min-h-[42px] px-3.5 py-2.5 rounded-lg flex items-center gap-3 text-sm font-medium transition-colors whitespace-nowrap cursor-pointer ${
-                  active
-                    ? 'bg-teal-600 text-white shadow-sm shadow-teal-950/40'
-                    : 'text-teal-100/80 hover:bg-white/10 hover:text-white'
-                }`}
-              >
-                <Icon className="w-4 h-4 shrink-0 text-teal-300" />
-                <span className="truncate">{item.label}</span>
-              </button>
-            );
-          })}
+        <nav className="flex-1 px-3 py-4 space-y-3 overflow-y-auto" aria-label="Navegação principal">
+          {groups.map((g) => (
+            <div key={g.title} className="space-y-0.5">
+              <div className="px-3.5 pb-0.5 text-[10px] font-semibold uppercase tracking-wider text-teal-200/60">{g.title}</div>
+              {g.items.map((item) => {
+                const Icon = item.icon;
+                const active = activeRoute === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => handleSelect(item.id)}
+                    className={`w-full min-h-[38px] px-3.5 py-2 rounded-lg flex items-center gap-3 text-sm font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                      active
+                        ? 'bg-teal-600 text-white shadow-sm shadow-teal-950/40'
+                        : 'text-teal-100/80 hover:bg-white/10 hover:text-white'
+                    }`}
+                  >
+                    <Icon className="w-4 h-4 shrink-0 text-teal-300" />
+                    <span className="truncate">{item.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          ))}
         </nav>
 
         <div className="p-4 border-t border-teal-500/15 bg-[#082e29]/50 text-xs text-teal-100/80 space-y-1">

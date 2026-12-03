@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ResponsiveContainer,
   BarChart,
@@ -16,7 +16,6 @@ import {
 } from 'recharts';
 import {
   AlertCircle,
-  FilterX,
   Info,
   TrendingUp,
   TrendingDown,
@@ -29,6 +28,8 @@ import {
 } from 'lucide-react';
 import { api } from '../../lib/api';
 import { DataStatusBar } from '../irog/DataStatusBar';
+import { useGlobalFilters } from '../../context/GlobalFiltersContext';
+import { scopedQueryFilters } from '../GlobalFilterBar';
 import type { CatalogData, DashboardFilters, DashboardSummary } from '../../types';
 
 interface AdminDashboardProps {
@@ -47,19 +48,12 @@ function formatMinutes(totalMin: number): string {
   return `${h}h ${String(m).padStart(2, '0')}m`;
 }
 
-const DEFAULT_FILTERS: DashboardFilters = {
-  startDate: '',
-  endDate: '',
-  shiftId: '',
-  sectorId: '',
-  lineId: '',
-  productId: '',
-  operatorId: '',
-  includeDemo: true,
-};
 
 export function AdminDashboard({ catalog, onOpenTvMode }: AdminDashboardProps) {
-  const [filters, setFilters] = useState<DashboardFilters>(DEFAULT_FILTERS);
+  // Filtros globais (barra no topo); aqui só a opção de incluir dados demonstrativos
+  const { filters: global } = useGlobalFilters();
+  const [includeDemo, setIncludeDemo] = useState(true);
+  const filters: DashboardFilters = useMemo(() => ({ ...scopedQueryFilters('admin-dashboard', global), includeDemo }), [global, includeDemo]);
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -83,18 +77,8 @@ export function AdminDashboard({ catalog, onOpenTvMode }: AdminDashboardProps) {
     loadSummary(filters);
   }, [filters, loadSummary]);
 
-  const filteredLines = filters.sectorId
-    ? catalog.lines.filter((l) => l.sector_id === filters.sectorId)
-    : catalog.lines;
-
   const updateFilter = <K extends keyof DashboardFilters>(key: K, value: DashboardFilters[K]) => {
-    setFilters((prev) => {
-      const next = { ...prev, [key]: value };
-      if (key === 'sectorId') {
-        next.lineId = '';
-      }
-      return next;
-    });
+    if (key === 'includeDemo') setIncludeDemo(Boolean(value));
   };
 
   const kpis = summary?.kpis;
@@ -139,14 +123,6 @@ export function AdminDashboard({ catalog, onOpenTvMode }: AdminDashboardProps) {
               />
               <span>Incluir dados demonstrativos</span>
             </label>
-            <button
-              type="button"
-              onClick={() => setFilters(DEFAULT_FILTERS)}
-              className="px-3 py-1.5 text-xs font-medium text-slate-600 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 rounded-lg inline-flex items-center gap-1.5 cursor-pointer"
-            >
-              <FilterX className="w-3.5 h-3.5" />
-              <span>Limpar filtros</span>
-            </button>
             {onOpenTvMode && (
               <button
                 type="button"
@@ -160,134 +136,6 @@ export function AdminDashboard({ catalog, onOpenTvMode }: AdminDashboardProps) {
           </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7 gap-3">
-          <div>
-            <label className="block text-xs font-medium text-slate-600 mb-1">Data inicial</label>
-            <input
-              type="date"
-              value={filters.startDate}
-              onChange={(e) => updateFilter('startDate', e.target.value)}
-              className="w-full min-h-[38px] px-2.5 py-1.5 text-xs font-mono border border-slate-300 rounded-lg"
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-medium text-slate-600 mb-1">Data final</label>
-            <input
-              type="date"
-              value={filters.endDate}
-              onChange={(e) => updateFilter('endDate', e.target.value)}
-              className="w-full min-h-[38px] px-2.5 py-1.5 text-xs font-mono border border-slate-300 rounded-lg"
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-medium text-slate-600 mb-1">Turno</label>
-            <select
-              value={filters.shiftId}
-              onChange={(e) => updateFilter('shiftId', e.target.value)}
-              className="w-full min-h-[38px] px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
-            >
-              <option value="">Todos os turnos</option>
-              {catalog.shifts.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div>
-            <label className="block text-xs font-medium text-slate-600 mb-1">Setor</label>
-            <select
-              value={filters.sectorId}
-              onChange={(e) => updateFilter('sectorId', e.target.value)}
-              className="w-full min-h-[38px] px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
-            >
-              <option value="">Todos os setores</option>
-              {catalog.sectors.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div>
-            <label className="block text-xs font-medium text-slate-600 mb-1">Linha</label>
-            <select
-              value={filters.lineId}
-              onChange={(e) => updateFilter('lineId', e.target.value)}
-              className="w-full min-h-[38px] px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
-            >
-              <option value="">Todas as linhas</option>
-              {filteredLines.map((l) => (
-                <option key={l.id} value={l.id}>
-                  {l.code} — {l.name}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div>
-            <label className="block text-xs font-medium text-slate-600 mb-1">Produto</label>
-            <select
-              value={filters.productId}
-              onChange={(e) => updateFilter('productId', e.target.value)}
-              className="w-full min-h-[38px] px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
-            >
-              <option value="">Todos os produtos</option>
-              {catalog.products.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div>
-            <label className="block text-xs font-medium text-slate-600 mb-1">Funcionário</label>
-            <select
-              value={filters.operatorId}
-              onChange={(e) => updateFilter('operatorId', e.target.value)}
-              className="w-full min-h-[38px] px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
-            >
-              <option value="">Todos</option>
-              {(catalog.operators || []).map((o) => (
-                <option key={o.id} value={o.id}>
-                  {o.full_name}
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
-
-        {/* Quick Period Selection */}
-        <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100">
-          <span className="text-xs text-slate-500 font-medium mr-1">Períodos rápidos:</span>
-          {(summary?.availableMonths || []).slice(0, 6).map(({ month, total }) => {
-            const [y, m] = month.split('-').map(Number);
-            const startDate = `${month}-01`;
-            const endDate = `${month}-${String(new Date(y, m, 0).getDate()).padStart(2, '0')}`;
-            const active = filters.startDate === startDate && filters.endDate === endDate;
-            const label = new Date(y, m - 1, 1).toLocaleDateString('pt-BR', { month: 'short', year: 'numeric' });
-            return (
-              <button
-                key={month}
-                type="button"
-                onClick={() => setFilters((prev) => ({ ...prev, startDate, endDate }))}
-                className={`px-3 py-1 text-xs rounded-lg font-medium transition-colors cursor-pointer border ${
-                  active
-                    ? 'bg-teal-700 text-white border-teal-700 shadow-sm'
-                    : 'bg-teal-50 text-teal-800 border-teal-200 hover:bg-teal-100'
-                }`}
-              >
-                {label} · {formatNumber(total)} kg
-              </button>
-            );
-          })}
-          <button
-            type="button"
-            onClick={() => setFilters(DEFAULT_FILTERS)}
-            className="px-3 py-1 text-xs rounded-lg font-medium bg-slate-100 text-slate-700 hover:bg-slate-200 border border-slate-200 transition-colors cursor-pointer"
-          >
-            Ver Todo o Histórico
-          </button>
-        </div>
       </section>
 
       {error && (

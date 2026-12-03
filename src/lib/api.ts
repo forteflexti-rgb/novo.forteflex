@@ -309,6 +309,7 @@ export const api = {
   getIrogOverview: (filters?: Partial<DashboardFilters>) => irogApi.getIrogOverview(filters),
   getOperatorEfficiency: (filters?: Partial<DashboardFilters>) => irogApi.getOperatorEfficiency(filters),
   getDataStatus: irogApi.getDataStatus,
+  getOperatorNames: irogApi.getOperatorNames,
   getEquipmentEfficiency: irogApi.getEquipmentEfficiency,
   getDowntimes: (filters?: { machineId?: string; status?: 'open' | 'closed' }) => irogApi.getDowntimes(filters),
   createDowntime: irogApi.createDowntime,
@@ -352,7 +353,14 @@ export const api = {
         if (filters?.sectorId) query = query.eq('sector_id', filters.sectorId);
         if (filters?.lineId) query = query.eq('line_id', filters.lineId);
         if (filters?.productId) query = query.eq('product_id', filters.productId);
-        if (filters?.operatorId) query = query.eq('operator_id', filters.operatorId);
+        if (filters?.machineId) query = query.eq('resource_id', filters.machineId);
+        if (filters?.orderNumber) query = query.eq('order_number', filters.orderNumber);
+        if (filters?.operatorId) {
+          // Iniflex: o operador vem pelo NOME (operator_names); operator_id é só quem carregou os dados
+          query = /^[0-9a-f-]{36}$/i.test(filters.operatorId)
+            ? query.eq('operator_id', filters.operatorId)
+            : query.ilike('operator_names', `%${filters.operatorId.replace(/[%_]/g, '')}%`);
+        }
 
         const { data: page, error } = await query;
         if (error) throw new Error(error.message);

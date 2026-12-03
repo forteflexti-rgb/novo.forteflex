@@ -15,6 +15,7 @@ import {
   type ResourceStandard,
 } from './engine';
 import { analyzeOperators, ieoScope } from './operators';
+import { shiftOfEvent } from './shiftOf';
 import type {
   CalculationStatus,
   DashboardFilters,
@@ -104,9 +105,10 @@ export function buildIrogOverview(data: IrogSourceData, filters: Partial<Dashboa
   const events = data.events.filter(
     (e) =>
       resourceIds.has(e.resource_id) && e.production_date >= start && e.production_date <= end && keep(e.source) &&
-      (!filters.shiftId || e.shift_id === filters.shiftId) &&
+      (!filters.shiftId || shiftOfEvent(e, data.shifts) === filters.shiftId) &&
       (!filters.productId || e.product_id === filters.productId) &&
-      (!filters.operatorId || e.operator_id === filters.operatorId) &&
+      // operador do Iniflex vem pelo NOME (operator_id é sempre vazio nos dados da API e da planilha)
+      (!filters.operatorId || e.operator_name?.trim() === filters.operatorId || e.operator_id === filters.operatorId) &&
       (!filters.orderId || e.order_id === filters.orderId),
   );
   // Perdas e paradas do Iniflex são por recurso × dia: filtros de produto/OP/operador não se aplicam a elas.
@@ -355,7 +357,9 @@ export function buildIrogOverview(data: IrogSourceData, filters: Partial<Dashboa
   const shiftName = new Map(data.shifts.map((s) => [s.id, s.name]));
   const byShiftMap = new Map<string, number>();
   for (const e of events) {
-    const n = e.shift_id ? shiftName.get(e.shift_id) ?? e.shift_id : 'Turno não informado';
+    // API do Iniflex não manda turno: deriva do horário de início (mesma regra do banco)
+    const sid = shiftOfEvent(e, data.shifts);
+    const n = sid ? shiftName.get(sid) ?? sid : 'Turno não informado';
     byShiftMap.set(n, (byShiftMap.get(n) ?? 0) + Number(e.net_weight_kg ?? 0));
   }
 

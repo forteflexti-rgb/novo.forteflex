@@ -7,6 +7,7 @@ import type { CatalogData } from '../../types';
 import { OperatorEfficiencyView } from './OperatorEfficiencyView';
 import { Gauge } from './Gauge';
 import { DataStatusBar } from './DataStatusBar';
+import { useGlobalFilters } from '../../context/GlobalFiltersContext';
 
 /**
  * Eficiência da Produção — por equipamento e por operador (aprovado em 02/12/2026, extrusora 101).
@@ -27,23 +28,6 @@ const REASON: Record<string, string> = {
   'PROBLEMAS DURANTE O PROCESSO': 'Problemas durante o processo',
   MANUTENÇÃO: 'Manutenção',
 };
-
-type Period = { startDate: string; endDate: string; label: string };
-
-/** Mês atual (até hoje) e os dois anteriores, no horário de Brasília. */
-function monthOptions(): Period[] {
-  const now = new Date(Date.now() - 3 * 3600000);
-  const out: Period[] = [];
-  for (let i = 0; i < 3; i++) {
-    const y = now.getUTCFullYear();
-    const m = now.getUTCMonth() - i;
-    const start = new Date(Date.UTC(y, m, 1));
-    const end = i === 0 ? now : new Date(Date.UTC(y, m + 1, 0));
-    const label = start.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric', timeZone: 'UTC' });
-    out.push({ startDate: start.toISOString().slice(0, 10), endDate: end.toISOString().slice(0, 10), label: label[0].toUpperCase() + label.slice(1) + (i === 0 ? ' (até hoje)' : '') });
-  }
-  return out;
-}
 
 function Kpi({ label, value, sub, tone = 'navy' }: { label: string; value: string; sub?: string; tone?: 'navy' | 'teal' | 'orange' }) {
   const color = tone === 'teal' ? 'text-teal-700' : tone === 'orange' ? 'text-orange-800' : 'text-[#0f2544]';
@@ -228,8 +212,9 @@ function EquipmentPanel({ r }: { r: EquipmentEfficiency }) {
 }
 
 export function ProductionEfficiencyView({ catalog }: { catalog: CatalogData }) {
-  const months = useMemo(monthOptions, []);
-  const [period, setPeriod] = useState<Period>(() => (new Date(Date.now() - 3 * 3600000).getUTCDate() < 7 ? months[1] : months[0]));
+  // Período da barra de filtros global (mesmo padrão de antes: mês anterior nos 6 primeiros dias)
+  const { filters: global } = useGlobalFilters();
+  const period = useMemo(() => ({ startDate: global.startDate, endDate: global.endDate }), [global.startDate, global.endDate]);
   const [tab, setTab] = useState<'equip' | 'oper'>('equip');
   const [resourceId, setResourceId] = useState<string | undefined>(undefined);
   const [machines, setMachines] = useState<Array<{ id: string; name: string }>>([]);
@@ -297,22 +282,6 @@ export function ProductionEfficiencyView({ catalog }: { catalog: CatalogData }) 
           </select>
           <span className="text-xs text-slate-500">Outras máquinas: em breve</span>
         </label>
-        <div className="flex items-center gap-2 flex-wrap">
-          <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Período</span>
-          <div role="group" aria-label="Período" className="flex flex-wrap gap-1 p-1 bg-slate-100 rounded-lg">
-            {months.map((m) => (
-              <button
-                key={m.startDate}
-                type="button"
-                aria-pressed={m.startDate === period.startDate}
-                onClick={() => setPeriod(m)}
-                className={`min-h-[36px] px-3 rounded-md text-sm font-semibold ${m.startDate === period.startDate ? 'bg-white text-[#0f2544] shadow-sm' : 'text-slate-600 hover:text-slate-900'}`}
-              >
-                {m.label}
-              </button>
-            ))}
-          </div>
-        </div>
       </div>
 
       <div role="tablist" aria-label="Visão" className="flex gap-2 border-b border-slate-200">

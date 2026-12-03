@@ -4,9 +4,14 @@ import { api } from '../../lib/api';
 import type { CatalogData, IrogEntityMetrics, IrogFactoryOverview } from '../../types';
 import { IrogCalculationMemoryModal } from './IrogCalculationMemoryModal';
 import { DataStatusBar } from './DataStatusBar';
+import { useGlobalFilters } from '../../context/GlobalFiltersContext';
+import { scopedQueryFilters } from '../GlobalFilterBar';
+import type { AppRoute } from '../LayoutShell';
 
 interface IrogDrilldownViewProps {
   catalog: CatalogData;
+  /** Rota da tela (define os filtros globais aceitos). */
+  route?: AppRoute;
   initialTarget?: { level: 'sector' | 'line' | 'machine'; id: string } | null;
 }
 
@@ -18,7 +23,9 @@ function fmtNum(v: number): string {
   return new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 1 }).format(v);
 }
 
-export function IrogDrilldownView({ catalog, initialTarget }: IrogDrilldownViewProps) {
+export function IrogDrilldownView({ catalog, initialTarget, route = 'irog-drilldown' }: IrogDrilldownViewProps) {
+  const { filters: global } = useGlobalFilters();
+  const query = useMemo(() => scopedQueryFilters(route, global), [route, global]);
   const [level, setLevel] = useState<'sector' | 'line' | 'machine'>(initialTarget?.level || 'sector');
   const [selectedId, setSelectedId] = useState<string>(initialTarget?.id || '');
   const [includeDemo, setIncludeDemo] = useState(true);
@@ -37,13 +44,13 @@ export function IrogDrilldownView({ catalog, initialTarget }: IrogDrilldownViewP
   const loadData = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await api.getIrogOverview({ includeDemo });
+      const res = await api.getIrogOverview({ ...query, includeDemo });
       setOverview(res);
       setLoadedAt(Date.now());
     } finally {
       setLoading(false);
     }
-  }, [includeDemo]);
+  }, [includeDemo, query]);
 
   useEffect(() => {
     loadData();
@@ -88,7 +95,7 @@ export function IrogDrilldownView({ catalog, initialTarget }: IrogDrilldownViewP
 
   return (
     <div className="space-y-6">
-      <DataStatusBar loadedAt={loadedAt} onRefresh={loadData} />
+      <DataStatusBar startDate={query.startDate} endDate={query.endDate} loadedAt={loadedAt} onRefresh={loadData} />
 
       {/* Selector Header */}
       <section className="bg-white border border-slate-200 rounded-xl p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
