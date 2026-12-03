@@ -183,3 +183,19 @@ Exemplo (operador fictício): 500 min-meta em 625 min apontados com meta → D =
 turno (parte dele nos turnos repartidos) → A = 96,2% · 1.000 kg com 20 kg de processo/manutenção e 30 kg de setup →
 Q = (1.000 − 50) ÷ 1.000 = 95% · IEO = 80% × 96,2% × 95% = 73,1%.
 Ponto fraco da 101: ritmo de 68–72 kg/h contra meta das OPs de ~88 kg/h.
+
+## Desempenho pela meta da OP (irog-1.5.0 — autorizado em 03/12/2026)
+
+A fórmula do IROG não mudou (D × P × Q, consolidando tempos e quantidades). Mudou a **referência do
+desempenho** de cada apontamento, nesta ordem:
+
+1. Padrão **oficial** da engenharia (resource_standards sem origem "PROVISÓRIO"), quando existir;
+2. **Meta da OP do Iniflex** na máquina: kg planejado ÷ tempo previsto da etapa (EXP_ORDEM_PRODUCAO_V1).
+   Tempo padrão do apontamento = kg ÷ meta. Vale só se estiver entre 1/4 e 4× a mediana das metas da
+   própria máquina (fora disso é dado suspeito da OP — ex.: impressora 201 com 137.700 kg/h);
+3. Padrão **provisório** (ritmo demonstrado em out–nov/26), só quando a OP não tem meta válida.
+
+Assim cada mês é medido pelas OPs que rodaram nele, sem depender de outubro. O resultado mostra, por mês,
+quanto do kg foi medido pela meta da OP. O total do ano soma tempos e quantidades de todos os meses.
+Implementação: src/lib/irog/opMeta.ts, src/lib/irog/engine.ts (ProductionFact.opRateKgPerHour), testes em
+src/lib/irog/opMeta.test.ts.

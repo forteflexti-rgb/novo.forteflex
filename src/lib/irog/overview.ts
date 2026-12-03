@@ -5,6 +5,7 @@
  * Grão: recurso × dia (o turno não vem em ~48% dos apontamentos do Iniflex).
  * Janela do dia: 00:00–24:00 no horário de Brasília (UTC−3).
  */
+import { buildOpMetaIndex } from './opMeta';
 import {
   IROG_CALC_VERSION,
   MAX_EVENT_MINUTES,
@@ -149,6 +150,10 @@ export function buildIrogOverview(data: IrogSourceData, filters: Partial<Dashboa
     }
   }
 
+  // Referência do desempenho: meta da OP do Iniflex na máquina (ver ./opMeta.ts)
+  const opMeta = buildOpMetaIndex(data.orderOperations ?? []);
+  const orderNumberById = new Map((data.orders ?? []).map((o) => [o.id, o.order_number]));
+
   const grains: Grain[] = [];
   for (const key of keys) {
     const [resourceId, date] = key.split('|');
@@ -203,6 +208,7 @@ export function buildIrogOverview(data: IrogSourceData, filters: Partial<Dashboa
         quantity: Number(e.quantity),
         unit: e.unit,
         weightKg: e.net_weight_kg === null ? null : Number(e.net_weight_kg),
+        opRateKgPerHour: opMeta.rate(e.order_id ? orderNumberById.get(e.order_id) : null, e.resource_id),
         startMs: e.started_at ? Date.parse(e.started_at) : null,
         endMs: e.ended_at ? Date.parse(e.ended_at) : null,
       })),
@@ -350,7 +356,15 @@ export function buildIrogOverview(data: IrogSourceData, filters: Partial<Dashboa
       const c = consolidateIrog(gs.map((g) => g.result));
       const kg = gs.reduce((s, g) => s + g.producedKg, 0);
       const loss = gs.reduce((s, g) => s + g.lossKg, 0);
-      return { period, irog: pct(c.irog), availability: pct(c.availability), performance: pct(c.performance), quality: kg > 0 ? Number((((kg - loss) / kg) * 100).toFixed(2)) : null, realized: Math.round(kg) };
+      const basis = gs.reduce((a, g) => { const b = g.result.totals.basisKg; if (b) { a.op += b.op; a.all += b.op + b.official + b.provisional; } return a; }, { op: 0, all: 0 });
+      return {
+        period, irog: pct(c.irog), availability: pct(c.availability), performance: pct(c.performance),
+        quality: kg > 0 ? Number((((kg - loss) / kg) * 100).toFixed(2)) : null, realized: Math.round(kg),
+        lossKg: Math.round(loss * 10) / 10,
+        /** % do kg com desempenho medido pela meta da OP (o resto: padrão provisório/oficial). */
+        opBasisPct: basis.all > 0 ? Number(((basis.op / basis.all) * 100).toFixed(1)) : null,
+        pendingDays: c.pendingGrains,
+      };
     });
   };
 
@@ -408,7 +422,7 @@ export function buildIrogOverview(data: IrogSourceData, filters: Partial<Dashboa
     charts: {
       dailyIrog: series((d) => d).map((x) => ({ date: x.period, irog: x.irog, availability: x.availability, performance: x.performance, quality: x.quality, planned: 0, realized: x.realized })),
       weeklyIrog: series(isoWeek).map(({ realized: _r, ...x }) => x),
-      monthlyIrog: series((d) => d.slice(0, 7)).map(({ realized: _r, ...x }) => x),
+      monthlyIrog: series((d) => d.slice(0, 7)),
       downtimeByReason: [...dtReason.values()].sort((a, b) => b.minutes - a.minutes),
       lossByReason: [...lsReason.values()].sort((a, b) => b.quantity - a.quantity),
       byShift: [...byShiftMap].map(([name, kg]) => ({ name, irog: null, availability: null, performance: null, quality: null, realized: Math.round(kg), planned: 0 })),

@@ -94,7 +94,18 @@ export function BoardView({ catalog }: { catalog: CatalogData }) {
     for (let i = 1; i <= last; i++) {
       const key = `${q.endDate.slice(0, 4)}-${String(i).padStart(2, '0')}`;
       const r = byMonth.get(key);
-      out.push({ month: MONTHS[i - 1], irog: r?.irog ?? null, availability: r?.availability ?? null, performance: r?.performance ?? null, quality: r?.quality ?? null });
+      out.push({
+        month: MONTHS[i - 1],
+        irog: r?.irog ?? null,
+        availability: r?.availability ?? null,
+        performance: r?.performance ?? null,
+        quality: r?.quality ?? null,
+        kg: r?.realized ?? 0,
+        lossKg: r?.lossKg ?? 0,
+        opBasisPct: r?.opBasisPct ?? null,
+        pendingDays: r?.pendingDays ?? 0,
+        hasData: !!r && (r.realized ?? 0) > 0,
+      });
     }
     return out;
   }, [year, q.endDate]);
@@ -231,7 +242,7 @@ export function BoardView({ catalog }: { catalog: CatalogData }) {
           <section className="bg-white border border-slate-200 rounded-xl p-4">
             <h3 className="text-sm font-semibold text-[#0f2544] mb-1">5. Visão mensal {q.endDate.slice(0, 4)}</h3>
             <p className="text-[11px] text-slate-500 mb-2">
-              {monthsWithData} mês(es) com dados. Meses sem apontamento no sistema ficam em branco (os dados anteriores à API ainda não foram carregados).
+              {monthsWithData} mês(es) com dados.
             </p>
             <div className="h-64">
               <ResponsiveContainer width="100%" height="100%">
@@ -248,6 +259,67 @@ export function BoardView({ catalog }: { catalog: CatalogData }) {
                 </ComposedChart>
               </ResponsiveContainer>
             </div>
+
+            <table className="w-full text-xs mt-4">
+              <thead>
+                <tr className="text-left text-slate-500 border-b border-slate-200">
+                  <th className="py-1 pr-2">Mês</th>
+                  <th className="py-1 pr-2 text-right">Disponibilidade</th>
+                  <th className="py-1 pr-2 text-right">Desempenho</th>
+                  <th className="py-1 pr-2 text-right">Qualidade</th>
+                  <th className="py-1 pr-2 text-right">IROG</th>
+                  <th className="py-1 pr-2 text-right">Produzido (kg)</th>
+                  <th className="py-1 pr-2 text-right">Perda (kg)</th>
+                  <th className="py-1 text-right" title="Parte do kg cujo desempenho foi medido pela meta da OP do Iniflex; o resto, pelo padrão provisório">
+                    Medido pela meta da OP
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {monthly.map((m) => (
+                  <tr key={m.month} className="border-b border-slate-100">
+                    <td className="py-1 pr-2 capitalize">{m.month}</td>
+                    {m.hasData ? (
+                      <>
+                        <td className="py-1 pr-2 text-right font-mono">{m.availability === null ? '—' : `${n(m.availability)}%`}</td>
+                        <td className="py-1 pr-2 text-right font-mono">{m.performance === null ? '—' : `${n(m.performance)}%`}</td>
+                        <td className="py-1 pr-2 text-right font-mono">{m.quality === null ? '—' : `${n(m.quality)}%`}</td>
+                        <td className="py-1 pr-2 text-right font-mono font-semibold" title={m.irog === null && m.pendingDays ? `${m.pendingDays} dia(s)-máquina com dado pendente` : undefined}>
+                          {m.irog === null ? 'Não calculável' : `${n(m.irog)}%`}
+                        </td>
+                        <td className="py-1 pr-2 text-right font-mono">{n(m.kg, 0)}</td>
+                        <td className="py-1 pr-2 text-right font-mono">{n(m.lossKg, 0)}</td>
+                        <td className="py-1 text-right font-mono">{m.opBasisPct === null ? '—' : `${n(m.opBasisPct, 0)}%`}</td>
+                      </>
+                    ) : (
+                      <td colSpan={7} className="py-1 text-slate-400">sem dados no sistema</td>
+                    )}
+                  </tr>
+                ))}
+                {year && (
+                  <tr className="border-t-2 border-slate-300 font-semibold bg-slate-50">
+                    <td className="py-1.5 pr-2">Total {q.endDate.slice(0, 4)}</td>
+                    <td className="py-1.5 pr-2 text-right font-mono">{year.factory.availabilityPercent === null ? '—' : `${n(year.factory.availabilityPercent)}%`}</td>
+                    <td className="py-1.5 pr-2 text-right font-mono">{year.factory.performancePercent === null ? '—' : `${n(year.factory.performancePercent)}%`}</td>
+                    <td className="py-1.5 pr-2 text-right font-mono">{year.factory.qualityPercent === null ? '—' : `${n(year.factory.qualityPercent)}%`}</td>
+                    <td className="py-1.5 pr-2 text-right font-mono">{year.factory.irogPercent === null ? 'Não calculável' : `${n(year.factory.irogPercent)}%`}</td>
+                    <td className="py-1.5 pr-2 text-right font-mono">{n(year.factory.producedQuantity, 0)}</td>
+                    <td className="py-1.5 pr-2 text-right font-mono">{n(year.factory.lossQuantity, 0)}</td>
+                    <td className="py-1.5 text-right font-mono">
+                      {(() => {
+                        const kg = monthly.reduce((s, m) => s + (m.opBasisPct !== null ? m.kg : 0), 0);
+                        const op = monthly.reduce((s, m) => s + (m.opBasisPct !== null ? (m.kg * m.opBasisPct) / 100 : 0), 0);
+                        return kg > 0 ? `${n((op / kg) * 100, 0)}%` : '—';
+                      })()}
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+            <p className="text-[11px] text-slate-500 mt-2">
+              Cada mês é calculado só com os dados dele. O total do ano soma tempos e quantidades de todos os meses (não é a média dos percentuais). Desempenho medido pela meta
+              de cada OP no Iniflex (kg planejado ÷ tempo previsto); OP sem meta válida usa o padrão provisório.
+            </p>
           </section>
         </>
       )}

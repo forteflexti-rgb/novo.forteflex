@@ -566,7 +566,7 @@ export interface IrogFactoryOverview {
       realized: number;
     }>;
     weeklyIrog: Array<{ period: string; irog: number | null; availability: number | null; performance: number | null; quality: number | null }>;
-    monthlyIrog: Array<{ period: string; irog: number | null; availability: number | null; performance: number | null; quality: number | null }>;
+    monthlyIrog: Array<{ period: string; irog: number | null; availability: number | null; performance: number | null; quality: number | null; realized?: number; lossKg?: number; opBasisPct?: number | null; pendingDays?: number }>;
     downtimeByReason: Array<{ reason: string; category: string; minutes: number; occurrences: number }>;
     lossByReason: Array<{ reason: string; category: string; quantity: number }>;
     byShift: Array<{ name: string; irog: number | null; availability: number | null; performance: number | null; quality: number | null; realized: number; planned: number }>;

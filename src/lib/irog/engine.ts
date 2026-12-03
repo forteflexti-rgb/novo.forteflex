@@ -17,7 +17,7 @@
  * sem misturar grandezas. Dado ausente NUNCA vira zero: o grão fica "pending" com o motivo.
  */
 
-export const IROG_CALC_VERSION = 'irog-1.4.0';
+export const IROG_CALC_VERSION = 'irog-1.5.0';
 
 export type StandardType = 'rate_per_hour' | 'cycle_seconds';
 
@@ -41,6 +41,13 @@ export interface ProductionFact {
   unit: string;
   /** Peso líquido (kg) — base da qualidade por peso. */
   weightKg?: number | null;
+  /**
+   * Meta da OP do Iniflex nesta máquina (kg planejado ÷ tempo previsto, em kg/h), já validada.
+   * Referência do desempenho quando não há padrão OFICIAL da engenharia: cada mês é medido pelas
+   * OPs que rodaram nele (autorizado pelo administrador em 03/12/2026). Sem meta válida, vale o
+   * padrão provisório (se houver).
+   */
+  opRateKgPerHour?: number | null;
   /** Início e fim do apontamento (ms desde epoch) — base do tempo de operação observado. */
   startMs?: number | null;
   endMs?: number | null;
@@ -295,6 +302,8 @@ export interface IrogTotals {
   lossWeightKg: number | null;
   idealMinutes: number | null; // tempo padrão de tudo que foi produzido
   idealGoodMinutes: number | null; // tempo padrão do que foi aprovado
+  /** kg produzido por referência do desempenho (oficial da engenharia, meta da OP, provisório). */
+  basisKg?: { official: number; op: number; provisional: number };
 }
 
 export interface IrogResult {
@@ -502,9 +511,18 @@ export function calculateIrogGrain(input: IrogGrainInput): IrogResult {
     return stdByKey.get(key)!;
   };
 
+  const basisKg = { official: 0, op: 0, provisional: 0 };
   for (const p of input.production) {
     if (!isValidNumber(p.quantity) || p.quantity < 0) continue;
     const std = lookup(p.productId, p.stepId, p.unit);
+    const officialOk = !!std && !std.provisional && std.value > 0 && norm(std.unit) === norm(p.unit);
+    const kg = Number(p.weightKg ?? 0);
+    if (!officialOk && p.opRateKgPerHour && p.opRateKgPerHour > 0 && kg > 0) {
+      // meta da OP (Iniflex): tempo padrão = kg ÷ (kg/h da OP)
+      idealMinutes += (kg / p.opRateKgPerHour) * 60;
+      basisKg.op += kg;
+      continue;
+    }
     if (!std) {
       addPending(pending, {
         code: 'PADRAO_AUSENTE',
@@ -533,6 +551,8 @@ export function calculateIrogGrain(input: IrogGrainInput): IrogResult {
       continue;
     }
     idealMinutes += idealMinutesFor(p.quantity, std);
+    if (std.provisional) basisKg.provisional += kg;
+    else basisKg.official += kg;
   }
 
   // ---- Qualidade ----
@@ -653,6 +673,7 @@ export function calculateIrogGrain(input: IrogGrainInput): IrogResult {
     lossWeightKg,
     idealMinutes: null,
     idealGoodMinutes: null,
+    basisKg,
   };
 
   // ---- Validade por componente ----
