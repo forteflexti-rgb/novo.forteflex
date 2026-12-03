@@ -12,9 +12,10 @@ import { ParetoChart } from './ParetoChart';
 const fmt = (v: number, d = 1) => new Intl.NumberFormat('pt-BR', { maximumFractionDigits: d, minimumFractionDigits: d }).format(v);
 const NO_REASON = 'Sem motivo informado';
 
-export function LossAnalyticsView({ catalog }: { catalog: CatalogData }) {
+/** embedded: dentro da página da máquina (sem barra de situação e sem título próprios). */
+export function LossAnalyticsView({ catalog, embedded = false }: { catalog: CatalogData; embedded?: boolean }) {
   const { filters: global } = useGlobalFilters();
-  const q = useMemo(() => scopedQueryFilters('loss-analytics', global), [global]);
+  const q = useMemo(() => scopedQueryFilters(embedded ? 'irog-machines' : 'loss-analytics', global), [global, embedded]);
   const resourceIds = useMemo(() => resourceIdsFor(catalog, q), [catalog, q]);
   const [data, setData] = useState<Awaited<ReturnType<typeof api.getLossAnalyticsData>> | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -89,16 +90,17 @@ export function LossAnalyticsView({ catalog }: { catalog: CatalogData }) {
 
   return (
     <div className="space-y-5">
-      <DataStatusBar startDate={q.startDate} endDate={q.endDate} loadedAt={loadedAt} onRefresh={load} />
-      <div>
-        <h2 className="text-lg font-display font-bold text-[#0f2544] inline-flex items-center gap-2">
-          <PackageX className="w-5 h-5 text-teal-700" /> Análise de Perdas
-        </h2>
-        <p className="text-sm text-slate-600 mt-0.5">
-          Perdas apontadas no Iniflex, em <b>kg</b> — a única unidade comum (os apontamentos vêm em kg, milheiro ou metro). Pareto: causas da maior para a menor, com o
-          acumulado; as que somam até 80% são a classe A.
-        </p>
-      </div>
+      {!embedded && <DataStatusBar startDate={q.startDate} endDate={q.endDate} loadedAt={loadedAt} onRefresh={load} />}
+      {!embedded && (
+        <div>
+          <h2 className="text-lg font-display font-bold text-[#0f2544] inline-flex items-center gap-2">
+            <PackageX className="w-5 h-5 text-teal-700" /> Análise de Perdas
+          </h2>
+          <p className="text-sm text-slate-600 mt-0.5">
+            Perdas apontadas no Iniflex, em <b>kg</b> — a única unidade comum (os apontamentos vêm em kg, milheiro ou metro). Pareto: causas da maior para a menor, com o
+            acumulado; as que somam até 80% são a classe A.
+          </p>
+        </div>      )}
       {error && <div role="alert" className="p-3 rounded-xl bg-red-50 border border-red-200 text-sm text-red-800">{error}</div>}
       {loading && !view && <p className="text-sm text-slate-500">Carregando perdas…</p>}
 

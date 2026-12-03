@@ -211,12 +211,14 @@ function EquipmentPanel({ r }: { r: EquipmentEfficiency }) {
   );
 }
 
-export function ProductionEfficiencyView({ catalog }: { catalog: CatalogData }) {
+/** fixedResourceId: dentro da página da máquina (equipamento fixo, sem barra de situação e sem título). */
+export function ProductionEfficiencyView({ catalog, fixedResourceId }: { catalog: CatalogData; fixedResourceId?: string }) {
+  const embedded = !!fixedResourceId;
   // Período da barra de filtros global (mesmo padrão de antes: mês anterior nos 6 primeiros dias)
   const { filters: global } = useGlobalFilters();
   const period = useMemo(() => ({ startDate: global.startDate, endDate: global.endDate }), [global.startDate, global.endDate]);
   const [tab, setTab] = useState<'equip' | 'oper'>('equip');
-  const [resourceId, setResourceId] = useState<string | undefined>(undefined);
+  const [resourceId, setResourceId] = useState<string | undefined>(fixedResourceId);
   const [machines, setMachines] = useState<Array<{ id: string; name: string }>>([]);
   const [result, setResult] = useState<EquipmentEfficiency | null>(null);
   const [loading, setLoading] = useState(true);
@@ -245,8 +247,8 @@ export function ProductionEfficiencyView({ catalog }: { catalog: CatalogData }) 
 
   return (
     <div className="space-y-6">
-      <DataStatusBar startDate={period.startDate} endDate={period.endDate} loadedAt={loadedAt} onRefresh={load} />
-      <div className="flex flex-wrap items-end justify-between gap-4">
+      {!embedded && <DataStatusBar startDate={period.startDate} endDate={period.endDate} loadedAt={loadedAt} onRefresh={load} />}
+      {!embedded && (<div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h2 className="text-lg font-display font-bold text-[#0f2544] inline-flex items-center gap-2">
             <GaugeIcon className="w-5 h-5 text-teal-700" /> Eficiência da Produção
@@ -262,9 +264,9 @@ export function ProductionEfficiencyView({ catalog }: { catalog: CatalogData }) 
         >
           <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} /> Atualizar
         </button>
-      </div>
+      </div>)}
 
-      <div className="bg-white border border-slate-200 rounded-xl p-4 flex flex-wrap gap-6 items-center">
+      {!embedded && (<div className="bg-white border border-slate-200 rounded-xl p-4 flex flex-wrap gap-6 items-center">
         <label className="flex items-center gap-2 text-sm">
           <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Equipamento</span>
           <select
@@ -282,7 +284,7 @@ export function ProductionEfficiencyView({ catalog }: { catalog: CatalogData }) 
           </select>
           <span className="text-xs text-slate-500">Outras máquinas: em breve</span>
         </label>
-      </div>
+      </div>)}
 
       <div role="tablist" aria-label="Visão" className="flex gap-2 border-b border-slate-200">
         {(

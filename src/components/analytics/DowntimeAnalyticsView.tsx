@@ -13,9 +13,10 @@ const fmt = (v: number, d = 0) => new Intl.NumberFormat('pt-BR', { maximumFracti
 const MIN_RECORDS = 20;
 const SOURCE_LABEL: Record<string, string> = { iniflex_api: 'API do Iniflex', iniflex_report: 'relatório importado', manual: 'lançamento manual' };
 
-export function DowntimeAnalyticsView({ catalog }: { catalog: CatalogData }) {
+/** embedded: dentro da página da máquina (sem barra de situação e sem título próprios). */
+export function DowntimeAnalyticsView({ catalog, embedded = false }: { catalog: CatalogData; embedded?: boolean }) {
   const { filters: global } = useGlobalFilters();
-  const q = useMemo(() => scopedQueryFilters('downtime-analytics', global), [global]);
+  const q = useMemo(() => scopedQueryFilters(embedded ? 'irog-machines' : 'downtime-analytics', global), [global, embedded]);
   const resourceIds = useMemo(() => resourceIdsFor(catalog, q), [catalog, q]);
   const [data, setData] = useState<Awaited<ReturnType<typeof api.getDowntimeAnalyticsData>> | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -64,13 +65,14 @@ export function DowntimeAnalyticsView({ catalog }: { catalog: CatalogData }) {
 
   return (
     <div className="space-y-5">
-      <DataStatusBar startDate={q.startDate} endDate={q.endDate} loadedAt={loadedAt} onRefresh={load} />
-      <div>
-        <h2 className="text-lg font-display font-bold text-[#0f2544] inline-flex items-center gap-2">
-          <PauseCircle className="w-5 h-5 text-teal-700" /> Análise de Paradas
-        </h2>
-        <p className="text-sm text-slate-600 mt-0.5">Paradas registradas, em minutos, por motivo e por máquina (Pareto com acumulado; classe A = até 80%).</p>
-      </div>
+      {!embedded && <DataStatusBar startDate={q.startDate} endDate={q.endDate} loadedAt={loadedAt} onRefresh={load} />}
+      {!embedded && (
+        <div>
+          <h2 className="text-lg font-display font-bold text-[#0f2544] inline-flex items-center gap-2">
+            <PauseCircle className="w-5 h-5 text-teal-700" /> Análise de Paradas
+          </h2>
+          <p className="text-sm text-slate-600 mt-0.5">Paradas registradas, em minutos, por motivo e por máquina (Pareto com acumulado; classe A = até 80%).</p>
+        </div>      )}
       {error && <div role="alert" className="p-3 rounded-xl bg-red-50 border border-red-200 text-sm text-red-800">{error}</div>}
       {loading && !view && <p className="text-sm text-slate-500">Carregando paradas…</p>}
 

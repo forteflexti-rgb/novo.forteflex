@@ -297,6 +297,13 @@ export async function getDowntimeAnalyticsData(params: Period & { resourceIds?: 
   };
 }
 
+/** Máquinas com turnos do operador cadastrados (onde existe IEO / eficiência por OP) — hoje a 101. */
+export async function getMachinesWithOperatorShifts(): Promise<string[]> {
+  const { data, error } = await db().from('operator_shift_schedules').select('resource_id');
+  if (error) return [];
+  return [...new Set((data ?? []).map((r: any) => r.resource_id as string).filter(Boolean))];
+}
+
 /** Nomes dos operadores que apontaram no período (o Iniflex identifica o operador pelo nome). */
 export async function getOperatorNames(period: { startDate?: string; endDate?: string } = {}): Promise<string[]> {
   const rows = await fetchAll<{ operator_name: string | null }>('production_events', 'operator_name', (q) => {

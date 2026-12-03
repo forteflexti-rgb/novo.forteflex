@@ -28,6 +28,7 @@ import { ProductionEfficiencyView } from './components/irog/ProductionEfficiency
 import { DowntimeModule } from './components/DowntimeModule';
 import { LossesModule } from './components/LossesModule';
 import { OrdersAnalyticsView } from './components/analytics/OrdersAnalyticsView';
+import { MachinePageView } from './components/irog/MachinePageView';
 import { LossAnalyticsView } from './components/analytics/LossAnalyticsView';
 import { DowntimeAnalyticsView } from './components/analytics/DowntimeAnalyticsView';
 import { AdminAlertsAuditView } from './components/admin/AdminAlertsAuditView';
@@ -99,7 +100,7 @@ function Workspace() {
   }
 
   return (
-    <LayoutShell activeRoute={safeRoute} onNavigate={setRoute}>
+    <LayoutShell activeRoute={safeRoute} onNavigate={(r) => { setDrilldownTarget(null); setRoute(r); }}>
       {catalogError && (
         <div className="mb-6 p-4 rounded-xl bg-red-50 border border-red-200 flex items-center gap-2.5 text-sm text-red-800">
           <AlertCircle className="w-4 h-4 text-red-600 shrink-0" />
@@ -134,7 +135,7 @@ function Workspace() {
           )}
 
           {irog && safeRoute === 'irog-machines' && (
-            <IrogDrilldownView key="machines" route="irog-machines" catalog={catalog} initialTarget={drilldownTarget?.level === 'machine' ? drilldownTarget : { level: 'machine', id: '' }} />
+            <MachinePageView catalog={catalog} initialMachineId={drilldownTarget?.level === 'machine' ? drilldownTarget.id : undefined} />
           )}
 
           {safeRoute === 'downtimes' && <DowntimeModule catalog={catalog} onCatalogUpdated={loadCatalog} />}

@@ -41,9 +41,10 @@ function Progress({ pct }: { pct: number | null }) {
   );
 }
 
-export function OrdersAnalyticsView({ catalog }: { catalog: CatalogData }) {
+/** embedded: dentro da página da máquina (sem barra de situação e sem título próprios). */
+export function OrdersAnalyticsView({ catalog, embedded = false }: { catalog: CatalogData; embedded?: boolean }) {
   const { filters: global } = useGlobalFilters();
-  const q = useMemo(() => scopedQueryFilters('orders-analytics', global), [global]);
+  const q = useMemo(() => scopedQueryFilters(embedded ? 'irog-machines' : 'orders-analytics', global), [global, embedded]);
   const resourceIds = useMemo(() => resourceIdsFor(catalog, q), [catalog, q]);
   const [data, setData] = useState<Awaited<ReturnType<typeof api.getOrdersAnalyticsData>> | null>(null);
   const [loading, setLoading] = useState(true);
@@ -94,16 +95,17 @@ export function OrdersAnalyticsView({ catalog }: { catalog: CatalogData }) {
 
   return (
     <div className="space-y-5">
-      <DataStatusBar startDate={q.startDate} endDate={q.endDate} loadedAt={loadedAt} onRefresh={load} />
-      <div>
-        <h2 className="text-lg font-display font-bold text-[#0f2544] inline-flex items-center gap-2">
-          <ClipboardList className="w-5 h-5 text-teal-700" /> Produção por OP
-        </h2>
-        <p className="text-sm text-slate-600 mt-0.5">
-          Planejado × produzido <b>em cada etapa</b> (máquina) da OP, em kg. As etapas não são somadas: cada uma traz o mesmo kg planejado, e somar contaria o
-          material duas vezes. Situação conforme as etapas enviadas pelo Iniflex.
-        </p>
-      </div>
+      {!embedded && <DataStatusBar startDate={q.startDate} endDate={q.endDate} loadedAt={loadedAt} onRefresh={load} />}
+      {!embedded && (
+        <div>
+          <h2 className="text-lg font-display font-bold text-[#0f2544] inline-flex items-center gap-2">
+            <ClipboardList className="w-5 h-5 text-teal-700" /> Produção por OP
+          </h2>
+          <p className="text-sm text-slate-600 mt-0.5">
+            Planejado × produzido <b>em cada etapa</b> (máquina) da OP, em kg. As etapas não são somadas: cada uma traz o mesmo kg planejado, e somar contaria o
+            material duas vezes. Situação conforme as etapas enviadas pelo Iniflex.
+          </p>
+        </div>      )}
 
       {error && <div role="alert" className="p-3 rounded-xl bg-red-50 border border-red-200 text-sm text-red-800">{error}</div>}
       {loading && !summary && <p className="text-sm text-slate-500">Carregando OPs…</p>}

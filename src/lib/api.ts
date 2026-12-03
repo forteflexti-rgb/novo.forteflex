@@ -310,6 +310,7 @@ export const api = {
   getOperatorEfficiency: (filters?: Partial<DashboardFilters>) => irogApi.getOperatorEfficiency(filters),
   getDataStatus: irogApi.getDataStatus,
   getOperatorNames: irogApi.getOperatorNames,
+  getMachinesWithOperatorShifts: irogApi.getMachinesWithOperatorShifts,
   getOrdersAnalyticsData: irogApi.getOrdersAnalyticsData,
   getLossAnalyticsData: irogApi.getLossAnalyticsData,
   getDowntimeAnalyticsData: irogApi.getDowntimeAnalyticsData,
