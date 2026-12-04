@@ -38,6 +38,10 @@ export const FILTER_SCOPE: Partial<Record<AppRoute, { keys: FilterKey[]; note?: 
     note: 'Perdas em kg (unidade comum). Turno não se aplica: as perdas do Iniflex não têm horário.',
   },
   'downtime-analytics': { keys: ['sector', 'line', 'machine'], note: 'Paradas em minutos, por motivo e por máquina.' },
+  'ai-reports': {
+    keys: ['sector', 'line', 'machine'],
+    note: 'A IA recebe o IROG do período e do escopo escolhidos aqui, e pode consultar o banco para detalhes de qualquer data citada no pedido.',
+  },
 };
 
 const LABEL: Record<FilterKey, string> = {

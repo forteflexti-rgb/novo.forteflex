@@ -22,9 +22,10 @@ import {
   Activity,
   Briefcase,
   Network,
+  Sparkles,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { canViewIrog, isAdminUser } from '../lib/access';
+import { canUseAiReports, canViewIrog, isAdminUser } from '../lib/access';
 import { BrandMark } from './BrandMark';
 import { usePortalConfig, DEFAULT_PORTAL_CONFIG } from '../lib/portalConfig';
 
@@ -51,7 +52,8 @@ export type AppRoute =
   | 'irog-efficiency'
   | 'downtimes'
   | 'losses'
-  | 'admin-alerts';
+  | 'admin-alerts'
+  | 'ai-reports';
 
 interface NavItem {
   id: AppRoute;
@@ -94,6 +96,7 @@ const ROUTE_TITLES: Record<AppRoute, { section: string; title: string }> = {
   downtimes: { section: 'Chão de Fábrica', title: 'Gestão de Paradas' },
   losses: { section: 'Chão de Fábrica', title: 'Perdas e Qualidade' },
   'admin-alerts': { section: 'IROG ForteFlex', title: 'Alertas e Auditoria' },
+  'ai-reports': { section: 'Relatórios', title: 'Relatórios com IA' },
 };
 
 export function LayoutShell({ activeRoute, onNavigate, children }: LayoutShellProps) {
@@ -106,6 +109,7 @@ export function LayoutShell({ activeRoute, onNavigate, children }: LayoutShellPr
 
   const isAdmin = isAdminUser(user);
   const irog = canViewIrog(user);
+  const ai = canUseAiReports(user);
 
   // Menu da plataforma de indicadores (prompt mestre, seção 7): 1 Visão Geral … 8 Relatórios.
   // Telas de digitação e suporte ficam em "Administração" / "Lançamentos e suporte".
@@ -150,9 +154,10 @@ export function LayoutShell({ activeRoute, onNavigate, children }: LayoutShellPr
         ],
       },
       irog && { title: '7. Setores e Linhas', items: [{ id: 'irog-drilldown', label: 'Setores e Linhas', icon: Network }] },
-      (irog || isAdmin) && {
+      (irog || isAdmin || ai) && {
         title: '8. Relatórios',
         items: [
+          ...(ai ? [{ id: 'ai-reports' as AppRoute, label: 'Relatórios com IA', icon: Sparkles }] : []),
           ...(isAdmin ? [{ id: 'admin-reports' as AppRoute, label: 'Relatórios', icon: FileSpreadsheet }] : []),
           ...(irog ? [{ id: 'admin-alerts' as AppRoute, label: 'Alertas e Auditoria', icon: BellRing }] : []),
           ...(isAdmin ? [{ id: 'admin-tv' as AppRoute, label: 'Modo TV / Projeção', icon: Tv }] : []),

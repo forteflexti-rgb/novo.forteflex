@@ -33,7 +33,8 @@ import { BoardView } from './components/analytics/BoardView';
 import { LossAnalyticsView } from './components/analytics/LossAnalyticsView';
 import { DowntimeAnalyticsView } from './components/analytics/DowntimeAnalyticsView';
 import { AdminAlertsAuditView } from './components/admin/AdminAlertsAuditView';
-import { canViewIrog, isAdminUser } from './lib/access';
+import { canUseAiReports, canViewIrog, isAdminUser } from './lib/access';
+import { AiReportsView } from './components/ai/AiReportsView';
 import { AlertCircle } from 'lucide-react';
 import { GlobalFiltersProvider } from './context/GlobalFiltersContext';
 import { GlobalFilterBar } from './components/GlobalFilterBar';
@@ -80,7 +81,9 @@ function Workspace() {
   // Enforce strict role guard in UI navigation
   const isAdmin = isAdminUser(user);
   const irog = canViewIrog(user);
+  const ai = canUseAiReports(user);
   const blocked =
+    (route === 'ai-reports' && !ai) ||
     (route.startsWith('irog-') && !irog) ||
     ((route === 'admin-alerts' || route === 'board' || route.endsWith('-analytics')) && !irog) ||
     (route.startsWith('admin-') && route !== 'admin-alerts' && !isAdmin);
@@ -149,6 +152,8 @@ function Workspace() {
           {irog && safeRoute === 'downtime-analytics' && <DowntimeAnalyticsView catalog={catalog} />}
 
           {irog && safeRoute === 'admin-alerts' && <AdminAlertsAuditView />}
+
+          {ai && safeRoute === 'ai-reports' && <AiReportsView catalog={catalog} />}
 
           {safeRoute === 'service-orders' && (
             <ServiceOrdersView catalog={catalog} />
