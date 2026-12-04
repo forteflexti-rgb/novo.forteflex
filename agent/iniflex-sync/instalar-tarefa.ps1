@@ -1,10 +1,10 @@
 # Registra o agente no Agendador de Tarefas do Windows (roda a cada N minutos,
 # mesmo sem ninguém logado, e volta sozinho após reiniciar o PC).
 # Execute no PowerShell como Administrador, dentro desta pasta:
-#   .\instalar-tarefa.ps1                 (a cada 10 minutos)
-#   .\instalar-tarefa.ps1 -Minutos 15
+#   .\instalar-tarefa.ps1                 (a cada 20 minutos)
+#   .\instalar-tarefa.ps1 -Minutos 30
 #   .\instalar-tarefa.ps1 -Remover
-param([int]$Minutos = 10, [switch]$Remover)
+param([int]$Minutos = 20, [switch]$Remover)
 
 $nome = 'IROG - Sincronizacao Iniflex'
 if ($Remover) {

@@ -30,8 +30,8 @@ test('última execução de um comando falhou: falha ativa com mensagem legível
   assert.match(s.activeFailures[0].lastError!, /rede/);
 });
 
-test('sem sincronizar há mais de 30 min: atrasada; mais de 2 h: parada; nada gravado: sem dados', () => {
-  assert.equal(summarizeSync(cycle(45), NOW).health, 'atrasada');
+test('sem sincronizar há mais de 45 min: atrasada; mais de 2 h: parada; nada gravado: sem dados', () => {
+  assert.equal(summarizeSync(cycle(60), NOW).health, 'atrasada');
   assert.equal(summarizeSync(cycle(180), NOW).health, 'parada');
   // um comando de apontamento parado segura a "data de atualização" dos dados
   assert.equal(summarizeSync([...cycle(500), run('EXP_AP_PRODUCAO_V1', 2), run('EXP_AP_PERDA_V1', 2)], NOW).health, 'parada');

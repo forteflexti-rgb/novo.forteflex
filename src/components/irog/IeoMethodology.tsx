@@ -33,7 +33,7 @@ export const IeoMethodology: React.FC = () => (
       </p>
       <p>
         O IEO mede o <b>operador</b>, não a máquina: é calculado à parte do IROG e não muda nenhum número do IROG. Todos os dados vêm da{' '}
-        <b>API do Iniflex</b>, gravados pelo agente da fábrica a cada ~10 min: apontamentos de produção (operador, máquina, OP, início, fim e kg
+        <b>API do Iniflex</b>, gravados pelo agente da fábrica a cada ~20 min: apontamentos de produção (operador, máquina, OP, início, fim e kg
         líquido), perdas (com o operador que estava na máquina) e ordens de produção (kg planejado e tempo previsto). Nada é digitado à mão.
       </p>
       <p className="flex flex-wrap items-center gap-1.5">

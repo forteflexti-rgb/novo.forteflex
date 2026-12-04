@@ -136,7 +136,7 @@ Qualidade 98,3% · **IROG 68,3%**.
 
 | Situação | Regra adotada |
 | --- | --- |
-| Origem dos dados | Desde Nov/2026 os apontamentos chegam pela **API do Iniflex** a cada 10 min (agente `agent/iniflex-sync`). Out/2026 continua vindo da planilha RPCP622/RPCP019; datas cobertas pela planilha não recebem dados da API (sem contagem em dobro). |
+| Origem dos dados | Desde Nov/2026 os apontamentos chegam pela **API do Iniflex** a cada 20 min (agente `agent/iniflex-sync`). Out/2026 continua vindo da planilha RPCP622/RPCP019; datas cobertas pela planilha não recebem dados da API (sem contagem em dobro). |
 | Produto ou etapa sem padrão (ex.: produto novo) | Mesmo método provisório (P90 com tempo efetivo), agora com os apontamentos reais de Out+Nov: padrão por máquina × produto × etapa × unidade para cada combinação que não tinha. Script: `scripts/irog_padroes_faltantes.ts`. |
 | Produto novo que ainda não tem histórico | **Padrão geral da máquina na etapa** (sem produto): P90 de todos os apontamentos daquela máquina/etapa/unidade. Só é usado quando o produto não tem padrão próprio; o IROG não volta a ficar "Em implantação" por causa de produto novo. |
 | Máquina com mais de uma unidade na etapa (501/502: mil e kg) | O motor escolhe o padrão **da mesma unidade do apontamento** antes de considerar especificidade. Sem nenhum padrão na unidade, continua acusando unidade incompatível. |

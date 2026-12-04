@@ -137,7 +137,7 @@ export const DataStatusBar: React.FC<Props> = ({ startDate, endDate, loadedAt, o
             </tbody>
           </table>
           <p className="mt-1.5 text-slate-500">
-            O agente da fábrica lê a API do Iniflex a cada ~10 min. Mais de {SYNC_LATE_MINUTES} min sem atualizar = atrasada; mais de{' '}
+            O agente da fábrica lê a API do Iniflex a cada ~20 min. Mais de {SYNC_LATE_MINUTES} min sem atualizar = atrasada; mais de{' '}
             {SYNC_STOPPED_MINUTES / 60} h = parada. Indicadores mostram “—” quando faltam dados, nunca zero.
           </p>
         </div>

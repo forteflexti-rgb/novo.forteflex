@@ -3,7 +3,7 @@
  * período analisado e falhas de sincronização.
  *
  * Fonte: public.sync_runs, gravada pelo agente Iniflex da fábrica (iniflex_ingest / iniflex_log_run)
- * a cada ciclo — hoje a cada ~10 min. Função pura: recebe as execuções e o instante atual.
+ * a cada ciclo — hoje a cada ~20 min. Função pura: recebe as execuções e o instante atual.
  */
 
 export interface SyncRunRow {
@@ -28,8 +28,8 @@ export const COMMAND_LABEL: Record<string, string> = {
   EXP_PRODUTOS_V1: 'Produtos',
 };
 
-/** Ciclo observado do agente: ~10 min. Acima de 30 min = atrasada; acima de 2 h = parada. */
-export const SYNC_LATE_MINUTES = 30;
+/** Ciclo do agente: ~20 min. Acima de 45 min (dois ciclos perdidos) = atrasada; acima de 2 h = parada. */
+export const SYNC_LATE_MINUTES = 45;
 export const SYNC_STOPPED_MINUTES = 120;
 
 export type SyncHealth = 'ok' | 'atrasada' | 'parada' | 'falha' | 'sem_dados';
@@ -65,7 +65,7 @@ export interface SyncSummary {
 /** Iniflex recusa a chave quando ela é usada muitas vezes na última hora (HTTP 429). */
 const RATE_LIMIT_RE = /HTTP 429|Muitas requisi/i;
 export const RATE_LIMIT_MESSAGE =
-  'O Iniflex limitou a chave de integração por excesso de consultas na última hora. A sincronização tenta de novo sozinha a cada 10 minutos; os dados já gravados continuam valendo.';
+  'O Iniflex limitou a chave de integração por excesso de consultas na última hora. A sincronização tenta de novo sozinha a cada 20 minutos; os dados já gravados continuam valendo.';
 
 const at = (r: SyncRunRow) => r.finished_at ?? r.started_at;
 const ms = (s: string) => Date.parse(s);

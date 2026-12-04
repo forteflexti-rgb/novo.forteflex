@@ -57,7 +57,7 @@ const cfg = {
   startDate: env.START_DATE || '2026-11-01',
   lookbackDays: Number(env.LOOKBACK_DAYS || 3),
   marginDays: Number(env.MARGEM_DIAS || 2),
-  intervalMinutes: Number(env.INTERVAL_MINUTES || 10),
+  intervalMinutes: Number(env.INTERVAL_MINUTES || 20),
   removeMissing: /^(sim|true|1)$/i.test(env.REMOVER_APAGADOS || ''),
   commit: /^(sim|true|1)$/i.test(env.GRAVAR || ''),
   // Máquinas cuja fila de OPs (aprovadas e em produção) é sincronizada a cada execução
