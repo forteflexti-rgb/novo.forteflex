@@ -3,8 +3,9 @@ import type { UserProfile } from '../types';
 /** Administração completa do portal. */
 export const isAdminUser = (u: Pick<UserProfile, 'role'> | null | undefined) => u?.role === 'admin' || u?.role === 'ti';
 
-/** Relatórios com IA: administração, TI e diretoria (dono da empresa). */
-export const canUseAiReports = (u: Pick<UserProfile, 'role'> | null | undefined) => ['admin', 'ti', 'director'].includes(u?.role ?? '');
+/** Relatórios com IA: administração, TI e diretoria (dono da empresa), ou quem tiver a permissão can_use_ai_reports. */
+export const canUseAiReports = (u: Pick<UserProfile, 'role' | 'permissions'> | null | undefined) =>
+  !!u && (['admin', 'ti', 'director'].includes(u.role) || u.permissions?.can_use_ai_reports === true);
 
 /**
  * Dashboards IROG: administrador, TI, diretoria, gestor industrial e gestor de setor

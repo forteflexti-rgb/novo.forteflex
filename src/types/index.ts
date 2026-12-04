@@ -10,6 +10,8 @@ export interface UserPermissions {
   can_register_downtime?: boolean;
   can_register_losses?: boolean;
   can_view_irog_dashboards?: boolean;
+  /** Relatórios com IA (liberado para os operadores de demonstração em 04/12/2026). */
+  can_use_ai_reports?: boolean;
 }
 
 export interface UserProfile {
