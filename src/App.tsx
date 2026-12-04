@@ -35,6 +35,7 @@ import { DowntimeAnalyticsView } from './components/analytics/DowntimeAnalyticsV
 import { AdminAlertsAuditView } from './components/admin/AdminAlertsAuditView';
 import { canUseAiReports, canViewIrog, isAdminUser } from './lib/access';
 import { AiReportsView } from './components/ai/AiReportsView';
+import { FormulasView } from './components/ai/FormulasView';
 import { AlertCircle } from 'lucide-react';
 import { GlobalFiltersProvider } from './context/GlobalFiltersContext';
 import { GlobalFilterBar } from './components/GlobalFilterBar';
@@ -83,7 +84,7 @@ function Workspace() {
   const irog = canViewIrog(user);
   const ai = canUseAiReports(user);
   const blocked =
-    (route === 'ai-reports' && !ai) ||
+    ((route === 'ai-reports' || route === 'ai-formulas') && !ai) ||
     (route.startsWith('irog-') && !irog) ||
     ((route === 'admin-alerts' || route === 'board' || route.endsWith('-analytics')) && !irog) ||
     (route.startsWith('admin-') && route !== 'admin-alerts' && !isAdmin);
@@ -154,6 +155,7 @@ function Workspace() {
           {irog && safeRoute === 'admin-alerts' && <AdminAlertsAuditView />}
 
           {ai && safeRoute === 'ai-reports' && <AiReportsView catalog={catalog} />}
+          {ai && safeRoute === 'ai-formulas' && <FormulasView />}
 
           {safeRoute === 'service-orders' && (
             <ServiceOrdersView catalog={catalog} />

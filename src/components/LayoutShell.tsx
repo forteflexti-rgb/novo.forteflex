@@ -23,6 +23,7 @@ import {
   Briefcase,
   Network,
   Sparkles,
+  Calculator,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { canUseAiReports, canViewIrog, isAdminUser } from '../lib/access';
@@ -53,7 +54,8 @@ export type AppRoute =
   | 'downtimes'
   | 'losses'
   | 'admin-alerts'
-  | 'ai-reports';
+  | 'ai-reports'
+  | 'ai-formulas';
 
 interface NavItem {
   id: AppRoute;
@@ -97,6 +99,7 @@ const ROUTE_TITLES: Record<AppRoute, { section: string; title: string }> = {
   losses: { section: 'Chão de Fábrica', title: 'Perdas e Qualidade' },
   'admin-alerts': { section: 'IROG ForteFlex', title: 'Alertas e Auditoria' },
   'ai-reports': { section: 'Relatórios', title: 'Relatórios com IA' },
+  'ai-formulas': { section: 'Relatórios', title: 'Fórmulas e Metas' },
 };
 
 export function LayoutShell({ activeRoute, onNavigate, children }: LayoutShellProps) {
@@ -158,6 +161,7 @@ export function LayoutShell({ activeRoute, onNavigate, children }: LayoutShellPr
         title: '8. Relatórios',
         items: [
           ...(ai ? [{ id: 'ai-reports' as AppRoute, label: 'Relatórios com IA', icon: Sparkles }] : []),
+          ...(ai ? [{ id: 'ai-formulas' as AppRoute, label: 'Fórmulas e Metas', icon: Calculator }] : []),
           ...(isAdmin ? [{ id: 'admin-reports' as AppRoute, label: 'Relatórios', icon: FileSpreadsheet }] : []),
           ...(irog ? [{ id: 'admin-alerts' as AppRoute, label: 'Alertas e Auditoria', icon: BellRing }] : []),
           ...(isAdmin ? [{ id: 'admin-tv' as AppRoute, label: 'Modo TV / Projeção', icon: Tv }] : []),

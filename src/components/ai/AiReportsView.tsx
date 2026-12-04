@@ -1,9 +1,10 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { AlertCircle, ArrowDownRight, ArrowUpRight, Database, FileDown, Loader2, Mic, MicOff, Minus, Send, Sparkles, Trash2 } from 'lucide-react';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { api } from '../../lib/api';
 import type { CatalogData } from '../../types';
+import { useSpeechInput } from './useSpeechInput';
 import { useGlobalFilters } from '../../context/GlobalFiltersContext';
 import { scopedQueryFilters } from '../GlobalFilterBar';
 import { previousPeriod } from '../../lib/analytics/board';
@@ -19,22 +20,6 @@ const SUGGESTIONS = [
 
 const fmtDate = (d: string | null) => (d ? d.split('-').reverse().join('/') : '—');
 const fmtDateTime = (d: string) => new Date(d).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
-
-// Reconhecimento de voz do navegador (Chrome/Edge). Sem tipos no TypeScript padrão.
-type SpeechCtor = new () => {
-  lang: string;
-  continuous: boolean;
-  interimResults: boolean;
-  start(): void;
-  stop(): void;
-  onresult: ((e: { resultIndex: number; results: ArrayLike<{ isFinal: boolean; 0: { transcript: string } }> }) => void) | null;
-  onerror: ((e: { error: string }) => void) | null;
-  onend: (() => void) | null;
-};
-const speechCtor = (): SpeechCtor | null => {
-  const w = window as unknown as { SpeechRecognition?: SpeechCtor; webkitSpeechRecognition?: SpeechCtor };
-  return w.SpeechRecognition || w.webkitSpeechRecognition || null;
-};
 
 function exportPdf(row: AiReportRow) {
   const r = row.report as AiReportContent;
@@ -275,10 +260,7 @@ export function AiReportsView({ catalog }: { catalog: CatalogData }) {
   const [error, setError] = useState<string | null>(null);
   const [current, setCurrent] = useState<AiReportRow | null>(null);
   const [history, setHistory] = useState<AiReportRow[]>([]);
-  const [listening, setListening] = useState(false);
-  const recRef = useRef<InstanceType<SpeechCtor> | null>(null);
-  const baseRef = useRef('');
-  const voice = useMemo(() => speechCtor(), []);
+  const speech = useSpeechInput(question, setQuestion, setError);
 
   const scopeLabel = useMemo(() => {
     if (q.machineId) return catalog.machines.find((m) => m.id === q.machineId)?.name ?? 'Máquina';
@@ -297,40 +279,7 @@ export function AiReportsView({ catalog }: { catalog: CatalogData }) {
 
   useEffect(() => {
     loadHistory();
-    return () => recRef.current?.stop();
   }, [loadHistory]);
-
-  const toggleVoice = () => {
-    if (!voice) return;
-    if (listening) {
-      recRef.current?.stop();
-      return;
-    }
-    const rec = new voice();
-    rec.lang = 'pt-BR';
-    rec.continuous = true;
-    rec.interimResults = true;
-    baseRef.current = question ? `${question.trimEnd()} ` : '';
-    rec.onresult = (e) => {
-      let finals = '';
-      let interim = '';
-      for (let i = 0; i < e.results.length; i++) {
-        const res = e.results[i];
-        if (res.isFinal) finals += res[0].transcript;
-        else interim += res[0].transcript;
-      }
-      setQuestion(baseRef.current + finals + interim);
-    };
-    rec.onerror = (e) => {
-      if (e.error === 'not-allowed') setError('O navegador bloqueou o microfone. Libere o acesso ao microfone para este site.');
-      else if (e.error !== 'no-speech' && e.error !== 'aborted') setError(`Falha no reconhecimento de voz (${e.error}).`);
-    };
-    rec.onend = () => setListening(false);
-    recRef.current = rec;
-    setError(null);
-    rec.start();
-    setListening(true);
-  };
 
   const submit = async () => {
     const pergunta = question.trim();
@@ -338,7 +287,7 @@ export function AiReportsView({ catalog }: { catalog: CatalogData }) {
       setError('Escreva ou dite o que você quer saber.');
       return;
     }
-    recRef.current?.stop();
+    speech.stop();
     setError(null);
     setCurrent(null);
     try {
@@ -413,23 +362,23 @@ export function AiReportsView({ catalog }: { catalog: CatalogData }) {
             placeholder="Ex.: Quero um relatório das perdas de novembro por máquina e operador, com o que fazer para reduzir."
             className="w-full rounded-xl border border-slate-300 focus:border-teal-500 focus:ring-2 focus:ring-teal-100 outline-none p-3 pr-14 text-sm resize-y"
           />
-          {voice && (
+          {speech.supported && (
             <button
               type="button"
-              onClick={toggleVoice}
+              onClick={speech.toggle}
               disabled={!!busy}
-              title={listening ? 'Parar de ouvir' : 'Falar o pedido'}
-              aria-label={listening ? 'Parar de ouvir' : 'Falar o pedido'}
+              title={speech.listening ? 'Parar de ouvir' : 'Falar o pedido'}
+              aria-label={speech.listening ? 'Parar de ouvir' : 'Falar o pedido'}
               className={`absolute right-2 top-2 w-10 h-10 rounded-full inline-flex items-center justify-center cursor-pointer transition-colors ${
-                listening ? 'bg-red-600 text-white animate-pulse' : 'bg-slate-100 text-slate-600 hover:bg-teal-50 hover:text-teal-700'
+                speech.listening ? 'bg-red-600 text-white animate-pulse' : 'bg-slate-100 text-slate-600 hover:bg-teal-50 hover:text-teal-700'
               }`}
             >
-              {listening ? <MicOff className="w-5 h-5" /> : <Mic className="w-5 h-5" />}
+              {speech.listening ? <MicOff className="w-5 h-5" /> : <Mic className="w-5 h-5" />}
             </button>
           )}
         </div>
-        {listening && <div className="text-xs text-red-700 font-medium">Ouvindo… fale o pedido e toque no microfone para parar.</div>}
-        {!voice && <div className="text-xs text-slate-400">Comando de voz disponível no Chrome e no Edge.</div>}
+        {speech.listening && <div className="text-xs text-red-700 font-medium">Ouvindo… fale o pedido e toque no microfone para parar.</div>}
+        {!speech.supported && <div className="text-xs text-slate-400">Comando de voz disponível no Chrome e no Edge.</div>}
 
         <div className="flex flex-wrap gap-2">
           {SUGGESTIONS.map((s) => (

@@ -28,14 +28,54 @@ export interface AiReportContent {
   limitacoes: string[];
 }
 
+export interface FormulaProposal {
+  nome: string;
+  explicacao: string;
+  sql: string;
+  unidade: string;
+  casas_decimais: number;
+  meta_sugerida: number | null;
+  direcao: 'maior' | 'menor';
+  resultado_comentado: string;
+  caminho_para_meta: string[];
+  observacoes: string[];
+  resultado: FormulaResultRow[];
+}
+
+export interface FormulaResultRow {
+  valor: number | string | null;
+  rotulo?: string | null;
+}
+
+export interface CustomFormula {
+  id: string;
+  name: string;
+  request: string | null;
+  explanation: string;
+  sql: string;
+  unit: string;
+  decimals: number;
+  goal_value: number | null;
+  goal_direction: 'maior' | 'menor';
+  path_to_goal: string[];
+  notes: string[];
+  sort_order: number;
+  active: boolean;
+  ai_report_id: string | null;
+  created_by: string;
+  created_at: string;
+  updated_at: string;
+}
+
 export interface AiReportRow {
   id: string;
+  kind: 'relatorio' | 'formula';
   question: string;
   period_start: string | null;
   period_end: string | null;
   scope_label: string | null;
   status: 'gerando' | 'pronto' | 'erro';
-  report: AiReportContent | null;
+  report: (AiReportContent & Partial<FormulaProposal>) | null;
   error_message: string | null;
   model: string | null;
   queries: Array<{ motivo: string; sql: string; linhas: number | null; erro: string | null }>;
@@ -120,6 +160,7 @@ function db() {
 }
 
 export async function requestAiReport(payload: {
+  tipo?: 'relatorio' | 'formula';
   pergunta: string;
   periodo: { inicio: string; fim: string };
   escopo: string;
@@ -146,8 +187,8 @@ export async function getAiReport(id: string): Promise<AiReportRow | null> {
   return data as AiReportRow | null;
 }
 
-export async function listAiReports(limit = 30): Promise<AiReportRow[]> {
-  const { data, error } = await db().from('ai_reports').select('*').order('created_at', { ascending: false }).limit(limit);
+export async function listAiReports(kind: 'relatorio' | 'formula' = 'relatorio', limit = 30): Promise<AiReportRow[]> {
+  const { data, error } = await db().from('ai_reports').select('*').eq('kind', kind).order('created_at', { ascending: false }).limit(limit);
   if (error) throw new Error(error.message);
   return (data ?? []) as AiReportRow[];
 }
@@ -156,3 +197,64 @@ export async function deleteAiReport(id: string): Promise<void> {
   const { error } = await db().from('ai_reports').delete().eq('id', id);
   if (error) throw new Error(error.message);
 }
+
+/** Espera a IA terminar um pedido (consulta ai_reports a cada 3 s, até 8 min). */
+export async function waitAiReport(id: string, onProgress: (queries: number) => void): Promise<AiReportRow> {
+  const started = Date.now();
+  while (Date.now() - started < 8 * 60_000) {
+    await new Promise((r) => setTimeout(r, 3000));
+    const row = await getAiReport(id);
+    if (!row) throw new Error('O pedido sumiu do histórico.');
+    if (row.status === 'gerando') {
+      onProgress(row.queries?.length ?? 0);
+      continue;
+    }
+    if (row.status === 'erro') throw new Error(row.error_message || 'A IA não conseguiu concluir.');
+    return row;
+  }
+  throw new Error('A IA demorou demais. Veja no histórico daqui a pouco.');
+}
+
+// ---------- Fórmulas e Metas ----------
+
+export async function listFormulas(): Promise<CustomFormula[]> {
+  const { data, error } = await db().from('custom_formulas').select('*').eq('active', true).order('sort_order').order('created_at');
+  if (error) throw new Error(error.message);
+  return (data ?? []) as CustomFormula[];
+}
+
+export async function saveFormula(f: {
+  name: string;
+  request: string;
+  explanation: string;
+  sql: string;
+  unit: string;
+  decimals: number;
+  goal_value: number | null;
+  goal_direction: 'maior' | 'menor';
+  path_to_goal: string[];
+  notes: string[];
+  ai_report_id: string | null;
+}): Promise<void> {
+  const { error } = await db().from('custom_formulas').insert(f);
+  if (error) throw new Error(error.message);
+}
+
+export async function updateFormula(id: string, patch: Partial<Pick<CustomFormula, 'name' | 'goal_value' | 'goal_direction' | 'unit' | 'decimals'>>): Promise<void> {
+  const { error } = await db().from('custom_formulas').update({ ...patch, updated_at: new Date().toISOString() }).eq('id', id);
+  if (error) throw new Error(error.message);
+}
+
+export async function deleteFormula(id: string): Promise<void> {
+  const { error } = await db().from('custom_formulas').delete().eq('id', id);
+  if (error) throw new Error(error.message);
+}
+
+/** Calcula a fórmula no período (sem IA). */
+export async function calculateFormula(sql: string, period: { startDate: string; endDate: string }): Promise<FormulaResultRow[]> {
+  const { data, error } = await db().rpc('formula_calcular', { p_sql: sql, p_inicio: period.startDate, p_fim: period.endDate });
+  if (error) throw new Error(error.message);
+  return (data ?? []) as FormulaResultRow[];
+}
+
+export { goalStatus } from './formulaGoal';

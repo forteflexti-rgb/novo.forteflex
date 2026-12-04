@@ -15,6 +15,9 @@ import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2';
 declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void };
 
 const MODEL = Deno.env.get('IA_MODELO') || 'gemini-3.5-flash';
+// Plano gratuito: o gemini-3.5-flash aceita só 20 chamadas/dia e cada pedido gasta de 5 a 8.
+// Quando a cota de um modelo acaba (429), o pedido continua no próximo da lista.
+const MODELOS = [...new Set([MODEL, ...(Deno.env.get('IA_MODELOS_RESERVA') || 'gemini-3.5-flash-lite').split(',').map((m) => m.trim()).filter(Boolean)])];
 const MAX_TURNS = 12;
 const MAX_RESULT_CHARS = 40_000;
 
@@ -56,6 +59,15 @@ Padrões de ciclo PROVISÓRIOS (ritmo demonstrado) valem até a engenharia cadas
 IEO (Índice de Eficiência do Operador) só existe para a extrusora 101.
 
 ## Banco (PostgreSQL, esquema public; só SELECT)
+- PREFIRA a visão ia_maquina_dia (uma linha por máquina × dia, tudo em kg/minutos, já somado sem duplicar):
+  resource_id, maquina_codigo ('101'...), maquina, dia (date), kg_produzido, kg_perda, apontamentos,
+  minutos_apontados, minutos_parada, paradas, lancamentos_perda, ops, operadores.
+  Ex.: % de perda = 100 * sum(kg_perda) / nullif(sum(kg_produzido), 0).
+- REGRA CRÍTICA: nunca faça JOIN direto entre duas tabelas de fatos (production_events, production_records,
+  loss_events, downtime_records): as linhas se multiplicam e os totais saem errados. Agregue cada uma numa
+  subconsulta (GROUP BY) e só depois junte, ou use ia_maquina_dia.
+- Produção em kg = production_events.net_weight_kg (approved_quantity/produced_quantity de production_records
+  vêm na unidade do produto: mt, mil ou kg — não some unidades diferentes).
 - production_events: apontamentos do Iniflex. resource_id, product_id, order_id, shift_id, operator_name,
   production_date (date), started_at, ended_at, worked_minutes, quantity, unit (kg|mt|mil|un), net_weight_kg, source.
 - production_records: consolidado diário por recurso × turno × produto × OP. production_date, resource_id,
@@ -137,7 +149,46 @@ const TOOLS: FunctionDeclaration[] = [
   },
 ];
 
+const SYSTEM_FORMULA = `
+## MODO FÓRMULA (este pedido)
+O dono quer um CÁLCULO que vire um indicador salvo, com meta, recalculado sozinho depois (sem IA).
+1. Entenda o cálculo pedido. Explore o banco com consultar_banco se precisar.
+2. Escreva UMA consulta SELECT que devolve a coluna "valor" (número). Use ia_maquina_dia sempre que der. Se o cálculo for por item
+   (máquina, operador, produto, turno...), devolva também "rotulo" (texto), uma linha por item, ordenadas.
+   Use {{inicio}} e {{fim}} (já são date) para o período escolhido na tela; NUNCA fixe datas.
+   Pode usar current_date (ex.: dias que faltam no mês). Divisões com nullif(...,0). Arredonde no SQL.
+3. Antes de propor, CONFIRA a ordem de grandeza com uma consulta simples (ex.: total de kg e de perda do
+   período); se o resultado da fórmula não bater, ela está errada.
+4. Chame propor_formula. O sistema testa a consulta no período; se der erro, corrija e chame de novo.
+- Meta: use a meta que o dono disse. Se ele não disse, meta_sugerida = null (não invente);
+  em caminho_para_meta explique o que seria preciso para melhorar, com números reais do período.
+- "caminho_para_meta": passos concretos e calculados (ex.: "faltam 8.200 kg em 12 dias úteis = 683 kg/dia").
+- Explique a fórmula em palavras simples, como para o dono da fábrica (sem SQL).`;
+
+const TOOL_FORMULA: FunctionDeclaration = {
+  name: 'propor_formula',
+  description: 'Propõe a fórmula final. O sistema executa a consulta no período e devolve o resultado ou o erro.',
+  parametersJsonSchema: {
+    type: 'object',
+    properties: {
+      nome: { type: 'string', description: 'Nome curto do indicador (ex.: "kg por dia — extrusora 101").' },
+      explicacao: { type: 'string', description: 'A fórmula em palavras simples.' },
+      sql: { type: 'string', description: 'SELECT com coluna valor (e rotulo, se por item), usando {{inicio}} e {{fim}}.' },
+      unidade: { type: 'string', description: 'Ex.: kg, kg/h, %, min, OPs.' },
+      casas_decimais: { type: 'integer', minimum: 0, maximum: 4 },
+      meta_sugerida: { type: ['number', 'null'], description: 'Meta dita pelo dono; null se ele não disse.' },
+      direcao: { type: 'string', enum: ['maior', 'menor'], description: '"maior" se quanto maior melhor; "menor" se quanto menor melhor (perdas, paradas).' },
+      resultado_comentado: { type: 'string', description: 'O que o resultado no período mostra, em 1 a 3 frases.' },
+      caminho_para_meta: { type: 'array', items: { type: 'string' } },
+      observacoes: { type: 'array', items: { type: 'string' }, description: 'Ressalvas sobre os dados.' },
+    },
+    required: ['nome', 'explicacao', 'sql', 'unidade', 'casas_decimais', 'meta_sugerida', 'direcao', 'resultado_comentado', 'caminho_para_meta', 'observacoes'],
+    additionalProperties: false,
+  },
+};
+
 interface Pedido {
+  tipo?: 'relatorio' | 'formula';
   pergunta: string;
   periodo: { inicio: string; fim: string };
   escopo?: string;
@@ -146,6 +197,12 @@ interface Pedido {
 
 async function gerar(db: SupabaseClient, id: string, pedido: Pedido) {
   const ai = new GoogleGenAI({ apiKey: Deno.env.get('GEMINI_API_KEY') });
+  const formula = pedido.tipo === 'formula';
+  const tools = formula ? [TOOLS[0], TOOL_FORMULA] : TOOLS;
+  const finalTool = formula ? 'propor_formula' : 'entregar_relatorio';
+  let tentativasFormula = 0;
+  let modeloAtual = 0;
+  let sobrecarga = 0;
   const consultas: Array<{ motivo: string; sql: string; linhas: number | null; erro: string | null }> = [];
   let entrada = 0;
   let saida = 0;
@@ -161,18 +218,44 @@ async function gerar(db: SupabaseClient, id: string, pedido: Pedido) {
             `Hoje é ${new Date().toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' })}.\n\n` +
             `<indicadores>\n${JSON.stringify(pedido.indicadores ?? {})}\n</indicadores>`,
         },
-        { text: `Pedido do usuário:\n${pedido.pergunta}` },
+        { text: `${formula ? 'Cálculo pedido pelo dono' : 'Pedido do usuário'}:\n${pedido.pergunta}` },
       ],
     },
   ];
 
   try {
     for (let turno = 0; turno < MAX_TURNS; turno++) {
-      const resp = await ai.models.generateContent({
-        model: MODEL,
+      let resp;
+      try {
+        resp = await ai.models.generateContent({
+        model: MODELOS[modeloAtual],
         contents,
-        config: { systemInstruction: SYSTEM, tools: [{ functionDeclarations: TOOLS }], maxOutputTokens: 32000 },
-      });
+        config: { systemInstruction: formula ? SYSTEM + SYSTEM_FORMULA : SYSTEM, tools: [{ functionDeclarations: tools }], maxOutputTokens: 32000 },
+        });
+      } catch (e) {
+        const st = (e as { status?: number })?.status;
+        if ((st === 503 || st === 500) && sobrecarga < 3) {
+          sobrecarga++;
+          await new Promise((r) => setTimeout(r, 4000 * sobrecarga));
+          turno--;
+          continue;
+        }
+        if ((st === 429 || st === 503) && modeloAtual < MODELOS.length - 1) {
+          sobrecarga = 0;
+          modeloAtual++;
+          turno--;
+          // As assinaturas de raciocínio valem só para o modelo que as gerou; o Gemini aceita
+          // este valor documentado para pular a validação ao trocar de modelo no meio da conversa.
+          for (const c of contents) {
+            for (const part of c.parts ?? []) {
+              if (part.functionCall) part.thoughtSignature = 'skip_thought_signature_validator';
+              else delete part.thoughtSignature;
+            }
+          }
+          continue;
+        }
+        throw e;
+      }
       entrada += resp.usageMetadata?.promptTokenCount ?? 0;
       saida += (resp.usageMetadata?.candidatesTokenCount ?? 0) + (resp.usageMetadata?.thoughtsTokenCount ?? 0);
 
@@ -187,14 +270,38 @@ async function gerar(db: SupabaseClient, id: string, pedido: Pedido) {
       contents.push(cand.content);
       const chamadas = resp.functionCalls ?? [];
 
-      const entrega = chamadas.find((c) => c.name === 'entregar_relatorio');
+      const entrega = chamadas.find((c) => c.name === finalTool);
+      let relatorio: unknown = entrega?.args;
+      if (entrega && formula) {
+        // Testa a fórmula no período antes de entregar; erro volta para a IA corrigir.
+        const args = (entrega.args ?? {}) as { sql?: unknown };
+        const { data, error } = await db.rpc('formula_calcular', {
+          p_sql: typeof args.sql === 'string' ? args.sql : '',
+          p_inicio: pedido.periodo.inicio,
+          p_fim: pedido.periodo.fim,
+        });
+        const linhas = Array.isArray(data) ? (data as Array<Record<string, unknown>>) : [];
+        const semValor = !error && (linhas.length === 0 || !('valor' in linhas[0]));
+        consultas.push({ motivo: 'Teste da fórmula no período', sql: String(args.sql ?? ''), linhas: error ? null : linhas.length, erro: error?.message ?? null });
+        if ((error || semValor) && ++tentativasFormula < 4) {
+          const problema = error
+            ? `Erro do banco: ${error.message}`
+            : linhas.length === 0
+              ? 'A consulta não devolveu nenhuma linha no período. Ajuste (ex.: coalesce para 0) ou confira os filtros.'
+              : 'A consulta precisa devolver uma coluna chamada "valor".';
+          contents.push({ role: 'user', parts: [{ functionResponse: { id: entrega.id, name: entrega.name, response: { erro: problema } } }] });
+          continue;
+        }
+        if (error) throw new Error(`A IA não conseguiu montar uma fórmula válida: ${error.message}`);
+        relatorio = { ...(entrega.args as Record<string, unknown>), resultado: linhas };
+      }
       if (entrega) {
         await db
           .from('ai_reports')
           .update({
             status: 'pronto',
-            report: entrega.args,
-            model: resp.modelVersion ?? MODEL,
+            report: relatorio,
+            model: resp.modelVersion ?? MODELOS[modeloAtual],
             queries: consultas,
             input_tokens: entrada,
             output_tokens: saida,
@@ -205,7 +312,7 @@ async function gerar(db: SupabaseClient, id: string, pedido: Pedido) {
       }
 
       if (chamadas.length === 0) {
-        contents.push({ role: 'user', parts: [{ text: 'Entregue agora o relatório completo chamando a ferramenta entregar_relatorio.' }] });
+        contents.push({ role: 'user', parts: [{ text: `Conclua agora chamando a ferramenta ${finalTool}.` }] });
         continue;
       }
 
@@ -218,7 +325,10 @@ async function gerar(db: SupabaseClient, id: string, pedido: Pedido) {
           continue;
         }
         const motivo = typeof args.motivo === 'string' ? args.motivo : '';
-        const { data, error } = await db.rpc('ia_consulta', { p_sql: args.sql });
+        const sqlPeriodo = args.sql
+          .replace(/'?\{\{inicio\}\}'?(::date)?/g, `('${pedido.periodo.inicio}'::date)`)
+          .replace(/'?\{\{fim\}\}'?(::date)?/g, `('${pedido.periodo.fim}'::date)`);
+        const { data, error } = await db.rpc('ia_consulta', { p_sql: sqlPeriodo });
         if (error) {
           consultas.push({ motivo, sql: args.sql, linhas: null, erro: error.message });
           responder({ erro: `Erro do banco: ${error.message}` });
@@ -241,7 +351,8 @@ async function gerar(db: SupabaseClient, id: string, pedido: Pedido) {
     const status = (err as { status?: number })?.status;
     if (status === 400 && /API key/i.test(msg)) msg = 'Chave da API do Gemini inválida (segredo GEMINI_API_KEY no Supabase).';
     else if (status === 401 || status === 403) msg = 'Chave da API do Gemini sem permissão (segredo GEMINI_API_KEY no Supabase).';
-    else if (status === 429) msg = 'Limite de uso da API do Gemini atingido (plano gratuito). Tente de novo em alguns minutos.';
+    else if (status === 503) msg = 'O Gemini está sobrecarregado agora (alta demanda no Google). Tente de novo em alguns minutos.';
+    else if (status === 429) msg = 'Acabou a cota do Gemini no plano gratuito (limite por dia). Tente amanhã ou ative a cobrança da chave no Google AI Studio.';
     else if (status) msg = `Erro da API do Gemini (${status}): ${msg.slice(0, 300)}`;
     await db
       .from('ai_reports')
@@ -288,6 +399,7 @@ Deno.serve(async (req) => {
       period_start: pedido.periodo.inicio,
       period_end: pedido.periodo.fim,
       scope_label: pedido.escopo ?? null,
+      kind: pedido.tipo === 'formula' ? 'formula' : 'relatorio',
       model: MODEL,
     })
     .select('id')
