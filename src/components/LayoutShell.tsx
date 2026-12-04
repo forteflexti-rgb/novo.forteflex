@@ -61,6 +61,8 @@ interface NavItem {
   id: AppRoute;
   label: string;
   icon: React.ComponentType<{ className?: string }>;
+  /** Mostra a etiqueta "Novo" no menu (abas lançadas recentemente). */
+  isNew?: boolean;
 }
 
 interface NavGroup {
@@ -160,8 +162,8 @@ export function LayoutShell({ activeRoute, onNavigate, children }: LayoutShellPr
       (irog || isAdmin || ai) && {
         title: '8. Relatórios',
         items: [
-          ...(ai ? [{ id: 'ai-reports' as AppRoute, label: 'Relatórios com IA', icon: Sparkles }] : []),
-          ...(ai ? [{ id: 'ai-formulas' as AppRoute, label: 'Fórmulas e Metas', icon: Calculator }] : []),
+          ...(ai ? [{ id: 'ai-reports' as AppRoute, label: 'Relatórios com IA', icon: Sparkles, isNew: true }] : []),
+          ...(ai ? [{ id: 'ai-formulas' as AppRoute, label: 'Fórmulas e Metas', icon: Calculator, isNew: true }] : []),
           ...(isAdmin ? [{ id: 'admin-reports' as AppRoute, label: 'Relatórios', icon: FileSpreadsheet }] : []),
           ...(irog ? [{ id: 'admin-alerts' as AppRoute, label: 'Alertas e Auditoria', icon: BellRing }] : []),
           ...(isAdmin ? [{ id: 'admin-tv' as AppRoute, label: 'Modo TV / Projeção', icon: Tv }] : []),
@@ -247,6 +249,11 @@ export function LayoutShell({ activeRoute, onNavigate, children }: LayoutShellPr
                   >
                     <Icon className="w-4 h-4 shrink-0 text-teal-300" />
                     <span className="truncate">{item.label}</span>
+                    {item.isNew && (
+                      <span className="ml-auto shrink-0 rounded-full bg-amber-400 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-amber-950">
+                        Novo
+                      </span>
+                    )}
                   </button>
                 );
               })}
