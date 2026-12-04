@@ -9,7 +9,8 @@ import { useGlobalFilters } from '../../context/GlobalFiltersContext';
 import { scopedQueryFilters } from '../GlobalFilterBar';
 import { previousPeriod } from '../../lib/analytics/board';
 import { AiHistoryList } from './AiHistoryList';
-import { buildIndicatorPack, getAiReport, listAiReports, requestAiReport, type AiReportContent, type AiReportRow } from '../../lib/aiReports';
+import { ClarifyBox, answeredQuestion } from './ClarifyBox';
+import { buildIndicatorPack, listAiReports, requestAiReport, waitAiReport, type AiReportContent, type AiReportRow } from '../../lib/aiReports';
 
 const SUGGESTIONS = [
   'Faça um resumo executivo do período: IROG da fábrica, máquinas melhores e piores e o que mais puxou o resultado para baixo.',
@@ -282,8 +283,8 @@ export function AiReportsView({ catalog }: { catalog: CatalogData }) {
     loadHistory();
   }, [loadHistory]);
 
-  const submit = async () => {
-    const pergunta = question.trim();
+  const submit = async (answerTo?: { row: AiReportRow; answer: string }) => {
+    const pergunta = answerTo ? answeredQuestion(answerTo.row, answerTo.answer) : question.trim();
     if (pergunta.length < 5) {
       setError('Escreva ou dite o que você quer saber.');
       return;
@@ -301,27 +302,17 @@ export function AiReportsView({ catalog }: { catalog: CatalogData }) {
       ]);
       setBusy('Enviando para a IA…');
       const id = await requestAiReport({
+        anterior: answerTo?.row.id,
         pergunta,
         periodo: { inicio: q.startDate, fim: q.endDate },
         escopo: scopeLabel,
         indicadores: buildIndicatorPack(cur, before, q),
       });
-      const started = Date.now();
-      while (Date.now() - started < 8 * 60_000) {
-        await new Promise((r) => setTimeout(r, 3000));
-        const row = await getAiReport(id);
-        if (!row) break;
-        if (row.status === 'gerando') {
-          const n = row.queries?.length ?? 0;
-          setBusy(n ? `A IA está analisando os dados… (${n} consulta${n > 1 ? 's' : ''} ao banco)` : 'A IA está analisando os dados…');
-          continue;
-        }
-        if (row.status === 'erro') throw new Error(row.error_message || 'A IA não conseguiu gerar o relatório.');
-        setCurrent(row);
-        setQuestion('');
-        break;
-      }
-      if (Date.now() - started >= 8 * 60_000) throw new Error('O relatório demorou demais. Veja no histórico daqui a pouco.');
+      const row = await waitAiReport(id, (n) =>
+        setBusy(n ? `A IA está analisando os dados… (${n} consulta${n > 1 ? 's' : ''} ao banco)` : 'A IA está analisando os dados…'),
+      );
+      setCurrent(row);
+      if (row.status === 'pronto') setQuestion('');
     } catch (err: any) {
       setError(err.message || 'Erro ao gerar o relatório.');
     } finally {
@@ -390,7 +381,7 @@ export function AiReportsView({ catalog }: { catalog: CatalogData }) {
           <span className="text-[11px] text-slate-400">Ctrl+Enter envia · leva de 30 s a 2 min</span>
           <button
             type="button"
-            onClick={submit}
+            onClick={() => submit()}
             disabled={!!busy}
             className="min-h-[40px] px-4 py-2 rounded-lg bg-teal-600 hover:bg-teal-700 disabled:opacity-60 text-white text-sm font-semibold inline-flex items-center gap-2 cursor-pointer"
           >
@@ -413,7 +404,10 @@ export function AiReportsView({ catalog }: { catalog: CatalogData }) {
         </div>
       )}
 
-      {current?.report && <ReportView row={current} />}
+      {current?.status === 'pergunta' && (
+        <ClarifyBox row={current} busy={!!busy} onAnswer={(answer) => submit({ row: current, answer })} onCancel={() => setCurrent(null)} />
+      )}
+      {current?.status === 'pronto' && current.report && <ReportView row={current} />}
 
       <AiHistoryList
         title="Histórico de relatórios pedidos"

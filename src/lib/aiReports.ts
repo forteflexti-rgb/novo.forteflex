@@ -67,6 +67,12 @@ export interface CustomFormula {
   updated_at: string;
 }
 
+export interface AiClarification {
+  pergunta: string;
+  opcoes: string[];
+  motivo: string;
+}
+
 export interface AiReportRow {
   id: string;
   kind: 'relatorio' | 'formula';
@@ -74,8 +80,10 @@ export interface AiReportRow {
   period_start: string | null;
   period_end: string | null;
   scope_label: string | null;
-  status: 'gerando' | 'pronto' | 'erro';
-  report: (AiReportContent & Partial<FormulaProposal>) | null;
+  /** "pergunta": a IA ficou em dúvida e perguntou antes de calcular (report.pergunta / report.opcoes). */
+  status: 'gerando' | 'pronto' | 'erro' | 'pergunta';
+  parent_id?: string | null;
+  report: (AiReportContent & Partial<FormulaProposal> & Partial<AiClarification>) | null;
   error_message: string | null;
   model: string | null;
   queries: Array<{ motivo: string; sql: string; linhas: number | null; erro: string | null }>;
@@ -163,6 +171,8 @@ function db() {
 
 export async function requestAiReport(payload: {
   tipo?: 'relatorio' | 'formula';
+  /** Pedido anterior, quando este responde a uma pergunta da IA. */
+  anterior?: string;
   pergunta: string;
   periodo: { inicio: string; fim: string };
   escopo: string;

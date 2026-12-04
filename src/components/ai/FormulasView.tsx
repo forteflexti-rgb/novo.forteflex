@@ -4,6 +4,7 @@ import { useGlobalFilters } from '../../context/GlobalFiltersContext';
 import { scopedQueryFilters } from '../GlobalFilterBar';
 import { useSpeechInput } from './useSpeechInput';
 import { AiHistoryList } from './AiHistoryList';
+import { ClarifyBox, answeredQuestion } from './ClarifyBox';
 import {
   archiveFormula,
   calculateFormula,
@@ -27,6 +28,8 @@ const SUGGESTIONS = [
   'Produção média em kg por hora apontada da extrusora 101. Meta de 70 kg/h.',
   'Minutos de parada por máquina no período. Meta de no máximo 300 minutos por máquina.',
   'Total de kg produzidos no período pela fábrica. Meta de 95.000 kg por mês.',
+  'Aproveitamento do tempo programado de cada máquina (horas apontadas ÷ horas de turno). Meta de 85%.',
+  'Quero a eficiência de cada máquina. Meta de 80%.',
 ];
 
 const fmtDate = (d: string) => d.split('-').reverse().join('/');
@@ -361,8 +364,8 @@ export function FormulasView() {
     load();
   }, [load]);
 
-  const submit = async () => {
-    const pergunta = request.trim();
+  const submit = async (answerTo?: { row: AiReportRow; answer: string }) => {
+    const pergunta = answerTo ? answeredQuestion(answerTo.row, answerTo.answer) : request.trim();
     if (pergunta.length < 5) {
       setError('Escreva ou dite o cálculo que você quer.');
       return;
@@ -375,6 +378,7 @@ export function FormulasView() {
       setBusy('Enviando o pedido para a IA…');
       const id = await requestAiReport({
         tipo: 'formula',
+        anterior: answerTo?.row.id,
         pergunta,
         periodo: { inicio: period.startDate, fim: period.endDate },
         escopo: 'Fábrica inteira',
@@ -449,7 +453,7 @@ export function FormulasView() {
           <span className="text-[11px] text-slate-400">Ctrl+Enter envia · leva de 20 s a 2 min</span>
           <button
             type="button"
-            onClick={submit}
+            onClick={() => submit()}
             disabled={!!busy}
             className="min-h-[40px] px-4 py-2 rounded-lg bg-teal-600 hover:bg-teal-700 disabled:opacity-60 text-white text-sm font-semibold inline-flex items-center gap-2 cursor-pointer"
           >
@@ -476,7 +480,11 @@ export function FormulasView() {
         </div>
       )}
 
-      {proposal?.report && (
+      {proposal?.status === 'pergunta' && (
+        <ClarifyBox row={proposal} busy={!!busy} onAnswer={(answer) => submit({ row: proposal, answer })} onCancel={() => setProposal(null)} />
+      )}
+
+      {proposal?.status === 'pronto' && proposal.report && (
         <ProposalView
           row={proposal}
           onSaved={() => {
