@@ -83,6 +83,8 @@ export interface AiReportRow {
   output_tokens: number | null;
   created_at: string;
   finished_at: string | null;
+  /** Quem pediu (perfil). */
+  profiles?: { full_name: string | null } | null;
 }
 
 const r1 = (v: number | null | undefined) => (v === null || v === undefined ? null : Math.round(v * 10) / 10);
@@ -181,21 +183,19 @@ export async function requestAiReport(payload: {
   return (data as { id: string }).id;
 }
 
+const REPORT_COLUMNS = '*, profiles(full_name)';
+
 export async function getAiReport(id: string): Promise<AiReportRow | null> {
-  const { data, error } = await db().from('ai_reports').select('*').eq('id', id).maybeSingle();
+  const { data, error } = await db().from('ai_reports').select(REPORT_COLUMNS).eq('id', id).maybeSingle();
   if (error) throw new Error(error.message);
   return data as AiReportRow | null;
 }
 
-export async function listAiReports(kind: 'relatorio' | 'formula' = 'relatorio', limit = 30): Promise<AiReportRow[]> {
-  const { data, error } = await db().from('ai_reports').select('*').eq('kind', kind).order('created_at', { ascending: false }).limit(limit);
+/** Histórico permanente (não há exclusão): admin/TI/diretoria recebem os pedidos de todos. */
+export async function listAiReports(kind: 'relatorio' | 'formula' = 'relatorio', limit = 300): Promise<AiReportRow[]> {
+  const { data, error } = await db().from('ai_reports').select(REPORT_COLUMNS).eq('kind', kind).order('created_at', { ascending: false }).limit(limit);
   if (error) throw new Error(error.message);
   return (data ?? []) as AiReportRow[];
-}
-
-export async function deleteAiReport(id: string): Promise<void> {
-  const { error } = await db().from('ai_reports').delete().eq('id', id);
-  if (error) throw new Error(error.message);
 }
 
 /** Espera a IA terminar um pedido (consulta ai_reports a cada 3 s, até 8 min). */
@@ -245,9 +245,21 @@ export async function updateFormula(id: string, patch: Partial<Pick<CustomFormul
   if (error) throw new Error(error.message);
 }
 
-export async function deleteFormula(id: string): Promise<void> {
-  const { error } = await db().from('custom_formulas').delete().eq('id', id);
+/** Arquiva o indicador (sai da tela, mas continua salvo no banco com quem e quando arquivou). */
+export async function archiveFormula(id: string): Promise<void> {
+  const { data: auth } = await db().auth.getUser();
+  const { error } = await db()
+    .from('custom_formulas')
+    .update({ active: false, archived_at: new Date().toISOString(), archived_by: auth.user?.id ?? null })
+    .eq('id', id);
   if (error) throw new Error(error.message);
+}
+
+/** Ids dos pedidos de cálculo que viraram indicador (inclusive arquivados). */
+export async function listSavedFormulaRequestIds(): Promise<Set<string>> {
+  const { data, error } = await db().from('custom_formulas').select('ai_report_id, active').not('ai_report_id', 'is', null);
+  if (error) throw new Error(error.message);
+  return new Set((data ?? []).map((r: { ai_report_id: string }) => r.ai_report_id));
 }
 
 /** Calcula a fórmula no período (sem IA). */

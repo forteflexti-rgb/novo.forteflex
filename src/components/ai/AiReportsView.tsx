@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { AlertCircle, ArrowDownRight, ArrowUpRight, Database, FileDown, Loader2, Mic, MicOff, Minus, Send, Sparkles, Trash2 } from 'lucide-react';
+import { AlertCircle, ArrowDownRight, ArrowUpRight, Database, FileDown, Loader2, Mic, MicOff, Minus, Send, Sparkles } from 'lucide-react';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { api } from '../../lib/api';
@@ -8,7 +8,8 @@ import { useSpeechInput } from './useSpeechInput';
 import { useGlobalFilters } from '../../context/GlobalFiltersContext';
 import { scopedQueryFilters } from '../GlobalFilterBar';
 import { previousPeriod } from '../../lib/analytics/board';
-import { buildIndicatorPack, deleteAiReport, getAiReport, listAiReports, requestAiReport, type AiReportContent, type AiReportRow } from '../../lib/aiReports';
+import { AiHistoryList } from './AiHistoryList';
+import { buildIndicatorPack, getAiReport, listAiReports, requestAiReport, type AiReportContent, type AiReportRow } from '../../lib/aiReports';
 
 const SUGGESTIONS = [
   'Faça um resumo executivo do período: IROG da fábrica, máquinas melhores e piores e o que mais puxou o resultado para baixo.',
@@ -329,16 +330,6 @@ export function AiReportsView({ catalog }: { catalog: CatalogData }) {
     }
   };
 
-  const remove = async (id: string) => {
-    try {
-      await deleteAiReport(id);
-      if (current?.id === id) setCurrent(null);
-      loadHistory();
-    } catch (err: any) {
-      setError(err.message);
-    }
-  };
-
   return (
     <div className="space-y-6">
       <section className="bg-white border border-slate-200 rounded-xl p-5 space-y-3">
@@ -424,44 +415,14 @@ export function AiReportsView({ catalog }: { catalog: CatalogData }) {
 
       {current?.report && <ReportView row={current} />}
 
-      <section className="bg-white border border-slate-200 rounded-xl">
-        <h3 className="px-5 py-3 border-b border-slate-100 font-display font-bold text-[#0f2544] text-sm">Relatórios anteriores</h3>
-        {history.length === 0 ? (
-          <p className="px-5 py-4 text-sm text-slate-500">Nenhum relatório ainda.</p>
-        ) : (
-          <ul className="divide-y divide-slate-100">
-            {history.map((h) => (
-              <li key={h.id} className="px-5 py-3 flex items-start gap-3">
-                <button
-                  type="button"
-                  disabled={h.status !== 'pronto'}
-                  onClick={() => {
-                    setCurrent(h);
-                    window.scrollTo({ top: 0, behavior: 'smooth' });
-                  }}
-                  className="flex-1 min-w-0 text-left cursor-pointer disabled:cursor-default"
-                >
-                  <div className="text-sm font-medium text-slate-800 truncate">{h.report?.titulo || h.question}</div>
-                  <div className="text-xs text-slate-500 truncate">
-                    {fmtDateTime(h.created_at)} · {fmtDate(h.period_start)} a {fmtDate(h.period_end)} · {h.scope_label || 'Fábrica inteira'}
-                    {h.status === 'gerando' && ' · gerando…'}
-                    {h.status === 'erro' && <span className="text-red-700"> · erro: {h.error_message}</span>}
-                  </div>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => remove(h.id)}
-                  title="Excluir"
-                  aria-label="Excluir relatório"
-                  className="p-1.5 rounded-md text-slate-400 hover:text-red-600 hover:bg-red-50 cursor-pointer"
-                >
-                  <Trash2 className="w-4 h-4" />
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+      <AiHistoryList
+        title="Histórico de relatórios pedidos"
+        rows={history}
+        onOpen={(h) => {
+          setCurrent(h);
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }}
+      />
     </div>
   );
 }

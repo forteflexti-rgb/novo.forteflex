@@ -1,11 +1,14 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { AlertCircle, Calculator, CheckCircle2, ChevronDown, ChevronUp, Loader2, Mic, MicOff, Save, Sparkles, Target, Trash2, X } from 'lucide-react';
+import { AlertCircle, Calculator, CheckCircle2, ChevronDown, ChevronUp, Loader2, Mic, MicOff, Save, Sparkles, Target, Archive, X } from 'lucide-react';
 import { useGlobalFilters } from '../../context/GlobalFiltersContext';
 import { scopedQueryFilters } from '../GlobalFilterBar';
 import { useSpeechInput } from './useSpeechInput';
+import { AiHistoryList } from './AiHistoryList';
 import {
+  archiveFormula,
   calculateFormula,
-  deleteFormula,
+  listAiReports,
+  listSavedFormulaRequestIds,
   goalStatus,
   listFormulas,
   requestAiReport,
@@ -163,9 +166,9 @@ function FormulaCard({ f, period, onChanged, onError }: { f: CustomFormula; peri
   };
 
   const remove = async () => {
-    if (!window.confirm(`Excluir o indicador "${f.name}"?`)) return;
+    if (!window.confirm(`Arquivar o indicador "${f.name}"? Ele sai da tela, mas continua salvo no histórico.`)) return;
     try {
-      await deleteFormula(f.id);
+      await archiveFormula(f.id);
       onChanged();
     } catch (e: any) {
       onError(e.message);
@@ -176,8 +179,8 @@ function FormulaCard({ f, period, onChanged, onError }: { f: CustomFormula; peri
     <article className="bg-white border border-slate-200 rounded-xl p-4 space-y-3 flex flex-col">
       <header className="flex items-start justify-between gap-2">
         <h3 className="font-display font-bold text-[#0f2544] leading-snug">{f.name}</h3>
-        <button type="button" onClick={remove} title="Excluir" aria-label="Excluir indicador" className="p-1 rounded-md text-slate-400 hover:text-red-600 hover:bg-red-50 cursor-pointer">
-          <Trash2 className="w-4 h-4" />
+        <button type="button" onClick={remove} title="Arquivar" aria-label="Arquivar indicador" className="p-1 rounded-md text-slate-400 hover:text-red-600 hover:bg-red-50 cursor-pointer">
+          <Archive className="w-4 h-4" />
         </button>
       </header>
 
@@ -339,11 +342,16 @@ export function FormulasView() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [proposal, setProposal] = useState<AiReportRow | null>(null);
+  const [history, setHistory] = useState<AiReportRow[]>([]);
+  const [savedIds, setSavedIds] = useState<Set<string>>(new Set());
   const speech = useSpeechInput(request, setRequest, setError);
 
   const load = useCallback(async () => {
     try {
-      setFormulas(await listFormulas());
+      const [f, h, s] = await Promise.all([listFormulas(), listAiReports('formula'), listSavedFormulaRequestIds()]);
+      setFormulas(f);
+      setHistory(h);
+      setSavedIds(s);
     } catch (e: any) {
       setError(e.message);
     }
@@ -380,6 +388,7 @@ export function FormulasView() {
       setError(e.message || 'Erro ao montar a fórmula.');
     } finally {
       setBusy(null);
+      load();
     }
   };
 
@@ -500,6 +509,17 @@ export function FormulasView() {
           </div>
         )}
       </section>
+
+      <AiHistoryList
+        title="Histórico de cálculos pedidos"
+        rows={history}
+        onOpen={(h) => {
+          setNotice(null);
+          setProposal(h);
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }}
+        badge={(h) => (savedIds.has(h.id) ? 'salvo como indicador' : null)}
+      />
     </div>
   );
 }
