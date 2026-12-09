@@ -3,6 +3,7 @@ import { AlertTriangle, Calculator, Clock, Layers, PackageCheck, PauseCircle, Re
 import { CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { api } from '../../lib/api';
 import { fmtMin, fmtNum, type ResourcePanel } from '../../lib/irog/resourcePanel';
+import { MachineCard } from './MachineCard';
 
 /**
  * Painel do Recurso — modelo de tela inspirado no Autoflex, com as regras e os nomes do IROG ForteFlex.
@@ -123,7 +124,9 @@ export function ResourcePanelView() {
     <div className="space-y-5">
       {error && <div role="alert" className="p-3 rounded-xl bg-red-50 border border-red-200 text-sm text-red-800">{error}</div>}
 
-      {/* ---------- faixa principal: turno e indicadores ---------- */}
+      {/* ---------- cartão da máquina + faixa principal (turno e indicadores) ---------- */}
+      <div className="grid gap-5 lg:grid-cols-[340px_minmax(0,1fr)] items-stretch">
+      {p && <MachineCard panel={p} />}
       <section className="relative overflow-hidden rounded-3xl bg-[#08162b] text-white p-5 md:p-7 shadow-xl">
         <div className="pointer-events-none absolute inset-0 opacity-40" style={{ backgroundImage: 'radial-gradient(circle at 85% 0%, rgba(45,212,191,.25), transparent 45%), radial-gradient(circle at 0% 100%, rgba(56,189,248,.18), transparent 40%)' }} />
         <div className="relative flex flex-wrap items-start justify-between gap-4">
@@ -178,16 +181,22 @@ export function ResourcePanelView() {
         )}
 
         {p && (
-          <div className="relative mt-6 grid gap-6 lg:grid-cols-[auto_minmax(0,1fr)] items-center">
-            <div className="flex items-center gap-5">
+          <div className="relative mt-6 grid gap-6 2xl:grid-cols-[auto_minmax(0,1fr)] items-center">
+            <div className="flex flex-wrap sm:flex-nowrap items-center gap-5">
               <Ring value={p.irog} size={196} stroke={16} color={colorFor(p.irog, target, '#2dd4bf')}>
                 <div className="text-[11px] uppercase tracking-wide text-teal-200 font-semibold">IROG do turno</div>
                 <div className="font-mono font-semibold text-5xl leading-none mt-1">{p.irog === null ? '—' : fmtNum(p.irog * 100, 1)}<span className="text-2xl">{p.irog === null ? '' : '%'}</span></div>
                 <div className="text-[11px] text-slate-300 mt-1">{p.shift.running && !p.shift.waitingData ? `até ${hhmm(p.shift.measuredUntil)}` : 'OEE no Autoflex'}</div>
               </Ring>
-              <div className="space-y-2 text-sm">
-                <div className="rounded-xl bg-white/5 border border-white/10 px-3 py-2"><div className="text-slate-300 text-xs">IROG do dia {ddmm(p.shift.date)}</div><div className="font-mono text-xl font-semibold">{pct(day?.irog ?? null)}</div></div>
-                <div className="rounded-xl bg-white/5 border border-white/10 px-3 py-2"><div className="text-slate-300 text-xs">Meta da máquina</div><div className="font-mono text-xl font-semibold">{target === null ? 'sem meta' : pct(target)}</div></div>
+              <div className="grid grid-cols-2 gap-2 text-sm flex-1 min-w-0">
+                {[
+                  [`IROG do dia ${ddmm(p.shift.date)}`, day ? pct(day.irog) : 'dia em aberto'],
+                  ['Meta da máquina', target === null ? 'sem meta' : pct(target)],
+                  ['Produzido no turno', `${fmtNum(p.shiftKg, 0)} kg`],
+                  ['Ritmo do turno', p.workedMinutes > 0 ? `${fmtNum(p.shiftKg / (p.workedMinutes / 60))} kg/h` : '—'],
+                ].map(([l, v]) => (
+                  <div key={l} className="rounded-xl bg-white/5 border border-white/10 px-3 py-2 min-w-0"><div className="text-slate-300 text-xs truncate">{l}</div><div className="font-mono text-xl font-semibold truncate">{v}</div></div>
+                ))}
               </div>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -216,6 +225,7 @@ export function ResourcePanelView() {
           {target === null ? ' Sem meta cadastrada para a máquina: as cores não indicam bom ou ruim.' : ''}
         </p>
       </section>
+      </div>
 
       {p && p.warnings.length > 0 && (
         <div className="rounded-2xl border border-amber-300 bg-amber-50 p-4 space-y-1.5">

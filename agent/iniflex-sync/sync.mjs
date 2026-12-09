@@ -29,6 +29,7 @@ const COMMANDS = {
   motivos: 'EXP_MOTIVO_PARADA_V1',
   produtos: 'EXP_PRODUTOS_V1',
   ops: 'EXP_ORDEM_PRODUCAO_V1',
+  pedidos: 'EXP_PEDIDO_V1',
 };
 // Resposta do Iniflex quando o comando não está liberado no grupo da PINT002
 const NOT_ENABLED = /Não foi passado o comando a ser executado/i;
@@ -61,6 +62,7 @@ const cfg = {
   removeMissing: /^(sim|true|1)$/i.test(env.REMOVER_APAGADOS || ''),
   commit: /^(sim|true|1)$/i.test(env.GRAVAR || ''),
   // Máquinas cuja fila de OPs (aprovadas e em produção) é sincronizada a cada execução
+  customerDays: Number(env.CLIENTES_DIAS || 7),
   opResources: (env.OP_RECURSOS || '101').split(',').map((s) => s.trim()).filter(Boolean),
 };
 if (!cfg.token && cfg.tokenFile && fs.existsSync(cfg.tokenFile)) {
@@ -298,6 +300,8 @@ async function syncRange(start, end) {
 
   // OPs: fila das máquinas configuradas + todas as OPs citadas nos apontamentos do período
   failures += await syncOrders(opNumbers, start, end);
+  // cliente das OPs: pedidos dos últimos dias (OP nova vem de pedido recente)
+  failures += await syncCustomers(addDays(end, -cfg.customerDays), end);
 
   log(failures ? `Concluído com ${failures} falha(s).` : 'Concluído.');
   return failures;
@@ -342,6 +346,46 @@ async function syncOrders(opNumbers, start, end) {
     if (e.notEnabled) { log('  OPs: comando não liberado na PINT002'); return 0; }
     log('  OPs: FALHA —', e.message);
     await logFailure(COMMANDS.ops, start, end, e);
+    return 1;
+  }
+}
+
+/**
+ * Cliente das OPs (EXP_PEDIDO_V1): o filtro data_pedido é de UM dia (sem ele a consulta não termina),
+ * então lê dia a dia. Do pedido só vão número, código e nome do cliente — preços, financeiro e
+ * vendedor não saem da fábrica. O Supabase liga pedido → OP (iniflex_ingest_customers).
+ */
+async function syncCustomers(start, end) {
+  const days = daysBetween(start, end);
+  const out = [];
+  try {
+    for (const day of days) {
+      const rows = await iniflex(COMMANDS.pedidos, { data_pedido: fmtIniflex(day) });
+      for (const x of rows) {
+        if (x.pedido_erp == null) continue;
+        out.push({ pedido: x.pedido_erp, codigo_cliente: x.codigo_cliente ?? null, nome_cliente: x.nome_cliente ?? null });
+      }
+      if (days.length > 15) await new Promise((r) => setTimeout(r, 1500)); // carga longa: não estourar o limite por hora
+    }
+    if (!cfg.commit) {
+      const outDir = path.join(DIR, 'saida');
+      fs.mkdirSync(outDir, { recursive: true });
+      fs.writeFileSync(path.join(outDir, `${COMMANDS.pedidos}_${start}_${end}.json`), JSON.stringify(out, null, 2));
+      log(`  clientes: ${out.length} pedido(s) de ${start} a ${end} → ./saida`);
+      return 0;
+    }
+    let ops = 0;
+    for (let i = 0; i < out.length; i += 200) {
+      const r = await rpc('iniflex_ingest_customers', { p_agent_id: cfg.agentId, p_secret: cfg.agentSecret, p_empresa: cfg.empresa, p_records: out.slice(i, i + 200) });
+      ops += Number(r?.ops_atualizadas ?? 0);
+    }
+    if (out.length === 0) await rpc('iniflex_ingest_customers', { p_agent_id: cfg.agentId, p_secret: cfg.agentSecret, p_empresa: cfg.empresa, p_records: [] });
+    log(`  clientes: ${out.length} pedido(s) de ${start} a ${end}, ${ops} OP(s) com cliente atualizado`);
+    return 0;
+  } catch (e) {
+    if (e.notEnabled) { log('  clientes: comando EXP_PEDIDO_V1 não liberado na PINT002'); return 0; }
+    log('  clientes: FALHA —', e.message);
+    await logFailure(COMMANDS.pedidos, start, end, e);
     return 1;
   }
 }
@@ -438,6 +482,14 @@ try {
     }
     checkConfig({ needSupabase: cfg.commit });
     process.exitCode = (await syncOrdersOnly(a1, a2)) ? 1 : 0;
+  } else if (cmd === 'clientes') {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(a1 || '') || !/^\d{4}-\d{2}-\d{2}$/.test(a2 || '')) {
+      console.error('Uso: node sync.mjs clientes AAAA-MM-DD AAAA-MM-DD');
+      process.exit(2);
+    }
+    checkConfig({ needSupabase: cfg.commit });
+    log(`Clientes das OPs de ${a1} a ${a2} — ${cfg.commit ? 'GRAVANDO no Supabase' : 'PRÉVIA (nada é gravado)'}`);
+    process.exitCode = (await syncCustomers(a1, a2)) ? 1 : 0;
   } else if (cmd === 'rodar') {
     checkConfig({ needSupabase: cfg.commit });
     log(`Agente em execução contínua a cada ${cfg.intervalMinutes} min. Ctrl+C para parar.`);
@@ -447,7 +499,7 @@ try {
       await new Promise((r) => setTimeout(r, cfg.intervalMinutes * 60_000));
     }
   } else {
-    console.error('Comandos: testar | uma-vez | carga INICIO FIM | ops INICIO FIM | rodar');
+    console.error('Comandos: testar | uma-vez | carga INICIO FIM | ops INICIO FIM | clientes INICIO FIM | rodar');
     process.exit(2);
   }
 } catch (e) {

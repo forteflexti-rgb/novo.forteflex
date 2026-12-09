@@ -393,11 +393,13 @@ export async function getResourcePanel(params: { resourceId?: string; shiftKey?:
   const numbersInData = orderIdsInData.map((id) => numberById.get(id)).filter((x): x is string => !!x);
   const opRows = await fetchAll<any>(
     'production_order_operations',
-    'order_number,planned_quantity,planned_weight_kg,planned_minutes,scheduled_start,scheduled_end,actual_start,actual_end,status,status_label',
+    'order_number,step_code,planned_quantity,planned_weight_kg,planned_minutes,scheduled_start,scheduled_end,actual_start,actual_end,status,status_label',
     (q: any) => q.eq('resource_id', resourceId).or(`status.in.(F,P)${numbersInData.length ? `,order_number.in.(${numbersInData.join(',')})` : ''}`),
   );
   const numbers = [...new Set(opRows.map((o) => o.order_number as string))];
-  const orderRows = numbers.length ? await fetchAll<any>('production_orders', 'id,order_number,product_id,due_date', (q: any) => q.in('order_number', numbers)) : [];
+  const orderRows = numbers.length ? await fetchAll<any>('production_orders', 'id,order_number,product_id,due_date,customer_code,customer_name', (q: any) => q.in('order_number', numbers)) : [];
+  const steps = await fetchAll<any>('process_steps', 'code,name').catch(() => [] as any[]);
+  const stepName = new Map(steps.map((x: any) => [String(x.code), String(x.name)]));
   const orderIds = orderRows.map((o) => o.id as string);
   const [opEvents, opLosses] = orderIds.length
     ? await Promise.all([
@@ -421,6 +423,9 @@ export async function getResourcePanel(params: { resourceId?: string; shiftKey?:
       produced_kg: evs.reduce((s, e) => s + Number(e.net_weight_kg ?? 0), 0),
       loss_kg: opLosses.filter((l) => idSet.has(l.order_id)).reduce((s, l) => s + Number(l.weight_kg ?? 0), 0),
       unit: evs[0]?.unit ?? null,
+      customer_code: rows.find((r) => r.customer_code)?.customer_code ?? null,
+      customer_name: rows.find((r) => r.customer_name)?.customer_name ?? null,
+      step_label: o.step_code ? `${o.step_code}-${stepName.get(String(o.step_code)) ?? ''}`.replace(/-$/, '') : null,
     };
   });
 

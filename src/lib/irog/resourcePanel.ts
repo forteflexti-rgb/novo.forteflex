@@ -37,6 +37,10 @@ export interface PanelOrderDetail {
   produced_kg: number;
   loss_kg: number;
   unit: string | null;
+  /** Cliente do pedido da OP (EXP_PEDIDO_V1) e etapa da OP nesta máquina. */
+  customer_code?: number | null;
+  customer_name?: string | null;
+  step_label?: string | null;
 }
 
 export interface PanelSlice {
@@ -90,7 +94,16 @@ export interface ResourcePanel {
   unrecordedMinutes: number;
   /** Último apontamento encerrado desta máquina (ms) — o painel só vê apontamentos encerrados. */
   lastRecordEndMs: number | null;
-  order: { role: 'running' | 'last' | 'next'; detail: PanelOrderDetail; targetKgPerHour: number | null; realKgPerHour: number | null } | null;
+  order: {
+    role: 'running' | 'last' | 'next';
+    detail: PanelOrderDetail;
+    targetKgPerHour: number | null;
+    /** Média da OP: kg ÷ horas apontadas dela nesta máquina. */
+    realKgPerHour: number | null;
+    /** Ritmo e operador do último apontamento encerrado da OP. */
+    lastKgPerHour: number | null;
+    lastOperator: string | null;
+  } | null;
   warnings: string[];
 }
 
@@ -201,13 +214,13 @@ export function buildResourcePanel(
   // turno em andamento e a última OP já encerrada no Iniflex: mostra a próxima da fila
   if (lastSlice && lastDetail && !(running && lastDetail.status === 'E' && orders.some((x) => x.status === 'F' || x.status === 'P'))) {
     const stillRunning = running && lastDetail.status !== 'E';
-    order = { role: stillRunning ? 'running' : 'last', detail: lastDetail, targetKgPerHour: lastSlice.targetKgPerHour, realKgPerHour: null };
+    order = { role: stillRunning ? 'running' : 'last', detail: lastDetail, targetKgPerHour: lastSlice.targetKgPerHour, realKgPerHour: null, lastKgPerHour: null, lastOperator: null };
   } else if (running) {
     const queue = orders
       .filter((o) => o.status === 'F' || o.status === 'P')
       .sort((x, y) => Date.parse(x.scheduled_start ?? '9999') - Date.parse(y.scheduled_start ?? '9999'));
     const next = queue.find((o) => o.scheduled_end && Date.parse(o.scheduled_end) > now) ?? queue[0];
-    if (next) order = { role: 'next', detail: next, targetKgPerHour: opRateKgPerHour(ops, next.order_number, resourceId), realKgPerHour: null };
+    if (next) order = { role: 'next', detail: next, targetKgPerHour: opRateKgPerHour(ops, next.order_number, resourceId), realKgPerHour: null, lastKgPerHour: null, lastOperator: null };
   }
   if (order) {
     const d = order.detail;
@@ -217,6 +230,13 @@ export function buildResourcePanel(
     const opIv = valid.filter(({ e }) => e.order_id && orderNumber.get(e.order_id) === d.order_number).map(({ s: a, f: b }) => [a, b] as [number, number]);
     const h = opIv.length ? unionMinutes(opIv, Math.min(...opIv.map((x) => x[0])), Math.max(...opIv.map((x) => x[1]))) / 60 : 0;
     const kgLoaded = valid.filter(({ e }) => e.order_id && orderNumber.get(e.order_id) === d.order_number).reduce((acc, { e }) => acc + Number(e.net_weight_kg ?? 0), 0);
+    const lastOfOrder = valid
+      .filter(({ e, f: b }) => e.order_id && orderNumber.get(e.order_id) === d.order_number && b <= now)
+      .sort((x, y) => y.f - x.f)[0];
+    if (lastOfOrder) {
+      order.lastKgPerHour = Number(lastOfOrder.e.net_weight_kg ?? 0) / ((lastOfOrder.f - lastOfOrder.s) / 3600000);
+      order.lastOperator = lastOfOrder.e.operator_name?.trim() || null;
+    }
     order.realKgPerHour = h > 0 ? kgLoaded / h : s && f && f > s && d.produced_kg > 0 ? d.produced_kg / ((f - s) / 3600000) : null;
   }
 

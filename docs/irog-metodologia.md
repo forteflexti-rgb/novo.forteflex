@@ -224,3 +224,16 @@ Tela "Painel do Recurso" (menu Máquinas). Código: `src/lib/irog/resourcePanel.
 
 OP mostrada: a do último apontamento do turno; se ela já foi encerrada no Iniflex e o turno está em andamento, a próxima da fila
 (status F/P com fim programado depois de agora). Sem meta cadastrada para a máquina, as cores não indicam bom ou ruim.
+
+### Cartão da máquina e cliente da OP (09/12/2026)
+
+No topo do Painel do Recurso há o **cartão da máquina**, no formato do monitor usado no mesmo equipamento em outra fábrica:
+IROG do turno, situação, OP, produto, **cliente**, velocímetro da média da OP contra a meta da OP (marcas em 25/50/75/100% da
+meta, cores relativas a ela), média da OP, último apontamento, programado × produzido, operador, etapa e o andamento da OP.
+
+- "Atual" e "Ativo há hh:mm:ss" do monitor original exigem dado ao vivo. O Iniflex só envia apontamento encerrado, então o
+  cartão mostra o **último apontamento** (kg/h) e **há quanto tempo** ele terminou (verde até 60 min, amarelo depois).
+- Cliente: OP (`EXP_ORDEM_PRODUCAO_V1` → `pedidos[0].pedido`) → pedido (`EXP_PEDIDO_V1` → `codigo_cliente`, `nome_cliente`).
+  O filtro `data_pedido` é de um dia só, então o agente lê dia a dia (últimos 7 dias a cada execução; carga com
+  `node sync.mjs clientes INICIO FIM`). Só número do pedido, código e nome do cliente são gravados
+  (`iniflex_order_customers`, `production_orders.customer_code/customer_name`). Migration `20261209b_fase4d_cliente_da_op.sql`.
