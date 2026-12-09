@@ -37,7 +37,7 @@ const data: any = {
 };
 const order: PanelOrderDetail = {
   order_number: '11569', product_name: 'Bobina', due_date: '2026-12-18', planned_quantity: 20502.9, planned_weight_kg: 570, planned_minutes: 302,
-  scheduled_start: null, scheduled_end: null, actual_start: iso('2026-12-08', '11:00'), actual_end: null, status: 'P', status_label: null,
+  scheduled_start: null, scheduled_end: null, actual_start: iso('2026-12-08', '11:00'), actual_end: iso('2026-12-08', '20:15'), status: 'P', status_label: null,
   produced_quantity: 0, produced_kg: 562.9, loss_kg: 15.9, unit: 'mt',
 };
 const NOW = Date.parse(iso('2026-12-08', '22:00'));
@@ -75,4 +75,23 @@ test('turno em andamento: mede só até o último apontamento encerrado', () => 
   assert.equal(p.shift.running, true);
   assert.equal(Math.round(p.shift.elapsedMinutes), 350); // 06:00–11:50
   close(p.availability, 1);
+});
+
+test('apontamento aberto no Iniflex (OP com início e sem fim): ativo desde o início, OP em andamento, fora dos indicadores', () => {
+  const aberta: PanelOrderDetail = { ...order, order_number: '11515', actual_start: iso('2026-12-09', '11:26'), actual_end: null, produced_kg: 0 };
+  const p = buildResourcePanel(data, [order, aberta], 'r1', { nowMs: Date.parse(iso('2026-12-09', '12:00')) })!;
+  assert.equal(p.live?.orderNumber, '11515');
+  assert.equal(p.live?.sinceMs, Date.parse(iso('2026-12-09', '11:26')));
+  assert.equal(p.order?.role, 'running');
+  assert.equal(p.order?.detail.order_number, '11515');
+  assert.equal(p.availability, null); // ainda sem apontamento encerrado no turno
+  assert.ok(p.warnings.some((w) => w.includes('em produção desde 11:26')));
+  // aberto há mais de 24 h: não é ao vivo, vira aviso de apontamento esquecido
+  const velha = { ...aberta, actual_start: iso('2026-12-08', '05:00') };
+  const q = buildResourcePanel(data, [order, velha], 'r1', { nowMs: Date.parse(iso('2026-12-09', '12:00')) })!;
+  assert.equal(q.live, null);
+  assert.ok(q.warnings.some((w) => w.includes('esquecido')));
+  // turno encerrado: nunca ao vivo
+  const r = buildResourcePanel(data, [order, aberta], 'r1', { shiftKey: 'r1|2026-12-08|T1', nowMs: Date.parse(iso('2026-12-09', '12:00')) })!;
+  assert.equal(r.live, null);
 });

@@ -94,6 +94,13 @@ export interface ResourcePanel {
   unrecordedMinutes: number;
   /** Último apontamento encerrado desta máquina (ms) — o painel só vê apontamentos encerrados. */
   lastRecordEndMs: number | null;
+  /**
+   * Apontamento ABERTO agora no Iniflex: a OP desta máquina com início e sem fim (EXP_ORDEM_PRODUCAO_V1,
+   * data_hora_ini/data_hora_fim do recurso). Só existe quando o operador inicia o apontamento no começo.
+   * "Desde" = o mais recente entre o início da OP na máquina e o fim do último apontamento encerrado dela.
+   * Não entra nos indicadores (sem kg ainda): entra quando o apontamento for encerrado.
+   */
+  live: { orderNumber: string; sinceMs: number } | null;
   order: {
     role: 'running' | 'last' | 'next';
     detail: PanelOrderDetail;
@@ -206,13 +213,29 @@ export function buildResourcePanel(
 
   const lastRecordEndMs = lastEnd || null;
 
+  // apontamento aberto no Iniflex (só no turno em andamento; aberto há mais de 24 h = esquecido, vira aviso)
+  const openOps = running
+    ? orders
+        .filter((o) => o.actual_start && !o.actual_end && o.status !== 'E' && Date.parse(o.actual_start) <= now)
+        .sort((x, y) => Date.parse(y.actual_start!) - Date.parse(x.actual_start!))
+    : [];
+  const staleOpen = openOps.filter((o) => now - Date.parse(o.actual_start!) > 24 * 3600000);
+  const liveOp = openOps.find((o) => now - Date.parse(o.actual_start!) <= 24 * 3600000) ?? null;
+  let live: ResourcePanel['live'] = null;
+  if (liveOp) {
+    const lastOfOp = Math.max(0, ...valid.filter(({ e }) => e.order_id && orderNumber.get(e.order_id) === liveOp.order_number).map(({ f }) => f));
+    live = { orderNumber: liveOp.order_number, sinceMs: Math.max(Date.parse(liveOp.actual_start!), Math.min(lastOfOp, now)) };
+  }
+
   // OP: a que está rodando (último trecho do turno), senão a próxima da fila do Iniflex
   const detail = (num: string | null) => (num ? orders.find((o) => o.order_number === num) ?? null : null);
   let order: ResourcePanel['order'] = null;
   const lastSlice = slices.at(-1);
   const lastDetail = lastSlice?.orderNumber ? detail(lastSlice.orderNumber) : null;
   // turno em andamento e a última OP já encerrada no Iniflex: mostra a próxima da fila
-  if (lastSlice && lastDetail && !(running && lastDetail.status === 'E' && orders.some((x) => x.status === 'F' || x.status === 'P'))) {
+  if (liveOp) {
+    order = { role: 'running', detail: liveOp, targetKgPerHour: opRateKgPerHour(ops, liveOp.order_number, resourceId), realKgPerHour: null, lastKgPerHour: null, lastOperator: null };
+  } else if (lastSlice && lastDetail && !(running && lastDetail.status === 'E' && orders.some((x) => x.status === 'F' || x.status === 'P'))) {
     const stillRunning = running && lastDetail.status !== 'E';
     order = { role: stillRunning ? 'running' : 'last', detail: lastDetail, targetKgPerHour: lastSlice.targetKgPerHour, realKgPerHour: null, lastKgPerHour: null, lastOperator: null };
   } else if (running) {
@@ -243,7 +266,11 @@ export function buildResourcePanel(
   const warnings: string[] = [];
   if (running) {
     const gap = (now - Math.max(lastRecordEndMs ?? 0, chosen.a)) / 60000;
-    if (gap > 60)
+    if (gap > 60 && live)
+      warnings.push(
+        `OP ${live.orderNumber} em produção desde ${hhmmBrt(live.sinceMs)} (apontamento aberto no Iniflex). Os números do turno estão medidos até ${hhmmBrt(end)} e o trecho aberto entra quando o apontamento for encerrado.`,
+      );
+    else if (gap > 60)
       warnings.push(
         `Nenhum apontamento encerrado há ${fmtMin(gap)}. O Iniflex só envia o apontamento quando o operador o encerra: o turno está medido até ${hhmmBrt(end)}. Se a máquina estiver parada, a parada precisa ser lançada no Iniflex.`,
       );
@@ -253,6 +280,7 @@ export function buildResourcePanel(
     if (r < 0.7 || r > 1.4)
       warnings.push(`A OP ${order.detail.order_number} rodou a ${fmtNum(order.realKgPerHour)} kg/h contra a meta de ${fmtNum(order.targetKgPerHour)} kg/h do Iniflex (${Math.round(r * 100)}%). Conferir o tempo previsto da OP.`);
   }
+  for (const o of staleOpen) warnings.push(`A OP ${o.order_number} está com apontamento aberto nesta máquina desde ${new Date(Date.parse(o.actual_start!)).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}: conferir no Iniflex se ficou esquecido.`);
   if (dayLosses.length > 0 && dayLosses.every((l) => !l.machine_operator_name)) warnings.push('As perdas do dia chegaram sem o operador da máquina: a qualidade é da máquina no dia, não de cada operador.');
   const noTarget = [...new Set(slices.filter((x) => x.targetMinutes === null && x.orderNumber).map((x) => x.orderNumber))];
   if (noTarget.length) warnings.push(`Sem meta válida no Iniflex: OP ${noTarget.join(', ')} (fica fora do desempenho).`);
@@ -267,7 +295,7 @@ export function buildResourcePanel(
     dayKg, dayLossKg, daySetupLossKg,
     downtimeCount: stops.length, downtimeMinutes,
     unrecordedMinutes: Math.max(0, elapsed - covered),
-    lastRecordEndMs, order, warnings,
+    lastRecordEndMs, live, order, warnings,
   };
 }
 

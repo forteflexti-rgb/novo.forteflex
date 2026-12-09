@@ -237,3 +237,10 @@ meta, cores relativas a ela), média da OP, último apontamento, programado × p
   O filtro `data_pedido` é de um dia só, então o agente lê dia a dia (últimos 7 dias a cada execução; carga com
   `node sync.mjs clientes INICIO FIM`). Só número do pedido, código e nome do cliente são gravados
   (`iniflex_order_customers`, `production_orders.customer_code/customer_name`). Migration `20261209b_fase4d_cliente_da_op.sql`.
+- **Ativo há hh:mm:ss (apontamento aberto).** Quando o operador inicia o apontamento no começo, a OP aparece no
+  `EXP_ORDEM_PRODUCAO_V1` com `data_hora_ini` do recurso preenchida e `data_hora_fim` vazia (verificado em 09/12: OP 11515
+  na 101 desde 11:26, último apontamento encerrado 06:40). O agente traz isso a cada execução (20 min); o cartão mostra
+  "Ativo" com o relógio correndo desde o mais recente entre o início da OP na máquina e o fim do último apontamento
+  encerrado dela. O trecho aberto **não entra** nos indicadores (ainda não tem kg); entra quando for encerrado. Aberto há
+  mais de 24 h vira aviso de apontamento esquecido. O operador do apontamento aberto não vem na OP: o campo fica "—".
+  Quando o operador só lança no fim, não há dado ao vivo e vale o "último apontamento há X".

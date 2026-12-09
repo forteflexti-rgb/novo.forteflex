@@ -6,8 +6,9 @@ import { fmtMin, fmtNum, type ResourcePanel } from '../../lib/irog/resourcePanel
  * máquina + IROG do turno, situação, OP, produto, cliente, velocímetro do ritmo contra a meta da OP,
  * média e último apontamento, programado × produzido, operador, etapa e o andamento da OP.
  *
- * "Atual" e "Ativo há hh:mm:ss" exigem dado ao vivo (apontamento aberto ou sensor na máquina): o Iniflex
- * só envia apontamento encerrado, então o cartão mostra o ÚLTIMO apontamento e há quanto tempo ele terminou.
+ * "Ativo há hh:mm:ss": quando o operador inicia o apontamento no começo, a OP aparece no Iniflex com início e
+ * sem fim (o agente traz a cada execução) e o relógio corre a partir daí. Quando ele só lança no fim, não há
+ * dado ao vivo e o cartão mostra o ÚLTIMO apontamento encerrado e há quanto tempo ele terminou.
  * As faixas de cor do velocímetro são relativas à meta da OP (dado real do Iniflex), em 25/50/75/100%.
  */
 const W = 260;
@@ -60,12 +61,22 @@ function Speedometer({ value, target }: { value: number | null; target: number |
 
 const titleCase = (n: string) => n.toLowerCase().replace(/(^|\s)\S/g, (c) => c.toUpperCase());
 
+const clock = (ms: number) => {
+  const t = Math.max(0, Math.floor(ms / 1000));
+  return [Math.floor(t / 3600), Math.floor((t % 3600) / 60), t % 60].map((n) => String(n).padStart(2, '0')).join(':');
+};
+
 export function MachineCard({ panel }: { panel: ResourcePanel }) {
   const o = panel.order;
   const d = o?.detail;
-  const now = Date.now();
+  const [now, setNow] = React.useState(() => Date.now());
+  React.useEffect(() => {
+    const t = window.setInterval(() => setNow(Date.now()), panel.live ? 1000 : 30000);
+    return () => window.clearInterval(t);
+  }, [panel.live]);
+  const live = panel.live;
   const since = panel.lastRecordEndMs ? (now - panel.lastRecordEndMs) / 60000 : null;
-  const fresh = panel.shift.running && since !== null && since <= 60;
+  const fresh = !!live || (panel.shift.running && since !== null && since <= 60);
   const progress = d && d.planned_quantity ? d.produced_quantity / d.planned_quantity : d && d.planned_weight_kg ? d.produced_kg / d.planned_weight_kg : null;
   const qUnit = d?.unit === 'mt' || !d?.unit ? 'm' : d.unit;
   const code = panel.resourceName.split(' ')[0];
@@ -81,7 +92,9 @@ export function MachineCard({ panel }: { panel: ResourcePanel }) {
       </div>
       <div className={`px-4 py-2 text-sm font-bold flex items-center gap-2 ${fresh ? 'bg-emerald-500 text-white' : panel.shift.running ? 'bg-amber-400 text-amber-950' : 'bg-slate-200 text-slate-700'}`}>
         {fresh && <span className="relative flex w-2.5 h-2.5"><span className="absolute inline-flex h-full w-full rounded-full bg-white opacity-75 animate-ping" /><span className="relative inline-flex w-2.5 h-2.5 rounded-full bg-white" /></span>}
-        {panel.shift.running
+        {live
+          ? <span>Ativo <span className="font-mono tabular-nums">{clock(now - live.sinceMs)}</span> · OP {live.orderNumber} aberta no Iniflex</span>
+          : panel.shift.running
           ? since === null
             ? 'Sem apontamento encerrado'
             : `${fresh ? 'Produzindo' : 'Sem apontamento'} · último há ${fmtMin(since)}`
@@ -112,7 +125,8 @@ export function MachineCard({ panel }: { panel: ResourcePanel }) {
           ['Último apontamento', o?.lastKgPerHour ? `${fmtNum(o.lastKgPerHour)} kg/h` : '—'],
           ['Programado', d?.planned_quantity ? `${fmtNum(d.planned_quantity, 0)} ${qUnit}` : d?.planned_weight_kg ? `${fmtNum(d.planned_weight_kg, 0)} kg` : '—'],
           ['Produzido', d ? (d.planned_quantity ? `${fmtNum(d.produced_quantity, 0)} ${qUnit}` : `${fmtNum(d.produced_kg, 0)} kg`) : '—'],
-          ['Operador', o?.lastOperator ? titleCase(o.lastOperator) : panel.operators.at(-1)?.name ? titleCase(panel.operators.at(-1)!.name) : '—'],
+          // apontamento aberto não traz o operador: não mostrar o do turno anterior como se fosse o atual
+          ['Operador', o?.lastOperator ? titleCase(o.lastOperator) : !live && panel.operators.at(-1)?.name ? titleCase(panel.operators.at(-1)!.name) : '—'],
           ['Etapa', d?.step_label ? titleCase(d.step_label) : '—'],
         ].map(([label, value], i) => (
           <div key={label} className={`px-2 py-2.5 border-b border-slate-200 ${i % 2 === 0 ? 'border-r' : ''}`}>

@@ -147,7 +147,7 @@ export function ResourcePanelView() {
                     <span className="rounded-full bg-white/10 px-3 py-1 font-semibold text-slate-200">Turno {p.shift.code} encerrado</span>
                   )}
                   <span className="text-slate-300">
-                    {weekday(p.shift.date)} {ddmm(p.shift.date)} · {hhmm(p.shift.a)}–{hhmm(p.shift.b)} · {p.shift.running ? (p.shift.waitingData ? 'aguardando o 1º apontamento encerrado' : `medido até ${hhmm(p.shift.measuredUntil)} (${fmtMin(p.shift.elapsedMinutes)})`) : `${fmtMin(p.shift.elapsedMinutes)} de turno`}
+                    {weekday(p.shift.date)} {ddmm(p.shift.date)} · {hhmm(p.shift.a)}–{hhmm(p.shift.b)} · {p.shift.running ? `${p.live ? `OP ${p.live.orderNumber} em produção desde ${hhmm(p.live.sinceMs)} · ` : ''}${p.shift.waitingData ? 'aguardando o 1º apontamento encerrado' : `medido até ${hhmm(p.shift.measuredUntil)} (${fmtMin(p.shift.elapsedMinutes)})`}` : `${fmtMin(p.shift.elapsedMinutes)} de turno`}
                   </span>
                 </div>
               )}
