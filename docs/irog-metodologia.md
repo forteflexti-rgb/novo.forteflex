@@ -277,3 +277,10 @@ Os campos `data_hora_ini`/`data_hora_fim` do recurso na OP do Iniflex **não sã
 - **Ativo** (apontamento aberto) conta do fim do último apontamento encerrado da OP (onde o próximo começa); o início do
   Iniflex só vale quando a OP ainda não tem apontamento (ou o último tem mais de 24 h).
 - O início/fim do Iniflex continua sendo usado só para saber SE há apontamento aberto (início preenchido e fim vazio).
+
+### Volume acabado por etapa (09/12/2026)
+
+No cartão "Produção Realizada", cada etapa mostra o **volume acabado** de cada máquina na **unidade do apontamento** do
+Iniflex (soma de `quantidade`): extrusora 101 em **metros**, corte e solda lateral 501 em **milheiros**, corte e solda fundo
+502 em **milheiros ou kg** (depende do produto; aparece "kg + milheiros"), rebobinadeira 301 e impressão 201 em **kg**.
+O campo `quant_volumes` do apontamento vem vazio no Iniflex, por isso não é usado. Unidades diferentes nunca são somadas.

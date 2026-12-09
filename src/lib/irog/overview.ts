@@ -80,6 +80,8 @@ interface Grain {
   date: string;
   result: IrogResult;
   eventIds: string[];
+  /** Volume acabado na unidade do apontamento (mt, mil, kg…): quantidade somada por unidade. */
+  volumes: Record<string, number>;
   producedKg: number;
   lossKg: number;
   downtimeMinutes: number;
@@ -261,6 +263,11 @@ export function buildIrogOverview(data: IrogSourceData, filters: Partial<Dashboa
       date,
       result,
       eventIds: gEvents.map((e) => e.id),
+      volumes: gEvents.reduce<Record<string, number>>((acc, e) => {
+        const u = (e.unit || '').toLowerCase();
+        if (u) acc[u] = (acc[u] ?? 0) + Number(e.quantity ?? 0);
+        return acc;
+      }, {}),
       producedKg: gEvents.reduce((s, e) => s + Number(e.net_weight_kg ?? 0), 0),
       lossKg: gLosses.reduce((s, l) => s + Number(l.weight_kg ?? 0), 0),
       downtimeMinutes: gDown.reduce((s, d) => s + Number(d.duration_minutes), 0),
@@ -328,6 +335,14 @@ export function buildIrogOverview(data: IrogSourceData, filters: Partial<Dashboa
       goalAttainmentPercent: 0,
       status,
       recordsCount: gs.reduce((s, g) => s + g.eventIds.length, 0),
+      finishedVolumes: Object.entries(
+        gs.reduce<Record<string, number>>((acc, g) => {
+          for (const [u, q] of Object.entries(g.volumes)) acc[u] = (acc[u] ?? 0) + q;
+          return acc;
+        }, {}),
+      )
+        .map(([unit, quantity]) => ({ unit, quantity: Number(quantity.toFixed(3)) }))
+        .sort((a, b) => b.quantity - a.quantity),
       incompleteCount: c.pendingGrains,
       memory: {
         methodology: `IROG = Disponibilidade × Performance × Qualidade, por recurso × dia (${IROG_CALC_VERSION}). Ver docs/irog-metodologia.md.`,

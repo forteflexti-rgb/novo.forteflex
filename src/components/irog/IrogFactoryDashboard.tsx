@@ -89,6 +89,14 @@ const fmtPeriod = (v: unknown) => {
 const pctTip = (v: any) => (v === null || v === undefined ? 'pendente' : `${Number(v).toFixed(1)}%`);
 
 /** "501 - CORTE E SOLDA…" já começa pelo código: não repetir "501 — 501 - …". */
+/** Volume acabado na unidade do apontamento: metros (extrusora), milheiros (corte e solda), kg… */
+const UNIT_LABEL: Record<string, string> = { mt: 'm', m: 'm', mil: 'milheiros', kg: 'kg', un: 'un', pc: 'pç' };
+const fmtVolumes = (v?: Array<{ unit: string; quantity: number }>) =>
+  (v ?? [])
+    .filter((x) => x.quantity > 0)
+    .map((x) => `${x.quantity.toLocaleString('pt-BR', { maximumFractionDigits: x.unit === 'kg' ? 1 : 0 })} ${UNIT_LABEL[x.unit] ?? x.unit}`)
+    .join(' + ');
+
 const shortName = (e: { code?: string; name: string }) =>
   e.code && !e.name.startsWith(e.code) ? `${e.code} — ${e.name}` : e.name;
 
@@ -219,7 +227,7 @@ export function IrogFactoryDashboard({ catalog, onOpenTvMode, onDrilldown, onOpe
         return {
           id: s.id, name: s.name, kg: s.producedQuantity, approved: s.approvedQuantity, loss: s.lossQuantity, records: s.recordsCount,
           order: machines[0]?.code ?? '',
-          machines: machines.map((m) => ({ id: m.id, name: shortName(m), kg: m.producedQuantity, records: m.recordsCount })),
+          machines: machines.map((m) => ({ id: m.id, code: m.code ?? '', name: shortName(m), kg: m.producedQuantity, records: m.recordsCount, volume: fmtVolumes(m.finishedVolumes) })),
         };
       })
       .sort((a, b) => byCode(a.order, b.order));
@@ -466,9 +474,12 @@ export function IrogFactoryDashboard({ catalog, onOpenTvMode, onDrilldown, onOpe
                 {stepChosen.machines.length > 0 && (
                   <ul className="mt-2 space-y-1">
                     {stepChosen.machines.map((m) => (
-                      <li key={m.id} className="flex items-baseline justify-between gap-2 text-sm">
-                        <span className="text-slate-600 truncate">{m.name}</span>
-                        <span className="font-mono tabular-nums text-slate-800 whitespace-nowrap">{fmtNum(m.kg)} <span className="text-[11px] text-slate-500">kg · {m.records} ap.</span></span>
+                      <li key={m.id} className="text-sm">
+                        <div className="flex items-baseline justify-between gap-2">
+                          <span className="text-slate-600 truncate">{m.name}</span>
+                          <span className="font-mono tabular-nums text-slate-800 whitespace-nowrap">{fmtNum(m.kg)} <span className="text-[11px] text-slate-500">kg · {m.records} ap.</span></span>
+                        </div>
+                        {m.volume && <div className="text-xs text-emerald-800">Volume acabado: <span className="font-mono font-semibold">{m.volume}</span></div>}
                       </li>
                     ))}
                   </ul>
@@ -490,12 +501,22 @@ export function IrogFactoryDashboard({ catalog, onOpenTvMode, onDrilldown, onOpe
                         <div className="mt-1 h-1.5 rounded-full bg-slate-100 overflow-hidden">
                           <div className="h-full rounded-full bg-blue-600" style={{ width: `${(x.kg / stepMax) * 100}%` }} />
                         </div>
+                        {x.machines.some((m) => m.volume) && (
+                          <div className="mt-1 space-y-0.5">
+                            {x.machines.filter((m) => m.volume).map((m) => (
+                              <div key={m.id} className="flex items-baseline justify-between gap-2 text-xs">
+                                <span className="text-slate-500 truncate" title={m.name}>{x.machines.filter((k) => k.volume).length > 1 ? `${m.code} · ${(m.name.split(/\s+/).pop() ?? '').toLowerCase().replace(/^\S/, (c) => c.toUpperCase())}` : 'Volume acabado'}</span>
+                                <span className="font-mono tabular-nums font-semibold text-emerald-800 whitespace-nowrap">{m.volume}</span>
+                              </div>
+                            ))}
+                          </div>
+                        )}
                       </button>
                     </li>
                   ))}
                 </ul>
                 <div className="mt-2 text-[11px] text-slate-500">
-                  Cada etapa separada (o mesmo material passa por várias etapas, então elas não se somam). Escolha uma etapa para ver aprovado, perda e máquinas.
+                  Cada etapa separada (o mesmo material passa por várias etapas, então elas não se somam). Em verde, o volume acabado na unidade do apontamento de cada máquina. Escolha uma etapa para ver aprovado, perda e máquinas.
                 </div>
               </>
             )}

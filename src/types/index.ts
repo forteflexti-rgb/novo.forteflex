@@ -542,6 +542,8 @@ export interface IrogEntityMetrics {
   goalAttainmentPercent: number;
   status: CalculationStatus;
   recordsCount: number;
+  /** Volume acabado na unidade de cada apontamento (metros na extrusora, milheiros no corte e solda, kg…). */
+  finishedVolumes?: Array<{ unit: string; quantity: number }>;
   incompleteCount: number;
   memory: IrogCalculationMemory;
 }
