@@ -104,15 +104,16 @@ export function buildIrogOverview(data: IrogSourceData, filters: Partial<Dashboa
   const onDemandIds = new Set(resources.filter((r) => r.schedule_mode === 'on_demand').map((r) => r.id));
   const keep = (src: string | null | undefined) => filters.includeDemo !== false || src !== 'demo';
 
-  const events = data.events.filter(
-    (e) =>
-      resourceIds.has(e.resource_id) && e.production_date >= start && e.production_date <= end && keep(e.source) &&
+  const sameFilters = (e: IrogSourceData['events'][number]) =>
+    resourceIds.has(e.resource_id) && keep(e.source) &&
       (!filters.shiftId || shiftOfEvent(e, data.shifts) === filters.shiftId) &&
       (!filters.productId || e.product_id === filters.productId) &&
       // operador do Iniflex vem pelo NOME (operator_id é sempre vazio nos dados da API e da planilha)
       (!filters.operatorId || e.operator_name?.trim() === filters.operatorId || e.operator_id === filters.operatorId) &&
-      (!filters.orderId || e.order_id === filters.orderId),
-  );
+      (!filters.orderId || e.order_id === filters.orderId);
+  const events = data.events.filter((e) => e.production_date >= start && e.production_date <= end && sameFilters(e));
+  // Apontamentos que cruzam a meia-noite (inclusive o do dia anterior ao período): só para o tempo produzindo.
+  const runEvents = data.events.filter((e) => e.production_date <= end && e.started_at && e.ended_at && sameFilters(e));
   // Perdas e paradas do Iniflex são por recurso × dia: filtros de produto/OP/operador não se aplicam a elas.
   const losses = data.losses.filter((l) => resourceIds.has(l.resource_id) && l.production_date >= start && l.production_date <= end && keep(l.source));
   // paradas de vários dias: cada dia recebe a parte que caiu nos turnos programados da máquina
@@ -229,6 +230,11 @@ export function buildIrogOverview(data: IrogSourceData, filters: Partial<Dashboa
       shiftId: null,
       calendarMinutes,
       window: { startMs: ws, endMs: ws + DAY_MS },
+      // apontamentos de outro dia que cruzam este (3º turno passando da meia-noite): contam no tempo produzindo
+      crossingRunIntervals: runEvents
+        .filter((e) => e.resource_id === resourceId && e.production_date !== date && e.started_at && e.ended_at)
+        .map((e) => [Date.parse(e.started_at as string), Date.parse(e.ended_at as string)] as [number, number])
+        .filter(([a, b]) => a < ws + DAY_MS && b > ws),
       qualityBasis: 'weight',
       standards,
       production: gEvents.map((e) => ({

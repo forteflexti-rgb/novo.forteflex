@@ -17,7 +17,7 @@
  * sem misturar grandezas. Dado ausente NUNCA vira zero: o grão fica "pending" com o motivo.
  */
 
-export const IROG_CALC_VERSION = 'irog-1.5.0';
+export const IROG_CALC_VERSION = 'irog-1.6.0';
 
 export type StandardType = 'rate_per_hour' | 'cycle_seconds';
 
@@ -227,6 +227,12 @@ export interface IrogGrainInput {
    * horários apontados: tempo programado sem nenhum apontamento é tratado como parada não apontada.
    */
   window?: { startMs: number; endMs: number } | null;
+  /**
+   * Horários de apontamentos do MESMO recurso lançados em outro dia que cruzam a janela (ex.: 3º turno
+   * que começa às 20:00 e vai até 02:47 do dia seguinte). Entram só no tempo produzindo (união), não na
+   * quantidade, que continua no dia do apontamento. Desde irog-1.6.0 (09/12/2026).
+   */
+  crossingRunIntervals?: Array<[number, number]>;
   /**
    * Base da qualidade. 'weight' (padrão ForteFlex): (kg produzido − kg perdido) ÷ kg produzido,
    * porque o Iniflex registra as perdas só em kg. 'quantity': perdas convertidas pelo padrão produtivo.
@@ -481,6 +487,9 @@ export function calculateIrogGrain(input: IrogGrainInput): IrogResult {
         code: 'APONTAMENTO_DURACAO_IGNORADA',
         message: `${badDuration.length} apontamento(s) com duração negativa ou acima de ${MAX_EVENT_MINUTES / 60} h: horário ignorado, quantidade mantida. Corrigir no ERP.`,
       });
+    }
+    for (const iv of input.crossingRunIntervals ?? []) {
+      if (iv[1] > iv[0] && (iv[1] - iv[0]) / 60000 <= MAX_EVENT_MINUTES) intervals.push(iv);
     }
     if (withTimes > 0 || input.production.length === 0) {
       observedRunMinutes = unionMinutes(intervals, input.window.startMs, input.window.endMs);

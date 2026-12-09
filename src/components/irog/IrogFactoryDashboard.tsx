@@ -209,6 +209,15 @@ export function IrogFactoryDashboard({ catalog, onOpenTvMode, onDrilldown, onOpe
   const factory = overview?.factory;
   const mc = overview?.machineCounts;
   const charts = overview?.charts;
+  // Produção realizada por etapa (setor), na ordem do processo: pelo menor código de máquina do setor
+  const stepProduction = useMemo(() => {
+    if (!overview) return [];
+    const firstCode = (sectorId: string) =>
+      overview.machines.filter((m) => m.sectorId === sectorId).map((m) => m.code ?? '').sort((a, b) => a.localeCompare(b, 'pt-BR', { numeric: true }))[0] ?? '';
+    return overview.sectors
+      .map((s) => ({ id: s.id, name: s.name, kg: s.producedQuantity, records: s.recordsCount, order: firstCode(s.id) }))
+      .sort((a, b) => a.order.localeCompare(b.order, 'pt-BR', { numeric: true }));
+  }, [overview]);
 
   // ---- Dados derivados para os gráficos (só o que já está calculado) ----
   const dailyHas = periodLikeHas(charts?.dailyIrog ?? []);
@@ -422,10 +431,21 @@ export function IrogFactoryDashboard({ catalog, onOpenTvMode, onDrilldown, onOpe
               <span>Produção Realizada</span>
               <PackageCheck className="w-4 h-4 text-blue-600" />
             </div>
-            <div className="mt-2 text-2xl font-display font-bold font-mono tabular-nums text-blue-700">
-              {fmtNum(factory.producedQuantity)} <span className="text-sm font-normal text-slate-500">kg</span>
+            {/* Por etapa: o mesmo material passa por extrusão, impressão, rebobinadeira e corte e solda,
+                então a soma das etapas conta o mesmo kg mais de uma vez (decisão de 09/12/2026). */}
+            <ul className="mt-2 space-y-1">
+              {stepProduction.map((s) => (
+                <li key={s.id} className="flex items-baseline justify-between gap-2 text-sm">
+                  <span className="text-slate-600 truncate">{s.name}</span>
+                  <span className="font-mono tabular-nums font-semibold text-blue-700 whitespace-nowrap" title={`${s.records} apontamentos`}>
+                    {fmtNum(s.kg)} <span className="text-[11px] font-normal text-slate-500">kg · {s.records} ap.</span>
+                  </span>
+                </li>
+              ))}
+            </ul>
+            <div className="mt-2 text-[11px] text-slate-500">
+              Soma das etapas: {fmtNum(factory.producedQuantity)} kg em {factory.recordsCount} apontamentos — o mesmo material passa por várias etapas, por isso a soma não é a produção da fábrica.
             </div>
-            <div className="mt-1 text-xs text-slate-500">{factory.recordsCount} apontamentos no período</div>
           </div>
 
           {/* 7. Atingimento de Meta */}

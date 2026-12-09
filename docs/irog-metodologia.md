@@ -1,6 +1,6 @@
 # Metodologia do IROG FORTEFLEX
 
-Versão do cálculo: `irog-1.4.0` (código: `src/lib/irog/engine.ts`, testes: `src/lib/irog/engine.test.ts`).
+Versão do cálculo: `irog-1.6.0` (código: `src/lib/irog/engine.ts`, testes: `src/lib/irog/engine.test.ts`).
 
 ## Grão do cálculo
 
@@ -199,3 +199,13 @@ Assim cada mês é medido pelas OPs que rodaram nele, sem depender de outubro. O
 quanto do kg foi medido pela meta da OP. O total do ano soma tempos e quantidades de todos os meses.
 Implementação: src/lib/irog/opMeta.ts, src/lib/irog/engine.ts (ProductionFact.opRateKgPerHour), testes em
 src/lib/irog/opMeta.test.ts.
+
+## Decisões de 09/12/2026 — versão 1.6.0
+
+| Situação | Regra adotada |
+| --- | --- |
+| Tempo programado da extrusora 101 | A 101 roda sem parar: **1.440 min/dia** nos dias do calendário (seg–sáb), com os turnos da máquina T1 06:00–14:21 (501) · T2 14:21–21:31 (430) · T3 21:31–06:00 (509). Antes: 3 × 420 = 1.260 min, o que inflava a disponibilidade. Migration `20261209_fase4c_calendario_101_1440.sql`. |
+| Apontamento que passa da meia-noite | O horário de um apontamento lançado em outro dia (ex.: 3º turno das 20:00 às 02:47) passa a contar no **tempo produzindo** de cada dia que ele cobre. A quantidade continua no dia do apontamento. O IROG não muda: só deixa de aparecer como lentidão (desempenho) o que era tempo produzindo (disponibilidade). Ex.: 101 em 08/12: D 84,4% → 96,0%, P 85,8% → 75,4%, IROG 68,2% nos dois casos. |
+| Produção Realizada na Visão Geral | Mostrada **por etapa** (Extrusão, Impressão, Rebobinadeira, Corte e Solda). A soma das etapas conta o mesmo material mais de uma vez e aparece só como referência. Para ver só uma etapa, use o filtro Setor. |
+
+Painel do recurso (modelo de tela inspirado no Autoflex, com os nomes do nosso sistema): ITO = Disponibilidade, IPO = Desempenho, IAP = Qualidade, OEE = IROG.

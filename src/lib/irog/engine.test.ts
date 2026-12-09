@@ -38,6 +38,16 @@ test('tempo sem apontamento vira parada não apontada; sobreposição não infla
   assert.ok(r.warnings.some((w) => w.code === 'PARADA_NAO_APONTADA'));
 });
 
+test('apontamento de outro dia que cruza a janela conta no tempo produzindo, não na quantidade (irog-1.6.0)', () => {
+  const input = timed();
+  // 3º turno lançado no dia anterior, indo até 07h deste dia: cobre 06h–07h da janela
+  input.crossingRunIntervals = [[T0 - 6 * H, T0 + H]];
+  input.production[0].startMs = T0 + H;
+  const r = calculateIrogGrain(input);
+  assert.equal(r.totals.observedRunMinutes, 300); // 06h–07h (cruzando) + 07h–11h
+  close(r.totals.idealMinutes, 240, 'a quantidade continua só a dos apontamentos do dia');
+});
+
 test('qualidade por peso: perdas em kg contra produção em metros', () => {
   const r = calculateIrogGrain(timed());
   close(r.quality, 190 / 200);
