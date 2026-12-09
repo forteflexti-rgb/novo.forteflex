@@ -22,6 +22,8 @@ import {
 } from 'lucide-react';
 import { api } from '../../lib/api';
 import { BrandMark } from '../BrandMark';
+import { MachineCard } from '../irog/MachineCard';
+import type { ResourcePanel } from '../../lib/irog/resourcePanel';
 import type { CatalogData, DashboardFilters, IrogFactoryOverview, ProductionRecord } from '../../types';
 
 interface TvProjectionViewProps {
@@ -105,7 +107,8 @@ export function TvProjectionView({ catalog, onExit }: TvProjectionViewProps) {
   const [period, setPeriod] = useState<TvPeriod>('all');
   const [refreshSeconds, setRefreshSeconds] = useState(30);
   const [autoSlide, setAutoSlide] = useState(true);
-  const [activeSlide, setActiveSlide] = useState<0 | 1>(0);
+  const [activeSlide, setActiveSlide] = useState<0 | 1 | 2>(0);
+  const [machinePanels, setMachinePanels] = useState<ResourcePanel[]>([]);
   const [isFullscreen, setIsFullscreen] = useState(false);
 
   const [overview, setOverview] = useState<IrogFactoryOverview | null>(null);
@@ -134,6 +137,8 @@ export function TvProjectionView({ catalog, onExit }: TvProjectionViewProps) {
         api.getProductionRecords(filters),
       ]);
       setOverview(ovRes);
+      // cartões das máquinas (turno atual de cada uma); falha aqui não derruba o resto da TV
+      api.getMachineCards().then((r) => setMachinePanels(r.panels)).catch(() => undefined);
       setRecentRecords(recRes.records.slice(0, 6));
       setLastUpdated(new Date());
     } catch (err: any) {
@@ -157,7 +162,7 @@ export function TvProjectionView({ catalog, onExit }: TvProjectionViewProps) {
   useEffect(() => {
     if (!autoSlide) return;
     const id = window.setInterval(() => {
-      setActiveSlide((prev) => (prev === 0 ? 1 : 0));
+      setActiveSlide((prev) => ((prev + 1) % 3) as 0 | 1 | 2);
     }, 15000);
     return () => window.clearInterval(id);
   }, [autoSlide]);
@@ -269,6 +274,15 @@ export function TvProjectionView({ catalog, onExit }: TvProjectionViewProps) {
               }`}
             >
               Visão 2: Máquinas &amp; Paradas
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveSlide(2)}
+              className={`px-3 py-1 text-xs font-medium rounded-md cursor-pointer ${
+                activeSlide === 2 ? 'bg-blue-600 text-white' : 'text-slate-300 hover:text-white'
+              }`}
+            >
+              Visão 3: Máquinas agora
             </button>
             <button
               type="button"
@@ -592,6 +606,21 @@ export function TvProjectionView({ catalog, onExit }: TvProjectionViewProps) {
                 </table>
               </div>
             </div>
+          </section>
+        )}
+        {/* SLIDE 3: CARTÃO DE CADA MÁQUINA (turno atual, OP, cliente, ritmo × meta da OP) */}
+        {activeSlide === 2 && (
+          <section className="flex-1">
+            {(() => {
+              const sectorOf = new Map(catalog.machines.map((m: any) => [m.id, m.sector_id]));
+              const cards = machinePanels.filter((p) => !sectorId || sectorOf.get(p.resourceId) === sectorId);
+              if (cards.length === 0) return <p className="text-slate-300">Carregando os cartões das máquinas…</p>;
+              return (
+                <div className={`grid gap-5 ${cards.length >= 4 ? 'md:grid-cols-2 xl:grid-cols-4' : 'md:grid-cols-2 xl:grid-cols-3'}`}>
+                  {cards.map((p) => <MachineCard key={p.resourceId} panel={p} />)}
+                </div>
+              );
+            })()}
           </section>
         )}
       </main>

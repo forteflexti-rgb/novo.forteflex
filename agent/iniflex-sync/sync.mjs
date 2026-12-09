@@ -63,7 +63,7 @@ const cfg = {
   commit: /^(sim|true|1)$/i.test(env.GRAVAR || ''),
   // Máquinas cuja fila de OPs (aprovadas e em produção) é sincronizada a cada execução
   customerDays: Number(env.CLIENTES_DIAS || 7),
-  opResources: (env.OP_RECURSOS || '101').split(',').map((s) => s.trim()).filter(Boolean),
+  opResources: (env.OP_RECURSOS || '101,201,301,501,502').split(',').map((s) => s.trim()).filter(Boolean),
 };
 if (!cfg.token && cfg.tokenFile && fs.existsSync(cfg.tokenFile)) {
   cfg.token = fs.readFileSync(cfg.tokenFile, 'utf8').replace(/\s+/g, '');

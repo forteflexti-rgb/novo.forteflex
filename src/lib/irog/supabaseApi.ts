@@ -372,29 +372,16 @@ export async function getEquipmentEfficiency(params: { resourceId?: string; star
  * Painel do Recurso: turno atual (ou o escolhido) da máquina, a OP em andamento e o IROG do dia.
  * Só máquinas com turnos cadastrados (operator_shift_schedules — hoje a extrusora 101).
  */
-export async function getResourcePanel(params: { resourceId?: string; shiftKey?: string | null }): Promise<{
-  machines: Array<{ id: string; name: string }>;
-  panel: ResourcePanel | null;
-  day: { availability: number | null; performance: number | null; quality: number | null; irog: number | null; target: number | null } | null;
-}> {
-  const pad = (d: string, n: number) => new Date(Date.parse(`${d}T12:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
-  const today = new Date(Date.now() - 3 * 3600000).toISOString().slice(0, 10);
-  const keyDate = params.shiftKey?.split('|')[1];
-  const date = keyDate && /^\d{4}-\d{2}-\d{2}$/.test(keyDate) ? keyDate : today;
-  const data = await loadIrogSourceData({ startDate: pad(date, -1), endDate: pad(date, 1) });
-  const ids = [...new Set((data.operatorShifts ?? []).map((s) => s.resource_id))];
-  const machines = data.resources.filter((r) => ids.includes(r.id)).map((r) => ({ id: r.id, name: r.name }));
-  const resourceId = params.resourceId && ids.includes(params.resourceId) ? params.resourceId : machines[0]?.id;
-  if (!resourceId) return { machines, panel: null, day: null };
-
-  // OPs da máquina: as apontadas no período carregado + a fila do Iniflex
-  const orderIdsInData = [...new Set(data.events.filter((e) => e.resource_id === resourceId && e.order_id).map((e) => e.order_id as string))];
+/** OPs de cada máquina para o painel/cartão: as apontadas no período carregado + a fila do Iniflex (F/P). */
+async function loadPanelOrders(data: IrogSourceData, resourceIds: string[]): Promise<Map<string, PanelOrderDetail[]>> {
+  const out = new Map<string, PanelOrderDetail[]>(resourceIds.map((r) => [r, []]));
+  if (resourceIds.length === 0) return out;
   const numberById = new Map((data.orders ?? []).map((o) => [o.id, o.order_number]));
-  const numbersInData = orderIdsInData.map((id) => numberById.get(id)).filter((x): x is string => !!x);
+  const numbersInData = [...new Set(data.events.filter((e) => resourceIds.includes(e.resource_id) && e.order_id).map((e) => numberById.get(e.order_id as string)).filter((x): x is string => !!x))];
   const opRows = await fetchAll<any>(
     'production_order_operations',
-    'order_number,step_code,planned_quantity,planned_weight_kg,planned_minutes,scheduled_start,scheduled_end,actual_start,actual_end,status,status_label',
-    (q: any) => q.eq('resource_id', resourceId).or(`status.in.(F,P)${numbersInData.length ? `,order_number.in.(${numbersInData.join(',')})` : ''}`),
+    'order_number,step_code,resource_id,planned_quantity,planned_weight_kg,planned_minutes,scheduled_start,scheduled_end,actual_start,actual_end,status,status_label',
+    (q: any) => q.in('resource_id', resourceIds).or(`status.in.(F,P)${numbersInData.length ? `,order_number.in.(${numbersInData.join(',')})` : ''}`),
   );
   const numbers = [...new Set(opRows.map((o) => o.order_number as string))];
   const orderRows = numbers.length ? await fetchAll<any>('production_orders', 'id,order_number,product_id,due_date,customer_code,customer_name', (q: any) => q.in('order_number', numbers)) : [];
@@ -403,43 +390,82 @@ export async function getResourcePanel(params: { resourceId?: string; shiftKey?:
   const orderIds = orderRows.map((o) => o.id as string);
   const [opEvents, opLosses] = orderIds.length
     ? await Promise.all([
-        fetchAll<any>('production_events', 'order_id,quantity,unit,net_weight_kg', (q: any) => q.eq('resource_id', resourceId).in('order_id', orderIds)),
-        fetchAll<any>('loss_events', 'order_id,weight_kg', (q: any) => q.eq('resource_id', resourceId).in('order_id', orderIds)),
+        fetchAll<any>('production_events', 'order_id,resource_id,quantity,unit,net_weight_kg', (q: any) => q.in('resource_id', resourceIds).in('order_id', orderIds)),
+        fetchAll<any>('loss_events', 'order_id,resource_id,weight_kg', (q: any) => q.in('resource_id', resourceIds).in('order_id', orderIds)),
       ])
     : [[], []];
   const productName = new Map(data.products.map((p) => [p.id, p.name]));
-  const orders: PanelOrderDetail[] = opRows.map((o) => {
+  for (const o of opRows) {
+    const rid = o.resource_id as string;
     const rows = orderRows.filter((r) => r.order_number === o.order_number);
     const idSet = new Set(rows.map((r) => r.id));
-    const evs = opEvents.filter((e) => idSet.has(e.order_id));
+    const evs = opEvents.filter((e) => e.resource_id === rid && idSet.has(e.order_id));
     const head = rows[0];
-    return {
+    out.get(rid)?.push({
       order_number: o.order_number, product_name: head?.product_id ? productName.get(head.product_id) ?? null : null, due_date: head?.due_date ?? null,
       planned_quantity: o.planned_quantity === null ? null : Number(o.planned_quantity), planned_weight_kg: o.planned_weight_kg === null ? null : Number(o.planned_weight_kg),
       planned_minutes: o.planned_minutes === null ? null : Number(o.planned_minutes),
       scheduled_start: o.scheduled_start, scheduled_end: o.scheduled_end, actual_start: o.actual_start, actual_end: o.actual_end,
       status: o.status, status_label: o.status_label,
-      produced_quantity: evs.reduce((s, e) => s + Number(e.quantity ?? 0), 0),
-      produced_kg: evs.reduce((s, e) => s + Number(e.net_weight_kg ?? 0), 0),
-      loss_kg: opLosses.filter((l) => idSet.has(l.order_id)).reduce((s, l) => s + Number(l.weight_kg ?? 0), 0),
+      produced_quantity: evs.reduce((acc, e) => acc + Number(e.quantity ?? 0), 0),
+      produced_kg: evs.reduce((acc, e) => acc + Number(e.net_weight_kg ?? 0), 0),
+      loss_kg: opLosses.filter((l) => l.resource_id === rid && idSet.has(l.order_id)).reduce((acc, l) => acc + Number(l.weight_kg ?? 0), 0),
       unit: evs[0]?.unit ?? null,
       customer_code: rows.find((r) => r.customer_code)?.customer_code ?? null,
       customer_name: rows.find((r) => r.customer_name)?.customer_name ?? null,
       step_label: o.step_code ? `${o.step_code}-${stepName.get(String(o.step_code)) ?? ''}`.replace(/-$/, '') : null,
-    };
-  });
+    });
+  }
+  return out;
+}
 
+const panelPad = (d: string, n: number) => new Date(Date.parse(`${d}T12:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
+const brtToday = () => new Date(Date.now() - 3 * 3600000).toISOString().slice(0, 10);
+/** Máquinas com turno: turno próprio (101) ou calendário aprovado do IROG. Na ordem do código. */
+function panelMachines(data: IrogSourceData) {
+  const ids = new Set([...(data.operatorShifts ?? []).map((s) => s.resource_id), ...data.calendars.map((c) => c.resource_id)]);
+  return data.resources
+    .filter((r) => ids.has(r.id) && (r as any).active !== false)
+    .map((r) => ({ id: r.id, name: r.name }))
+    .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR', { numeric: true }));
+}
+
+export async function getResourcePanel(params: { resourceId?: string; shiftKey?: string | null }): Promise<{
+  machines: Array<{ id: string; name: string }>;
+  panel: ResourcePanel | null;
+  day: { availability: number | null; performance: number | null; quality: number | null; irog: number | null; target: number | null } | null;
+}> {
+  const keyDate = params.shiftKey?.split('|')[1];
+  const date = keyDate && /^\d{4}-\d{2}-\d{2}$/.test(keyDate) ? keyDate : brtToday();
+  const data = await loadIrogSourceData({ startDate: panelPad(date, -1), endDate: panelPad(date, 1) });
+  const machines = panelMachines(data);
+  const resourceId = params.resourceId && machines.some((m) => m.id === params.resourceId) ? params.resourceId : machines[0]?.id;
+  if (!resourceId) return { machines, panel: null, day: null };
+
+  const orders = (await loadPanelOrders(data, [resourceId])).get(resourceId) ?? [];
   const panel = buildResourcePanel(data, orders, resourceId, { shiftKey: params.shiftKey ?? null });
   let day = null;
   if (panel) {
     const o = buildIrogOverview(data, { startDate: panel.shift.date, endDate: panel.shift.date, machineId: resourceId, includeDemo: false });
     const m = o.machines.find((x) => x.id === resourceId);
     const f = (v: number | null | undefined) => (v === null || v === undefined ? null : v / 100);
-    // dia ainda aberto (o T3 dele termina às 06:00 do dia seguinte): o IROG do dia só aparece fechado
-    const dayClosed = Date.now() >= Date.parse(`${pad(panel.shift.date, 1)}T06:00:00-03:00`);
+    // dia ainda aberto (o último turno dele termina às 06:00 do dia seguinte): o IROG do dia só aparece fechado
+    const dayClosed = Date.now() >= Date.parse(`${panelPad(panel.shift.date, 1)}T06:00:00-03:00`);
     if (m && dayClosed) day = { availability: f(m.availabilityPercent), performance: f(m.performancePercent), quality: f(m.qualityPercent), irog: f(m.irogPercent), target: f(m.targetIrogPercent) };
   }
   return { machines, panel, day };
+}
+
+/** Cartão de TODAS as máquinas com turno (TV): turno atual de cada uma, numa carga só. */
+export async function getMachineCards(): Promise<{ panels: ResourcePanel[] }> {
+  const today = brtToday();
+  const data = await loadIrogSourceData({ startDate: panelPad(today, -1), endDate: panelPad(today, 1) });
+  const machines = panelMachines(data);
+  const orders = await loadPanelOrders(data, machines.map((m) => m.id));
+  const panels = machines
+    .map((m) => buildResourcePanel(data, orders.get(m.id) ?? [], m.id))
+    .filter((p): p is ResourcePanel => p !== null);
+  return { panels };
 }
 
 // ---------------------------------------------------------------------------

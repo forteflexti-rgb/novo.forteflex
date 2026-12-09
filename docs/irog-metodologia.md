@@ -244,3 +244,18 @@ meta, cores relativas a ela), média da OP, último apontamento, programado × p
   encerrado dela. O trecho aberto **não entra** nos indicadores (ainda não tem kg); entra quando for encerrado. Aberto há
   mais de 24 h vira aviso de apontamento esquecido. O operador do apontamento aberto não vem na OP: o campo fica "—".
   Quando o operador só lança no fim, não há dado ao vivo e vale o "último apontamento há X".
+
+### Cartões de todas as máquinas na TV (09/12/2026)
+
+- Modo TV ganhou a **Visão 3 — Máquinas agora**: um cartão por máquina com turno (filtro de setor da TV vale). Gira junto
+  com as outras visões.
+- Turno das máquinas sem turno próprio cadastrado: **calendário aprovado do IROG** (work_calendars × turnos padrão, por dia
+  da semana, + turno extra das exceções). Hoje 201, 501 e 502 (T1/T2, 420 min). A 301 não tem calendário: sem cartão.
+- Disponibilidade do turno = apontado ÷ (decorrido × minutos líquidos ÷ duração do turno), ou seja, sem o intervalo do
+  calendário. Na 101 (sem intervalo) não muda nada.
+- Programado × produzido em **metros** só quando o apontamento é em metros (extrusora). Nas outras etapas a quantidade da
+  OP está em outra unidade (milheiro, peças): o cartão compara em **kg** (peso planejado da OP × peso líquido apontado).
+- Desempenho acima de 100% (ex.: 502 com 153% em 09/12) não é limitado, como no cálculo geral: o cartão marca ⚠ e o
+  painel avisa que a meta da OP (tempo previsto do Iniflex) pode estar subestimada para a máquina.
+- O agente passa a buscar a fila de OPs de 101, 201, 301, 501 e 502 (`OP_RECURSOS`), para a "próxima da fila" de cada uma.
+- No Painel do Recurso o cartão fica em **faixa horizontal** acima da faixa escura.

@@ -125,8 +125,7 @@ export function ResourcePanelView() {
       {error && <div role="alert" className="p-3 rounded-xl bg-red-50 border border-red-200 text-sm text-red-800">{error}</div>}
 
       {/* ---------- cartão da máquina + faixa principal (turno e indicadores) ---------- */}
-      <div className="grid gap-5 lg:grid-cols-[340px_minmax(0,1fr)] items-stretch">
-      {p && <MachineCard panel={p} />}
+      {p && <MachineCard panel={p} layout="horizontal" />}
       <section className="relative overflow-hidden rounded-3xl bg-[#08162b] text-white p-5 md:p-7 shadow-xl">
         <div className="pointer-events-none absolute inset-0 opacity-40" style={{ backgroundImage: 'radial-gradient(circle at 85% 0%, rgba(45,212,191,.25), transparent 45%), radial-gradient(circle at 0% 100%, rgba(56,189,248,.18), transparent 40%)' }} />
         <div className="relative flex flex-wrap items-start justify-between gap-4">
@@ -201,7 +200,7 @@ export function ResourcePanelView() {
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               {[
-                { label: 'Disponibilidade', alias: 'ITO', v: p.availability, d: day?.availability, how: `${fmtMin(p.workedMinutes)} apontados de ${fmtMin(p.shift.elapsedMinutes)}`, color: '#38bdf8' },
+                { label: 'Disponibilidade', alias: 'ITO', v: p.availability, d: day?.availability, how: `${fmtMin(p.workedMinutes)} apontados de ${fmtMin(p.shift.availableMinutes)}`, color: '#38bdf8' },
                 { label: 'Desempenho', alias: 'IPO', v: p.performance, d: day?.performance, how: `${fmtMin(p.targetMinutes)} de meta em ${fmtMin(p.workedWithTargetMinutes)}`, color: '#a78bfa' },
                 { label: 'Qualidade', alias: 'IAP', v: p.quality, d: day?.quality, how: `${fmtNum(p.dayLossKg)} kg de perda em ${fmtNum(p.dayKg, 0)} kg`, color: '#f472b6' },
               ].map((k) => (
@@ -225,7 +224,6 @@ export function ResourcePanelView() {
           {target === null ? ' Sem meta cadastrada para a máquina: as cores não indicam bom ou ruim.' : ''}
         </p>
       </section>
-      </div>
 
       {p && p.warnings.length > 0 && (
         <div className="rounded-2xl border border-amber-300 bg-amber-50 p-4 space-y-1.5">
@@ -368,7 +366,7 @@ export function ResourcePanelView() {
             <table className="w-full text-sm">
               <thead><tr className="text-left text-xs text-slate-500 border-b border-slate-200"><th className="py-2 pr-3 font-semibold">Indicador</th><th className="py-2 pr-3 font-semibold">Regra</th><th className="py-2 font-semibold">Conta com os dados deste turno</th></tr></thead>
               <tbody className="align-top">
-                <tr className="border-b border-slate-100"><th scope="row" className="py-3 pr-3 text-left">Disponibilidade (ITO)</th><td className="py-3 pr-3 text-slate-600">tempo apontado ÷ tempo {p.shift.running ? 'decorrido ' : ''}do turno (a máquina roda sem parar)</td><td className="py-3 font-mono text-[13px]">{fmtMin(p.workedMinutes)} ÷ {fmtMin(p.shift.elapsedMinutes)} = <strong>{pct(p.availability)}</strong></td></tr>
+                <tr className="border-b border-slate-100"><th scope="row" className="py-3 pr-3 text-left">Disponibilidade (ITO)</th><td className="py-3 pr-3 text-slate-600">tempo apontado ÷ tempo {p.shift.running ? 'decorrido ' : ''}do turno{p.shift.availableMinutes < p.shift.elapsedMinutes - 0.5 ? ' sem o intervalo do calendário' : ' (a máquina roda sem parar)'}</td><td className="py-3 font-mono text-[13px]">{fmtMin(p.workedMinutes)} ÷ {fmtMin(p.shift.availableMinutes)} = <strong>{pct(p.availability)}</strong></td></tr>
                 <tr className="border-b border-slate-100"><th scope="row" className="py-3 pr-3 text-left">Desempenho (IPO)</th><td className="py-3 pr-3 text-slate-600">minutos-meta ÷ tempo apontado. Cada kg vale kg ÷ meta da OP (kg planejado ÷ tempo previsto no Iniflex)</td><td className="py-3 font-mono text-[13px]">{perfByOrder.map(([n, x]) => `OP ${n}: ${fmtNum(x.kg)} kg ÷ ${fmtNum(x.rate)} kg/h = ${fmtNum(x.min)} min`).join(' · ') || 'sem OP com meta'}{perfByOrder.length > 0 && <> → {fmtNum(p.targetMinutes)} ÷ {fmtNum(p.workedWithTargetMinutes)} = <strong>{pct(p.performance)}</strong></>}</td></tr>
                 <tr className="border-b border-slate-100"><th scope="row" className="py-3 pr-3 text-left">Qualidade (IAP)</th><td className="py-3 pr-3 text-slate-600">(kg − perdas) ÷ kg do dia. As perdas do Iniflex vêm por dia, sem horário</td><td className="py-3 font-mono text-[13px]">({fmtNum(p.dayKg)} − {fmtNum(p.dayLossKg)}) ÷ {fmtNum(p.dayKg)} = <strong>{pct(p.quality)}</strong>{p.daySetupLossKg > 0 ? ` (setup ${fmtNum(p.daySetupLossKg)} kg)` : ''}</td></tr>
                 <tr><th scope="row" className="py-3 pr-3 text-left">IROG (OEE)</th><td className="py-3 pr-3 text-slate-600">Disponibilidade × Desempenho × Qualidade</td><td className="py-3 font-mono text-[13px]">{pct(p.availability)} × {pct(p.performance)} × {pct(p.quality)} = <strong>{pct(p.irog)}</strong></td></tr>

@@ -67,6 +67,8 @@ export interface ResourcePanel {
     running: boolean;
     /** Minutos do turno que entram na conta (no turno em andamento, até o último apontamento encerrado). */
     elapsedMinutes: number;
+    /** Tempo disponível até onde está medido: decorrido sem o intervalo do calendário. */
+    availableMinutes: number;
     /** Até onde o turno foi medido (ms). No turno em andamento = fim do último apontamento encerrado. */
     measuredUntil: number;
     /** Turno em andamento ainda sem nenhum apontamento encerrado: indicadores aguardando dados. */
@@ -116,6 +118,43 @@ export interface ResourcePanel {
 
 type Ev = IrogSourceData['events'][number];
 
+const DAY = 86400000;
+const hmMin = (t: string | null | undefined) => {
+  const m = /^(\d{1,2}):(\d{2})/.exec(t ?? '');
+  return m ? Number(m[1]) * 60 + Number(m[2]) : null;
+};
+const inRange = (d: string, from: string, to: string | null) => d >= from && (!to || d <= to);
+
+/**
+ * Turnos da máquina. Com turno próprio cadastrado (operator_shift_schedules, hoje a 101) usa ele; senão usa
+ * o CALENDÁRIO APROVADO do IROG (work_calendars × turnos padrão, por dia da semana, + turno extra das
+ * exceções). Minutos líquidos = planned_minutes do calendário. Máquina sem calendário: sem turno (sem cartão).
+ */
+export function panelShiftWindows(data: IrogSourceData, resourceId: string, fromMs: number, toMs: number): MachineShiftWindow[] {
+  if ((data.operatorShifts ?? []).some((s) => s.resource_id === resourceId)) return machineShiftWindows(data.operatorShifts ?? [], resourceId, fromMs, toMs);
+  const shiftDef = new Map(data.shifts.map((x) => [x.id, x]));
+  const out: MachineShiftWindow[] = [];
+  for (let t = fromMs - DAY; t <= toMs + DAY; t += DAY) {
+    const date = new Date(t - 3 * 3600000).toISOString().slice(0, 10);
+    const wd = new Date(`${date}T12:00:00Z`).getUTCDay();
+    const planned = new Map<string, number>();
+    for (const c of data.calendars) if (c.resource_id === resourceId && c.weekday === wd && inRange(date, c.valid_from, c.valid_to)) planned.set(c.shift_id, Number(c.planned_minutes));
+    for (const x of data.exceptions) if (x.kind === 'extra_shift' && x.shift_id && x.resource_id === resourceId && x.exception_date === date && !planned.has(x.shift_id)) planned.set(x.shift_id, Number(x.minutes ?? 0));
+    const base = Date.parse(`${date}T00:00:00-03:00`);
+    for (const [id, net] of planned) {
+      const d = shiftDef.get(id);
+      const a = hmMin(d?.start_time);
+      const b0 = hmMin(d?.end_time);
+      if (!d || a === null || b0 === null) continue;
+      const b = b0 > a ? b0 : b0 + 1440;
+      const code = d.code || d.name;
+      out.push({ key: `${resourceId}|${date}|${code}`, resourceId, date, code, a: base + a * 60000, b: base + b * 60000, net: Math.min(net, b - a) });
+    }
+  }
+  const seen = new Set<string>();
+  return out.filter((w) => !seen.has(w.key) && seen.add(w.key)).sort((x, y) => x.a - y.a);
+}
+
 /** Turno que contém `ms`, senão o último que já começou. */
 function pickShift(windows: MachineShiftWindow[], ms: number): MachineShiftWindow | null {
   return windows.find((w) => w.a <= ms && ms < w.b) ?? [...windows].reverse().find((w) => w.a <= ms) ?? null;
@@ -129,7 +168,7 @@ export function buildResourcePanel(
 ): ResourcePanel | null {
   const now = opts.nowMs ?? Date.now();
   const res = data.resources.find((r) => r.id === resourceId);
-  const all = machineShiftWindows(data.operatorShifts ?? [], resourceId, now - 40 * 86400000, now + 86400000).filter((w) => w.a <= now);
+  const all = panelShiftWindows(data, resourceId, now - 40 * 86400000, now + 86400000).filter((w) => w.a <= now);
   if (all.length === 0) return null;
   const chosen = (opts.shiftKey && all.find((w) => w.key === opts.shiftKey)) || pickShift(all, now);
   if (!chosen) return null;
@@ -186,7 +225,10 @@ export function buildResourcePanel(
   const setupIds = new Set(data.lossReasons.filter((r) => r.counts_for_operator === false).map((r) => r.id));
   const daySetupLossKg = dayLosses.filter((l) => l.reason_id && setupIds.has(l.reason_id)).reduce((s, l) => s + Number(l.weight_kg ?? 0), 0);
 
-  const availability = elapsed > 0 && !waitingData ? worked / elapsed : null;
+  // tempo disponível = decorrido × (minutos líquidos ÷ duração do turno): desconta o intervalo do calendário
+  // (a 101 não tem intervalo: fica igual ao decorrido)
+  const capacity = elapsed * Math.min(1, chosen.net / ((chosen.b - chosen.a) / 60000));
+  const availability = capacity > 0 && !waitingData ? Math.min(1, worked / capacity) : null;
   const performance = workedWithTarget > 0 ? targetMinutes / workedWithTarget : null;
   const quality = dayKg > 0 ? (dayKg - dayLossKg) / dayKg : null;
   const irog = availability !== null && performance !== null && quality !== null ? availability * performance * quality : null;
@@ -281,13 +323,15 @@ export function buildResourcePanel(
       warnings.push(`A OP ${order.detail.order_number} rodou a ${fmtNum(order.realKgPerHour)} kg/h contra a meta de ${fmtNum(order.targetKgPerHour)} kg/h do Iniflex (${Math.round(r * 100)}%). Conferir o tempo previsto da OP.`);
   }
   for (const o of staleOpen) warnings.push(`A OP ${o.order_number} está com apontamento aberto nesta máquina desde ${new Date(Date.parse(o.actual_start!)).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}: conferir no Iniflex se ficou esquecido.`);
-  if (dayLosses.length > 0 && dayLosses.every((l) => !l.machine_operator_name)) warnings.push('As perdas do dia chegaram sem o operador da máquina: a qualidade é da máquina no dia, não de cada operador.');
+  if (performance !== null && performance > 1)
+    warnings.push(`Desempenho de ${fmtNum(performance * 100)}%: a máquina produziu acima da meta das OPs. A meta (kg planejado ÷ tempo previsto do Iniflex) pode estar subestimada para esta máquina.`);
+    if (dayLosses.length > 0 && dayLosses.every((l) => !l.machine_operator_name)) warnings.push('As perdas do dia chegaram sem o operador da máquina: a qualidade é da máquina no dia, não de cada operador.');
   const noTarget = [...new Set(slices.filter((x) => x.targetMinutes === null && x.orderNumber).map((x) => x.orderNumber))];
   if (noTarget.length) warnings.push(`Sem meta válida no Iniflex: OP ${noTarget.join(', ')} (fica fora do desempenho).`);
 
   return {
     resourceId, resourceName: res?.name ?? resourceId,
-    shift: { ...chosen, running, elapsedMinutes: elapsed, measuredUntil: end, waitingData },
+    shift: { ...chosen, running, elapsedMinutes: elapsed, availableMinutes: capacity, measuredUntil: end, waitingData },
     shiftOptions: [...all].reverse().slice(0, 9).map((w) => ({ key: w.key, date: w.date, code: w.code, a: w.a, b: w.b, running: w.a <= now && now < w.b })),
     slices, operators,
     workedMinutes: worked, workedWithTargetMinutes: workedWithTarget, targetMinutes, shiftKg,
