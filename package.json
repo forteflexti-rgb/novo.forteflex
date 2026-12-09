@@ -10,7 +10,7 @@
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
-    "test": "node --import tsx --test src/lib/irog/engine.test.ts src/lib/irog/overview.test.ts src/lib/irog/standardsSheet.test.ts src/lib/irog/extrusion.test.ts src/lib/irog/operators.test.ts src/lib/quantities.test.ts src/lib/irog/dataStatus.test.ts src/lib/periods.test.ts src/lib/analytics/analytics.test.ts src/lib/irog/opMeta.test.ts src/lib/formulaGoal.test.ts"
+    "test": "node --import tsx --test src/lib/irog/resourcePanel.test.ts src/lib/irog/engine.test.ts src/lib/irog/overview.test.ts src/lib/irog/standardsSheet.test.ts src/lib/irog/extrusion.test.ts src/lib/irog/operators.test.ts src/lib/quantities.test.ts src/lib/irog/dataStatus.test.ts src/lib/periods.test.ts src/lib/analytics/analytics.test.ts src/lib/irog/opMeta.test.ts src/lib/formulaGoal.test.ts"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",

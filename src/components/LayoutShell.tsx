@@ -24,7 +24,7 @@ import {
   Network,
   Sparkles,
   Calculator,
-} from 'lucide-react';
+ MonitorPlay } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { canUseAiReports, canViewIrog, isAdminUser } from '../lib/access';
 import { BrandMark } from './BrandMark';
@@ -51,6 +51,7 @@ export type AppRoute =
   | 'downtime-analytics'
   | 'irog-operators'
   | 'irog-efficiency'
+  | 'irog-resource-panel'
   | 'downtimes'
   | 'losses'
   | 'admin-alerts'
@@ -97,6 +98,7 @@ const ROUTE_TITLES: Record<AppRoute, { section: string; title: string }> = {
   'irog-drilldown': { section: 'Setores e Linhas', title: 'Setores e Linhas' },
   'irog-operators': { section: 'Operadores', title: 'Índice de Eficiência do Operador' },
   'irog-efficiency': { section: 'Máquinas', title: 'Eficiência da Extrusora 101' },
+  'irog-resource-panel': { section: 'Máquinas', title: 'Painel do Recurso' },
   downtimes: { section: 'Chão de Fábrica', title: 'Gestão de Paradas' },
   losses: { section: 'Chão de Fábrica', title: 'Perdas e Qualidade' },
   'admin-alerts': { section: 'IROG ForteFlex', title: 'Alertas e Auditoria' },
@@ -132,6 +134,7 @@ export function LayoutShell({ activeRoute, onNavigate, children }: LayoutShellPr
       irog && {
         title: '2. Máquinas',
         items: [
+          { id: 'irog-resource-panel', label: 'Painel do Recurso', icon: MonitorPlay, isNew: true },
           { id: 'irog-machines', label: 'Máquinas', icon: Factory },
           { id: 'irog-efficiency', label: 'Eficiência da Extrusora 101', icon: Activity },
         ],

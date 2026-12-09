@@ -317,6 +317,7 @@ export const api = {
   getLossAnalyticsData: irogApi.getLossAnalyticsData,
   getDowntimeAnalyticsData: irogApi.getDowntimeAnalyticsData,
   getEquipmentEfficiency: irogApi.getEquipmentEfficiency,
+  getResourcePanel: irogApi.getResourcePanel,
   getDowntimes: (filters?: { machineId?: string; status?: 'open' | 'closed' }) => irogApi.getDowntimes(filters),
   createDowntime: irogApi.createDowntime,
   closeDowntime: irogApi.closeDowntime,

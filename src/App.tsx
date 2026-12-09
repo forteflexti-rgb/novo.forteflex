@@ -29,6 +29,7 @@ import { DowntimeModule } from './components/DowntimeModule';
 import { LossesModule } from './components/LossesModule';
 import { OrdersAnalyticsView } from './components/analytics/OrdersAnalyticsView';
 import { MachinePageView } from './components/irog/MachinePageView';
+import { ResourcePanelView } from './components/irog/ResourcePanelView';
 import { BoardView } from './components/analytics/BoardView';
 import { LossAnalyticsView } from './components/analytics/LossAnalyticsView';
 import { DowntimeAnalyticsView } from './components/analytics/DowntimeAnalyticsView';
@@ -134,6 +135,8 @@ function Workspace() {
           {irog && safeRoute === 'irog-operators' && <OperatorEfficiencyView catalog={catalog} />}
 
           {irog && safeRoute === 'irog-efficiency' && <ProductionEfficiencyView catalog={catalog} />}
+
+          {irog && safeRoute === 'irog-resource-panel' && <ResourcePanelView />}
 
           {irog && safeRoute === 'irog-drilldown' && (
             <IrogDrilldownView key="sectors" route="irog-drilldown" catalog={catalog} initialTarget={drilldownTarget} />

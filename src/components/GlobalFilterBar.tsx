@@ -24,6 +24,10 @@ export const FILTER_SCOPE: Partial<Record<AppRoute, { keys: FilterKey[]; note?: 
     keys: ['sector', 'machine', 'operator'],
     note: 'IEO somente da extrusora 101. O operador escolhido abre a ficha dele. Turno, produto e OP não se aplicam: o índice é do operador no período.',
   },
+  'irog-resource-panel': {
+    keys: [],
+    note: 'Painel do turno: escolha a máquina e o turno na própria tela. Os filtros globais não se aplicam.',
+  },
   'irog-efficiency': {
     keys: [],
     note: 'Eficiência por equipamento: somente máquinas com turnos do operador (extrusora 101), escolhidas no seletor “Equipamento” da tela. Vale só o período.',

@@ -209,3 +209,18 @@ src/lib/irog/opMeta.test.ts.
 | Produção Realizada na Visão Geral | Mostrada **por etapa** (Extrusão, Impressão, Rebobinadeira, Corte e Solda). A soma das etapas conta o mesmo material mais de uma vez e aparece só como referência. Para ver só uma etapa, use o filtro Setor. |
 
 Painel do recurso (modelo de tela inspirado no Autoflex, com os nomes do nosso sistema): ITO = Disponibilidade, IPO = Desempenho, IAP = Qualidade, OEE = IROG.
+
+### Painel do Recurso (09/12/2026)
+
+Tela "Painel do Recurso" (menu Máquinas). Código: `src/lib/irog/resourcePanel.ts` (testes em `resourcePanel.test.ts`) e
+`src/components/irog/ResourcePanelView.tsx`. Mostra um **turno da máquina** (o atual ou um dos 9 anteriores) e a OP dele:
+
+| Indicador do turno | Cálculo |
+| --- | --- |
+| Disponibilidade | tempo apontado ÷ tempo do turno. No turno em andamento, a conta vai só até o **último apontamento encerrado** (o Iniflex só envia apontamento encerrado; o tempo depois dele é desconhecido, não é parada) e a tela avisa há quanto tempo não chega apontamento. |
+| Desempenho | minutos-meta ÷ tempo apontado com meta; minutos-meta = kg ÷ meta da OP. Apontamento que cruza o turno entra pela parte do tempo que caiu nele, com o kg proporcional. |
+| Qualidade | (kg − perdas) ÷ kg do **dia** do turno (perdas do Iniflex vêm por dia, sem horário). |
+| IROG | D × P × Q. O IROG do dia aparece ao lado só depois que o dia fecha (06:00 do dia seguinte). |
+
+OP mostrada: a do último apontamento do turno; se ela já foi encerrada no Iniflex e o turno está em andamento, a próxima da fila
+(status F/P com fim programado depois de agora). Sem meta cadastrada para a máquina, as cores não indicam bom ou ruim.
