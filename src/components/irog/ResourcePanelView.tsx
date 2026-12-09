@@ -281,9 +281,14 @@ export function ResourcePanelView() {
                     <table className="w-full">
                       <thead><tr className="text-xs text-slate-500"><th className="text-left font-medium" /><th className="text-left font-medium">Previsto</th><th className="text-left font-medium">Real</th></tr></thead>
                       <tbody className="font-mono text-[13px]">
-                        <tr><td className="font-sans text-slate-600 pr-2">Início</td><td>{dt(od.scheduled_start)}</td><td>{dt(od.actual_start)}</td></tr>
-                        <tr><td className="font-sans text-slate-600 pr-2">Término</td><td>{dt(od.scheduled_end)}</td><td>{od.actual_end ? dt(od.actual_end) : od.actual_start ? 'rodando' : '—'}</td></tr>
-                        <tr><td className="font-sans text-slate-600 pr-2">Duração</td><td>{od.planned_minutes ? fmtMin(od.planned_minutes) : '—'}</td><td>{od.actual_start && od.actual_end ? fmtMin((Date.parse(od.actual_end) - Date.parse(od.actual_start)) / 60000) : '—'}</td></tr>
+                        {/* real = apontamentos da OP nesta máquina (o início/fim da OP no Iniflex não é a hora da máquina) */}
+                        <tr><td className="font-sans text-slate-600 pr-2">Início</td><td>{dt(od.scheduled_start)}</td><td>{dt(od.first_record_at ?? null)}</td></tr>
+                        <tr>
+                          <td className="font-sans text-slate-600 pr-2">{od.status === 'E' ? 'Término' : 'Último apont.'}</td>
+                          <td>{dt(od.scheduled_end)}</td>
+                          <td>{od.last_record_at ? dt(od.last_record_at) : p.live?.orderNumber === od.order_number ? 'rodando' : '—'}</td>
+                        </tr>
+                        <tr><td className="font-sans text-slate-600 pr-2">Duração</td><td>{od.planned_minutes ? fmtMin(od.planned_minutes) : '—'}</td><td>{od.recorded_minutes ? `${fmtMin(od.recorded_minutes)} apontadas` : '—'}</td></tr>
                       </tbody>
                     </table>
                   </div>

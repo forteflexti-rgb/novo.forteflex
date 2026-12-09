@@ -41,6 +41,14 @@ export interface PanelOrderDetail {
   customer_code?: number | null;
   customer_name?: string | null;
   step_label?: string | null;
+  /**
+   * Tempo REAL da OP nesta máquina, pelos apontamentos (todos os dias): início do 1º, fim do último e minutos
+   * apontados (sem contar sobreposição). Os campos data_hora_ini/fim da OP no Iniflex NÃO são a hora em que a
+   * máquina começou (ex.: OP 11515 em 09/12: Iniflex 11:26, apontamentos desde 06:40).
+   */
+  first_record_at?: string | null;
+  last_record_at?: string | null;
+  recorded_minutes?: number;
 }
 
 export interface PanelSlice {
@@ -265,8 +273,11 @@ export function buildResourcePanel(
   const liveOp = openOps.find((o) => now - Date.parse(o.actual_start!) <= 24 * 3600000) ?? null;
   let live: ResourcePanel['live'] = null;
   if (liveOp) {
-    const lastOfOp = Math.max(0, ...valid.filter(({ e }) => e.order_id && orderNumber.get(e.order_id) === liveOp.order_number).map(({ f }) => f));
-    live = { orderNumber: liveOp.order_number, sinceMs: Math.max(Date.parse(liveOp.actual_start!), Math.min(lastOfOp, now)) };
+    // o próximo apontamento começa onde o último encerrado da OP terminou; sem nenhum (ou com o último há mais
+    // de 24 h), vale o início da OP no Iniflex
+    const lastLoaded = Math.max(0, ...valid.filter(({ e }) => e.order_id && orderNumber.get(e.order_id) === liveOp.order_number).map(({ f }) => f));
+    const lastOfOp = Math.min(now, Math.max(lastLoaded, liveOp.last_record_at ? Date.parse(liveOp.last_record_at) : 0));
+    live = { orderNumber: liveOp.order_number, sinceMs: lastOfOp > 0 && now - lastOfOp <= 24 * 3600000 ? lastOfOp : Date.parse(liveOp.actual_start!) };
   }
 
   // OP: a que está rodando (último trecho do turno), senão a próxima da fila do Iniflex
@@ -289,8 +300,6 @@ export function buildResourcePanel(
   }
   if (order) {
     const d = order.detail;
-    const s = d.actual_start ? Date.parse(d.actual_start) : null;
-    const f = d.actual_end ? Date.parse(d.actual_end) : null;
     // ritmo real da OP = kg apontado ÷ horas apontadas da OP nesta máquina (dados carregados)
     const opIv = valid.filter(({ e }) => e.order_id && orderNumber.get(e.order_id) === d.order_number).map(({ s: a, f: b }) => [a, b] as [number, number]);
     const h = opIv.length ? unionMinutes(opIv, Math.min(...opIv.map((x) => x[0])), Math.max(...opIv.map((x) => x[1]))) / 60 : 0;
@@ -302,7 +311,10 @@ export function buildResourcePanel(
       order.lastKgPerHour = Number(lastOfOrder.e.net_weight_kg ?? 0) / ((lastOfOrder.f - lastOfOrder.s) / 3600000);
       order.lastOperator = lastOfOrder.e.operator_name?.trim() || null;
     }
-    order.realKgPerHour = h > 0 ? kgLoaded / h : s && f && f > s && d.produced_kg > 0 ? d.produced_kg / ((f - s) / 3600000) : null;
+    // média da OP: todo o apontado dela na máquina (kg ÷ horas apontadas); sem esse total, só o que foi carregado
+    order.realKgPerHour = d.recorded_minutes && d.recorded_minutes > 0 && d.produced_kg > 0
+      ? d.produced_kg / (d.recorded_minutes / 60)
+      : h > 0 ? kgLoaded / h : null;
   }
 
   const warnings: string[] = [];

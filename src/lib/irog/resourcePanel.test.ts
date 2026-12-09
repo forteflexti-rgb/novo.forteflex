@@ -95,3 +95,14 @@ test('apontamento aberto no Iniflex (OP com início e sem fim): ativo desde o in
   const r = buildResourcePanel(data, [order, aberta], 'r1', { shiftKey: 'r1|2026-12-08|T1', nowMs: Date.parse(iso('2026-12-09', '12:00')) })!;
   assert.equal(r.live, null);
 });
+
+test('OP 11515 (09/12): Ativo conta do fim do último apontamento da OP, e a média usa as horas apontadas', () => {
+  // Iniflex: início da OP 11:26 e sem fim; apontamentos 06:40–09:50 e 09:50–12:30 (440,1 kg em 5h50)
+  const aberta: PanelOrderDetail = {
+    ...order, order_number: '11515', actual_start: iso('2026-12-09', '11:26'), actual_end: null,
+    produced_kg: 440.1, first_record_at: iso('2026-12-09', '06:40'), last_record_at: iso('2026-12-09', '09:50'), recorded_minutes: 350,
+  };
+  const p = buildResourcePanel(data, [order, aberta], 'r1', { nowMs: Date.parse(iso('2026-12-09', '11:40')) })!;
+  assert.equal(p.live?.sinceMs, Date.parse(iso('2026-12-09', '09:50')));
+  close(p.order?.realKgPerHour ?? 0, 440.1 / (350 / 60));
+});

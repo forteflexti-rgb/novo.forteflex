@@ -6,6 +6,7 @@
 import { supabase } from '../supabase';
 import { activeSource, SOURCED_TABLES } from '../sources';
 import { buildIrogOverview, type IrogSourceData } from './overview';
+import { MAX_EVENT_MINUTES, unionMinutes } from './engine';
 import { analyzeOperators, ieoScope, type OperatorEfficiencyResult } from './operators';
 import { analyzeEquipment, type EquipmentEfficiency } from './equipment';
 import { buildResourcePanel, type PanelOrderDetail, type ResourcePanel } from './resourcePanel';
@@ -390,7 +391,7 @@ async function loadPanelOrders(data: IrogSourceData, resourceIds: string[]): Pro
   const orderIds = orderRows.map((o) => o.id as string);
   const [opEvents, opLosses] = orderIds.length
     ? await Promise.all([
-        fetchAll<any>('production_events', 'order_id,resource_id,quantity,unit,net_weight_kg', (q: any) => q.in('resource_id', resourceIds).in('order_id', orderIds)),
+        fetchAll<any>('production_events', 'order_id,resource_id,quantity,unit,net_weight_kg,started_at,ended_at', (q: any) => q.in('resource_id', resourceIds).in('order_id', orderIds)),
         fetchAll<any>('loss_events', 'order_id,resource_id,weight_kg', (q: any) => q.in('resource_id', resourceIds).in('order_id', orderIds)),
       ])
     : [[], []];
@@ -401,6 +402,11 @@ async function loadPanelOrders(data: IrogSourceData, resourceIds: string[]): Pro
     const idSet = new Set(rows.map((r) => r.id));
     const evs = opEvents.filter((e) => e.resource_id === rid && idSet.has(e.order_id));
     const head = rows[0];
+    const iv = evs
+      .map((e) => [Date.parse(e.started_at), Date.parse(e.ended_at)] as [number, number])
+      .filter(([a, b]) => Number.isFinite(a) && Number.isFinite(b) && b > a && (b - a) / 60000 <= MAX_EVENT_MINUTES);
+    const firstMs = iv.length ? Math.min(...iv.map((x) => x[0])) : null;
+    const lastMs = iv.length ? Math.max(...iv.map((x) => x[1])) : null;
     out.get(rid)?.push({
       order_number: o.order_number, product_name: head?.product_id ? productName.get(head.product_id) ?? null : null, due_date: head?.due_date ?? null,
       planned_quantity: o.planned_quantity === null ? null : Number(o.planned_quantity), planned_weight_kg: o.planned_weight_kg === null ? null : Number(o.planned_weight_kg),
@@ -414,6 +420,9 @@ async function loadPanelOrders(data: IrogSourceData, resourceIds: string[]): Pro
       customer_code: rows.find((r) => r.customer_code)?.customer_code ?? null,
       customer_name: rows.find((r) => r.customer_name)?.customer_name ?? null,
       step_label: o.step_code ? `${o.step_code}-${stepName.get(String(o.step_code)) ?? ''}`.replace(/-$/, '') : null,
+      first_record_at: firstMs === null ? null : new Date(firstMs).toISOString(),
+      last_record_at: lastMs === null ? null : new Date(lastMs).toISOString(),
+      recorded_minutes: firstMs === null || lastMs === null ? 0 : unionMinutes(iv, firstMs, lastMs),
     });
   }
   return out;

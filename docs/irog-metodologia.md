@@ -266,3 +266,14 @@ O cartão "Produção Realizada" da Visão Geral tem uma caixa de seleção. **T
 os apontamentos e uma barra proporcional à maior; elas não se somam (o mesmo material passa por várias etapas). Ao escolher
 **uma etapa** (ou clicar nela): kg, apontamentos, aprovado, perda (kg e %) e o kg de cada máquina da etapa. A escolha vale só
 para o cartão; o período e os filtros da tela continuam valendo.
+
+### Tempo real da OP pelos apontamentos (09/12/2026)
+
+Os campos `data_hora_ini`/`data_hora_fim` do recurso na OP do Iniflex **não são a hora em que a máquina começou**: na OP
+11515 (101, 09/12) o Iniflex dizia início 11:26, e os apontamentos mostram 06:40–09:50 e 09:50–12:30. Por isso:
+- **Tempo da OP · Real** = início do 1º apontamento da OP na máquina, fim do último ("Último apont." enquanto a OP não está
+  encerrada) e **horas apontadas** (sem contar sobreposição).
+- **Média da OP** (real kg/h) = kg apontado da OP na máquina ÷ horas apontadas dela (11515: 440,1 kg ÷ 5h50 = 75,4 kg/h).
+- **Ativo** (apontamento aberto) conta do fim do último apontamento encerrado da OP (onde o próximo começa); o início do
+  Iniflex só vale quando a OP ainda não tem apontamento (ou o último tem mais de 24 h).
+- O início/fim do Iniflex continua sendo usado só para saber SE há apontamento aberto (início preenchido e fim vazio).
