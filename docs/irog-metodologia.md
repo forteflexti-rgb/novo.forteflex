@@ -284,3 +284,10 @@ No cartão "Produção Realizada", cada etapa mostra o **volume acabado** de cad
 Iniflex (soma de `quantidade`): extrusora 101 em **metros**, corte e solda lateral 501 em **milheiros**, corte e solda fundo
 502 em **milheiros ou kg** (depende do produto; aparece "kg + milheiros"), rebobinadeira 301 e impressão 201 em **kg**.
 O campo `quant_volumes` do apontamento vem vazio no Iniflex, por isso não é usado. Unidades diferentes nunca são somadas.
+
+### Fluxo da produção em kg (09/12/2026)
+
+Faixa na Visão Geral, abaixo dos 12 cartões: etapas na ordem do código das máquinas (Extrusão → Impressão → Rebobinadeira →
+Corte e Solda), cada uma com produzido (peso líquido apontado), aprovado (produzido − perda) e perda (kg e %). Totais:
+entrada de material (produzido da 1ª etapa), produto acabado (aprovado da última etapa) e perda em todo o fluxo (soma das
+perdas das etapas). As etapas não se subtraem (rotas diferentes por produto e estoque entre etapas); as perdas se somam.

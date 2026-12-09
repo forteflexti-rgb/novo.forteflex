@@ -27,6 +27,8 @@ import {
   TrendingUp,
   Tv,
   ArrowUpRight,
+  ChevronRight,
+  Workflow,
 } from 'lucide-react';
 import { api } from '../../lib/api';
 import type {
@@ -611,6 +613,75 @@ export function IrogFactoryDashboard({ catalog, onOpenTvMode, onDrilldown, onOpe
           </div>
         </section>
       ) : null}
+
+      {/* Fluxo da produção em kg: cada etapa com produzido, aprovado e perda (09/12/2026).
+          As etapas não se subtraem: nem todo produto passa por todas (rotas diferentes) e há material
+          em estoque entre uma etapa e outra. As perdas, sim, se somam: cada uma é um material perdido. */}
+      {overview && factory && stepProduction.length > 0 && (() => {
+        const first = stepProduction[0];
+        const last = stepProduction[stepProduction.length - 1];
+        const totalLoss = stepProduction.reduce((acc, x) => acc + x.loss, 0);
+        return (
+          <section className="bg-white border border-slate-200 rounded-xl p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="font-display font-bold text-slate-900 inline-flex items-center gap-2">
+                <Workflow className="w-5 h-5 text-blue-600" /> Fluxo da produção <span className="text-sm font-normal text-slate-500">(tudo em kg)</span>
+              </h2>
+              <span className="text-xs text-slate-500">Período e filtros da tela · clique numa etapa para ver as máquinas</span>
+            </div>
+            <div className="mt-4 flex flex-col lg:flex-row items-stretch gap-2">
+              {stepProduction.map((x, i) => {
+                const lossPct = x.kg > 0 ? (x.loss / x.kg) * 100 : 0;
+                return (
+                  <React.Fragment key={x.id}>
+                    {i > 0 && (
+                      <div className="flex items-center justify-center text-slate-400" aria-hidden="true">
+                        <ChevronRight className="w-6 h-6 rotate-90 lg:rotate-0" />
+                      </div>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setStepSel(x.id)}
+                      className={`flex-1 min-w-0 text-left rounded-xl border p-4 transition-colors cursor-pointer ${stepSel === x.id ? 'border-blue-500 bg-blue-50/60' : 'border-slate-200 hover:border-blue-300 bg-slate-50/50'}`}
+                    >
+                      <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Etapa {i + 1}</div>
+                      <div className="font-display font-bold text-slate-900 truncate">{x.name}</div>
+                      <div className="mt-2 font-mono tabular-nums text-2xl font-semibold text-blue-700">{fmtNum(x.kg)} <span className="text-sm font-normal text-slate-500">kg</span></div>
+                      <div className="text-xs text-slate-500">produzido · {x.records} apontamentos</div>
+                      <div className="mt-3 h-2 rounded-full bg-rose-200 overflow-hidden" title={`Aprovado ${fmtNum(x.approved)} kg · perda ${fmtNum(x.loss)} kg`}>
+                        <div className="h-full bg-emerald-500" style={{ width: `${x.kg > 0 ? (x.approved / x.kg) * 100 : 0}%` }} />
+                      </div>
+                      <div className="mt-2 grid grid-cols-2 gap-2 text-xs">
+                        <div><div className="text-emerald-800">Aprovado</div><div className="font-mono font-semibold text-emerald-900">{fmtNum(x.approved)} kg</div></div>
+                        <div><div className="text-rose-800">Perda</div><div className="font-mono font-semibold text-rose-900">{fmtNum(x.loss)} kg <span className="font-normal">({fmtNum(lossPct)}%)</span></div></div>
+                      </div>
+                    </button>
+                  </React.Fragment>
+                );
+              })}
+            </div>
+            <div className="mt-4 grid gap-3 sm:grid-cols-3 text-sm">
+              <div className="rounded-xl bg-blue-50 border border-blue-100 px-4 py-3">
+                <div className="text-xs text-blue-800">Entrada de material ({first.name})</div>
+                <div className="font-mono tabular-nums text-xl font-semibold text-blue-900">{fmtNum(first.kg)} kg</div>
+              </div>
+              <div className="rounded-xl bg-emerald-50 border border-emerald-100 px-4 py-3">
+                <div className="text-xs text-emerald-800">Produto acabado ({last.name}, aprovado)</div>
+                <div className="font-mono tabular-nums text-xl font-semibold text-emerald-900">{fmtNum(last.approved)} kg</div>
+              </div>
+              <div className="rounded-xl bg-rose-50 border border-rose-100 px-4 py-3">
+                <div className="text-xs text-rose-800">Perda em todo o fluxo (soma das etapas)</div>
+                <div className="font-mono tabular-nums text-xl font-semibold text-rose-900">{fmtNum(totalLoss)} kg</div>
+              </div>
+            </div>
+            <p className="mt-3 text-[11px] text-slate-500">
+              Produzido = peso líquido apontado na etapa; perda = perdas lançadas no Iniflex na etapa; aprovado = produzido − perda.
+              Não dá para subtrair uma etapa da outra: nem todo produto passa por todas (há produto que vai da extrusão direto para o corte e solda)
+              e existe material em estoque entre as etapas. As perdas, sim, se somam.
+            </p>
+          </section>
+        );
+      })()}
 
       {/* Drill-down Sector & Machine Summary Strips */}
       {overview && (
