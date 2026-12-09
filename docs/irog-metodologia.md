@@ -259,3 +259,10 @@ meta, cores relativas a ela), média da OP, último apontamento, programado × p
   painel avisa que a meta da OP (tempo previsto do Iniflex) pode estar subestimada para a máquina.
 - O agente passa a buscar a fila de OPs de 101, 201, 301, 501 e 502 (`OP_RECURSOS`), para a "próxima da fila" de cada uma.
 - No Painel do Recurso o cartão fica em **faixa horizontal** acima da faixa escura.
+
+### Produção Realizada com seleção de etapa (09/12/2026)
+
+O cartão "Produção Realizada" da Visão Geral tem uma caixa de seleção. **Todas as etapas (separadas)**: cada etapa com o kg,
+os apontamentos e uma barra proporcional à maior; elas não se somam (o mesmo material passa por várias etapas). Ao escolher
+**uma etapa** (ou clicar nela): kg, apontamentos, aprovado, perda (kg e %) e o kg de cada máquina da etapa. A escolha vale só
+para o cartão; o período e os filtros da tela continuam valendo.

@@ -212,12 +212,22 @@ export function IrogFactoryDashboard({ catalog, onOpenTvMode, onDrilldown, onOpe
   // Produção realizada por etapa (setor), na ordem do processo: pelo menor código de máquina do setor
   const stepProduction = useMemo(() => {
     if (!overview) return [];
-    const firstCode = (sectorId: string) =>
-      overview.machines.filter((m) => m.sectorId === sectorId).map((m) => m.code ?? '').sort((a, b) => a.localeCompare(b, 'pt-BR', { numeric: true }))[0] ?? '';
+    const byCode = (a: string, b: string) => a.localeCompare(b, 'pt-BR', { numeric: true });
     return overview.sectors
-      .map((s) => ({ id: s.id, name: s.name, kg: s.producedQuantity, records: s.recordsCount, order: firstCode(s.id) }))
-      .sort((a, b) => a.order.localeCompare(b.order, 'pt-BR', { numeric: true }));
+      .map((s) => {
+        const machines = overview.machines.filter((m) => m.sectorId === s.id).sort((a, b) => byCode(a.code ?? '', b.code ?? ''));
+        return {
+          id: s.id, name: s.name, kg: s.producedQuantity, approved: s.approvedQuantity, loss: s.lossQuantity, records: s.recordsCount,
+          order: machines[0]?.code ?? '',
+          machines: machines.map((m) => ({ id: m.id, name: shortName(m), kg: m.producedQuantity, records: m.recordsCount })),
+        };
+      })
+      .sort((a, b) => byCode(a.order, b.order));
   }, [overview]);
+  // etapa escolhida no cartão "Produção Realizada" (só o cartão; não mexe no filtro da tela)
+  const [stepSel, setStepSel] = useState('');
+  const stepChosen = stepProduction.find((x) => x.id === stepSel) ?? null;
+  const stepMax = Math.max(1, ...stepProduction.map((x) => x.kg));
 
   // ---- Dados derivados para os gráficos (só o que já está calculado) ----
   const dailyHas = periodLikeHas(charts?.dailyIrog ?? []);
@@ -433,19 +443,62 @@ export function IrogFactoryDashboard({ catalog, onOpenTvMode, onDrilldown, onOpe
             </div>
             {/* Por etapa: o mesmo material passa por extrusão, impressão, rebobinadeira e corte e solda,
                 então a soma das etapas conta o mesmo kg mais de uma vez (decisão de 09/12/2026). */}
-            <ul className="mt-2 space-y-1">
-              {stepProduction.map((s) => (
-                <li key={s.id} className="flex items-baseline justify-between gap-2 text-sm">
-                  <span className="text-slate-600 truncate">{s.name}</span>
-                  <span className="font-mono tabular-nums font-semibold text-blue-700 whitespace-nowrap" title={`${s.records} apontamentos`}>
-                    {fmtNum(s.kg)} <span className="text-[11px] font-normal text-slate-500">kg · {s.records} ap.</span>
-                  </span>
-                </li>
+            <select
+              aria-label="Etapa da produção realizada"
+              value={stepChosen ? stepSel : ''}
+              onChange={(e) => setStepSel(e.target.value)}
+              className="mt-2 w-full min-h-[34px] px-2.5 py-1 text-sm border border-slate-300 rounded-lg bg-slate-50 text-slate-800 cursor-pointer"
+            >
+              <option value="">Todas as etapas (separadas)</option>
+              {stepProduction.map((x) => (
+                <option key={x.id} value={x.id}>{x.name}</option>
               ))}
-            </ul>
-            <div className="mt-2 text-[11px] text-slate-500">
-              Soma das etapas: {fmtNum(factory.producedQuantity)} kg em {factory.recordsCount} apontamentos — o mesmo material passa por várias etapas, por isso a soma não é a produção da fábrica.
-            </div>
+            </select>
+            {stepChosen ? (
+              <div className="mt-3">
+                <div className="font-mono tabular-nums text-2xl font-semibold text-blue-700">
+                  {fmtNum(stepChosen.kg)} <span className="text-sm font-normal text-slate-500">kg · {stepChosen.records} ap.</span>
+                </div>
+                <div className="mt-1 grid grid-cols-2 gap-2 text-xs">
+                  <div className="rounded-lg bg-emerald-50 px-2 py-1.5"><div className="text-emerald-800">Aprovado</div><div className="font-mono font-semibold text-emerald-900">{fmtNum(stepChosen.approved)} kg</div></div>
+                  <div className="rounded-lg bg-rose-50 px-2 py-1.5"><div className="text-rose-800">Perda</div><div className="font-mono font-semibold text-rose-900">{fmtNum(stepChosen.loss)} kg{stepChosen.kg > 0 ? ` · ${fmtNum((stepChosen.loss / stepChosen.kg) * 100)}%` : ''}</div></div>
+                </div>
+                {stepChosen.machines.length > 0 && (
+                  <ul className="mt-2 space-y-1">
+                    {stepChosen.machines.map((m) => (
+                      <li key={m.id} className="flex items-baseline justify-between gap-2 text-sm">
+                        <span className="text-slate-600 truncate">{m.name}</span>
+                        <span className="font-mono tabular-nums text-slate-800 whitespace-nowrap">{fmtNum(m.kg)} <span className="text-[11px] text-slate-500">kg · {m.records} ap.</span></span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <div className="mt-2 text-[11px] text-slate-500">Só a etapa {stepChosen.name}, no período e filtros da tela.</div>
+              </div>
+            ) : (
+              <>
+                <ul className="mt-3 space-y-2">
+                  {stepProduction.map((x) => (
+                    <li key={x.id}>
+                      <button type="button" onClick={() => setStepSel(x.id)} className="w-full text-left group cursor-pointer" title={`Ver só ${x.name}`}>
+                        <div className="flex items-baseline justify-between gap-2 text-sm">
+                          <span className="text-slate-600 truncate group-hover:text-blue-700">{x.name}</span>
+                          <span className="font-mono tabular-nums font-semibold text-blue-700 whitespace-nowrap">
+                            {fmtNum(x.kg)} <span className="text-[11px] font-normal text-slate-500">kg · {x.records} ap.</span>
+                          </span>
+                        </div>
+                        <div className="mt-1 h-1.5 rounded-full bg-slate-100 overflow-hidden">
+                          <div className="h-full rounded-full bg-blue-600" style={{ width: `${(x.kg / stepMax) * 100}%` }} />
+                        </div>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+                <div className="mt-2 text-[11px] text-slate-500">
+                  Cada etapa separada (o mesmo material passa por várias etapas, então elas não se somam). Escolha uma etapa para ver aprovado, perda e máquinas.
+                </div>
+              </>
+            )}
           </div>
 
           {/* 7. Atingimento de Meta */}
