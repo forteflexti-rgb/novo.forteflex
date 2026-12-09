@@ -285,9 +285,16 @@ Iniflex (soma de `quantidade`): extrusora 101 em **metros**, corte e solda later
 502 em **milheiros ou kg** (depende do produto; aparece "kg + milheiros"), rebobinadeira 301 e impressão 201 em **kg**.
 O campo `quant_volumes` do apontamento vem vazio no Iniflex, por isso não é usado. Unidades diferentes nunca são somadas.
 
-### Fluxo da produção em kg (09/12/2026)
+### Material acabado por etapa (09/12/2026)
 
-Faixa na Visão Geral, abaixo dos 12 cartões: etapas na ordem do código das máquinas (Extrusão → Impressão → Rebobinadeira →
-Corte e Solda), cada uma com produzido (peso líquido apontado), aprovado (produzido − perda) e perda (kg e %). Totais:
-entrada de material (produzido da 1ª etapa), produto acabado (aprovado da última etapa) e perda em todo o fluxo (soma das
-perdas das etapas). As etapas não se subtraem (rotas diferentes por produto e estoque entre etapas); as perdas se somam.
+Coluna "Material Acabado por Etapa" na Visão Geral, pedida pelo administrador com base no relatório do Iniflex
+**RPCP147 "Relação de OPs Apontadas – Última Etapa"** (peso líquido). Cada OP conta **uma vez**, só o que foi apontado na
+**última etapa do roteiro dela** (maior `seq_etapa` da OP no `EXP_ORDEM_PRODUCAO_V1`): é o produto que sai para
+faturamento. Bobina de carcaça termina na extrusora; filme técnico, na rebobinadeira; saco, no corte e solda (lateral 501
+ou fundo 502). Soma por máquina: peso (kg) e quantidade na unidade do apontamento (m, milheiros; produtos em kg só em kg).
+"Ver as OPs" abre a lista no formato do RPCP147 (OP, produto, cliente, data fim, peso, quantidade, totais da etapa).
+
+Conferência 01–09/12/2026: Extrusão 594,70 kg (OP 11569, 21.392 m) e Rebobinadeira 1.074,10 kg (10 OPs) iguais ao
+RPCP147; pesos e datas de fim das OPs do corte e solda iguais. O milheiro vem da API sem casas decimais (52 × 52,45 no
+relatório): pode diferir no arredondamento. OP sem roteiro sincronizado fica de fora e é contada no cartão.
+Substitui o "Fluxo da produção" (removido: somava tudo o que cada etapa produziu, contando o mesmo material várias vezes).

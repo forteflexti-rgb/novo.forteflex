@@ -136,8 +136,8 @@ async function loadIrogSourceData(filters: Partial<DashboardFilters> = {}): Prom
   // Tabelas da fase 4a (IEO da extrusora): antes da migration ser aplicada elas não existem → lista vazia.
   const optional = <T,>(p: Promise<T[]>) => p.catch(() => [] as T[]);
   const [orders, orderOperations, operatorShifts] = await Promise.all([
-    optional(fetchAll('production_orders', 'id,order_number')),
-    optional(fetchAll('production_order_operations', 'order_number,resource_id,resource_code,step_code,planned_weight_kg,planned_minutes,planned_quantity,status')),
+    optional(fetchAll('production_orders', 'id,order_number,customer_name')),
+    optional(fetchAll('production_order_operations', 'order_number,resource_id,resource_code,step_code,step_seq,planned_weight_kg,planned_minutes,planned_quantity,status')),
     optional(fetchAll('operator_shift_schedules', 'resource_id,code,start_time,end_time,break_minutes,valid_from,valid_to')),
   ]);
   const [sectors, lines, shifts, products, resources, events, losses, downtime, calendars, exceptions, standards, downtimeReasons, lossReasons, goals] =

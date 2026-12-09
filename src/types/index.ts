@@ -550,6 +550,8 @@ export interface IrogEntityMetrics {
 
 export interface IrogFactoryOverview {
   factory: IrogEntityMetrics;
+  /** Material acabado: OPs apontadas na ÚLTIMA etapa do roteiro (como o RPCP147 do Iniflex), por máquina. */
+  finishedGoods?: import('../lib/irog/finishedGoods').FinishedGoods;
   machineCounts: {
     total: number;
     operating: number;

@@ -27,8 +27,6 @@ import {
   TrendingUp,
   Tv,
   ArrowUpRight,
-  ChevronRight,
-  Workflow,
 } from 'lucide-react';
 import { api } from '../../lib/api';
 import type {
@@ -233,6 +231,23 @@ export function IrogFactoryDashboard({ catalog, onOpenTvMode, onDrilldown, onOpe
         };
       })
       .sort((a, b) => byCode(a.order, b.order));
+  }, [overview]);
+  // Material acabado (RPCP147): rótulo = etapa da máquina; com 2+ máquinas na etapa, + a última palavra do nome
+  const [showFinished, setShowFinished] = useState(false);
+  const finished = useMemo(() => {
+    const fg = overview?.finishedGoods;
+    if (!fg) return null;
+    const sectorOf = new Map((overview?.machines ?? []).map((m) => [m.id, m.sectorName ?? '']));
+    const count = new Map<string, number>();
+    for (const r of fg.byResource) count.set(sectorOf.get(r.resourceId) ?? '', (count.get(sectorOf.get(r.resourceId) ?? '') ?? 0) + 1);
+    const cap = (w: string) => w.toLowerCase().replace(/^\S/, (c) => c.toUpperCase());
+    return {
+      ...fg,
+      rows: fg.byResource.map((r) => {
+        const sec = sectorOf.get(r.resourceId) || r.name;
+        return { ...r, label: (count.get(sec) ?? 0) > 1 ? `${sec} ${cap(r.name.split(/\s+/).pop() ?? '')}` : sec, volume: fmtVolumes(r.volumes.filter((v) => v.unit !== 'kg')) };
+      }),
+    };
   }, [overview]);
   // etapa escolhida no cartão "Produção Realizada" (só o cartão; não mexe no filtro da tela)
   const [stepSel, setStepSel] = useState('');
@@ -524,6 +539,41 @@ export function IrogFactoryDashboard({ catalog, onOpenTvMode, onDrilldown, onOpe
             )}
           </div>
 
+          {/* 6b. Material Acabado por Etapa (RPCP147: OPs apontadas na última etapa do roteiro) */}
+          <div className="bg-white border border-slate-200 rounded-xl p-5">
+            <div className="flex items-center justify-between text-xs text-slate-500">
+              <span>Material Acabado por Etapa</span>
+              <PackageCheck className="w-4 h-4 text-emerald-600" />
+            </div>
+            {finished && finished.rows.length > 0 ? (
+              <>
+                <div className="mt-1 font-mono tabular-nums text-2xl font-semibold text-emerald-700">
+                  {fmtNum(finished.totalKg)} <span className="text-sm font-normal text-slate-500">kg acabados</span>
+                </div>
+                <ul className="mt-2 space-y-1.5">
+                  {finished.rows.map((r) => (
+                    <li key={r.resourceId} className="text-sm">
+                      <div className="flex items-baseline justify-between gap-2">
+                        <span className="text-slate-700 truncate" title={r.name}>{r.label} <span className="text-[11px] text-slate-400">{r.code}</span></span>
+                        <span className="font-mono tabular-nums font-semibold text-emerald-800 whitespace-nowrap">{fmtNum(r.kg)} <span className="text-[11px] font-normal text-slate-500">kg</span></span>
+                      </div>
+                      {r.volume && <div className="text-right font-mono tabular-nums text-xs text-slate-600">{r.volume}</div>}
+                    </li>
+                  ))}
+                </ul>
+                <button type="button" onClick={() => setShowFinished(true)} className="mt-2 text-xs font-semibold text-blue-700 hover:underline cursor-pointer">
+                  Ver as OPs (como no RPCP147)
+                </button>
+                <div className="mt-1 text-[11px] text-slate-500">
+                  Só o que foi apontado na última etapa de cada OP: o produto que sai para faturamento.
+                  {finished.ordersWithoutRoute > 0 ? ` ${finished.ordersWithoutRoute} OP(s) sem roteiro do Iniflex ficaram de fora.` : ''}
+                </div>
+              </>
+            ) : (
+              <p className="mt-2 text-sm text-slate-500">Nenhuma OP apontada na última etapa no período.</p>
+            )}
+          </div>
+
           {/* 7. Atingimento de Meta */}
           <div className="bg-white border border-slate-200 rounded-xl p-5">
             <div className="flex items-center justify-between text-xs text-slate-500">
@@ -614,74 +664,54 @@ export function IrogFactoryDashboard({ catalog, onOpenTvMode, onDrilldown, onOpe
         </section>
       ) : null}
 
-      {/* Fluxo da produção em kg: cada etapa com produzido, aprovado e perda (09/12/2026).
-          As etapas não se subtraem: nem todo produto passa por todas (rotas diferentes) e há material
-          em estoque entre uma etapa e outra. As perdas, sim, se somam: cada uma é um material perdido. */}
-      {overview && factory && stepProduction.length > 0 && (() => {
-        const first = stepProduction[0];
-        const last = stepProduction[stepProduction.length - 1];
-        const totalLoss = stepProduction.reduce((acc, x) => acc + x.loss, 0);
-        return (
-          <section className="bg-white border border-slate-200 rounded-xl p-5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="font-display font-bold text-slate-900 inline-flex items-center gap-2">
-                <Workflow className="w-5 h-5 text-blue-600" /> Fluxo da produção <span className="text-sm font-normal text-slate-500">(tudo em kg)</span>
-              </h2>
-              <span className="text-xs text-slate-500">Período e filtros da tela · clique numa etapa para ver as máquinas</span>
-            </div>
-            <div className="mt-4 flex flex-col lg:flex-row items-stretch gap-2">
-              {stepProduction.map((x, i) => {
-                const lossPct = x.kg > 0 ? (x.loss / x.kg) * 100 : 0;
-                return (
-                  <React.Fragment key={x.id}>
-                    {i > 0 && (
-                      <div className="flex items-center justify-center text-slate-400" aria-hidden="true">
-                        <ChevronRight className="w-6 h-6 rotate-90 lg:rotate-0" />
-                      </div>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => setStepSel(x.id)}
-                      className={`flex-1 min-w-0 text-left rounded-xl border p-4 transition-colors cursor-pointer ${stepSel === x.id ? 'border-blue-500 bg-blue-50/60' : 'border-slate-200 hover:border-blue-300 bg-slate-50/50'}`}
-                    >
-                      <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Etapa {i + 1}</div>
-                      <div className="font-display font-bold text-slate-900 truncate">{x.name}</div>
-                      <div className="mt-2 font-mono tabular-nums text-2xl font-semibold text-blue-700">{fmtNum(x.kg)} <span className="text-sm font-normal text-slate-500">kg</span></div>
-                      <div className="text-xs text-slate-500">produzido · {x.records} apontamentos</div>
-                      <div className="mt-3 h-2 rounded-full bg-rose-200 overflow-hidden" title={`Aprovado ${fmtNum(x.approved)} kg · perda ${fmtNum(x.loss)} kg`}>
-                        <div className="h-full bg-emerald-500" style={{ width: `${x.kg > 0 ? (x.approved / x.kg) * 100 : 0}%` }} />
-                      </div>
-                      <div className="mt-2 grid grid-cols-2 gap-2 text-xs">
-                        <div><div className="text-emerald-800">Aprovado</div><div className="font-mono font-semibold text-emerald-900">{fmtNum(x.approved)} kg</div></div>
-                        <div><div className="text-rose-800">Perda</div><div className="font-mono font-semibold text-rose-900">{fmtNum(x.loss)} kg <span className="font-normal">({fmtNum(lossPct)}%)</span></div></div>
-                      </div>
-                    </button>
-                  </React.Fragment>
-                );
-              })}
-            </div>
-            <div className="mt-4 grid gap-3 sm:grid-cols-3 text-sm">
-              <div className="rounded-xl bg-blue-50 border border-blue-100 px-4 py-3">
-                <div className="text-xs text-blue-800">Entrada de material ({first.name})</div>
-                <div className="font-mono tabular-nums text-xl font-semibold text-blue-900">{fmtNum(first.kg)} kg</div>
+      {showFinished && finished && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-start justify-center p-4 overflow-y-auto" role="dialog" aria-modal="true" aria-label="Material acabado por etapa" onClick={() => setShowFinished(false)}>
+          <div className="bg-white rounded-xl shadow-2xl w-full max-w-5xl my-8" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between px-5 py-4 border-b border-slate-200">
+              <div>
+                <h2 className="font-display font-bold text-slate-900">Material acabado por etapa · OPs apontadas na última etapa</h2>
+                <p className="text-xs text-slate-500">Mesmo critério do relatório RPCP147 do Iniflex · peso líquido · período e filtros da tela</p>
               </div>
-              <div className="rounded-xl bg-emerald-50 border border-emerald-100 px-4 py-3">
-                <div className="text-xs text-emerald-800">Produto acabado ({last.name}, aprovado)</div>
-                <div className="font-mono tabular-nums text-xl font-semibold text-emerald-900">{fmtNum(last.approved)} kg</div>
-              </div>
-              <div className="rounded-xl bg-rose-50 border border-rose-100 px-4 py-3">
-                <div className="text-xs text-rose-800">Perda em todo o fluxo (soma das etapas)</div>
-                <div className="font-mono tabular-nums text-xl font-semibold text-rose-900">{fmtNum(totalLoss)} kg</div>
-              </div>
+              <button type="button" onClick={() => setShowFinished(false)} className="px-3 py-1.5 text-sm rounded-lg border border-slate-300 hover:bg-slate-50 cursor-pointer">Fechar</button>
             </div>
-            <p className="mt-3 text-[11px] text-slate-500">
-              Produzido = peso líquido apontado na etapa; perda = perdas lançadas no Iniflex na etapa; aprovado = produzido − perda.
-              Não dá para subtrair uma etapa da outra: nem todo produto passa por todas (há produto que vai da extrusão direto para o corte e solda)
-              e existe material em estoque entre as etapas. As perdas, sim, se somam.
-            </p>
-          </section>
-        );
-      })()}
+            <div className="p-5 space-y-6">
+              {finished.rows.map((r) => (
+                <section key={r.resourceId}>
+                  <h3 className="text-sm font-bold text-blue-800">Etapa: {r.label} · {r.name}</h3>
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-sm mt-1">
+                      <thead><tr className="text-xs text-slate-500 border-b border-slate-200">
+                        <th className="text-left py-1.5 pr-3 font-medium">OP</th><th className="text-left py-1.5 pr-3 font-medium">Produto</th><th className="text-left py-1.5 pr-3 font-medium">Cliente</th>
+                        <th className="text-left py-1.5 pr-3 font-medium">Data fim</th><th className="text-right py-1.5 pr-3 font-medium">Peso prod. (kg)</th><th className="text-right py-1.5 font-medium">Quant. prod.</th>
+                      </tr></thead>
+                      <tbody>
+                        {r.orders.map((o) => (
+                          <tr key={`${o.orderNumber}-${o.unit}`} className="border-b border-slate-100">
+                            <td className="py-1.5 pr-3 font-mono">{o.orderNumber}</td>
+                            <td className="py-1.5 pr-3">{o.product}</td>
+                            <td className="py-1.5 pr-3 text-slate-600">{o.customer ?? '—'}</td>
+                            <td className="py-1.5 pr-3 font-mono text-xs">{o.lastEndAt ? new Date(o.lastEndAt).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—'}</td>
+                            <td className="py-1.5 pr-3 text-right font-mono tabular-nums">{fmtNum(o.kg)}</td>
+                            <td className="py-1.5 text-right font-mono tabular-nums">{o.quantity.toLocaleString('pt-BR', { maximumFractionDigits: 2 })} {UNIT_LABEL[o.unit] ?? o.unit}</td>
+                          </tr>
+                        ))}
+                        <tr className="font-semibold">
+                          <td colSpan={4} className="py-1.5 pr-3 text-right">Totais da etapa:</td>
+                          <td className="py-1.5 pr-3 text-right font-mono tabular-nums">{fmtNum(r.kg)}</td>
+                          <td className="py-1.5 text-right font-mono tabular-nums text-xs">{fmtVolumes(r.volumes)}</td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  </div>
+                </section>
+              ))}
+              <p className="text-xs text-slate-500">
+                A quantidade em milheiro vem da API do Iniflex sem casas decimais, por isso pode diferir do RPCP147 no arredondamento; o peso é o mesmo.
+              </p>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Drill-down Sector & Machine Summary Strips */}
       {overview && (

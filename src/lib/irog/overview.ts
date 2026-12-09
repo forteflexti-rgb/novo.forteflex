@@ -5,6 +5,7 @@
  * Grão: recurso × dia (o turno não vem em ~48% dos apontamentos do Iniflex).
  * Janela do dia: 00:00–24:00 no horário de Brasília (UTC−3).
  */
+import { buildFinishedGoods } from './finishedGoods';
 import { buildOpMetaIndex } from './opMeta';
 import { splitDowntimeByDay } from './downtimeSplit';
 import {
@@ -49,11 +50,13 @@ export interface IrogSourceData {
   lossReasons: Array<{ id: string; name: string; category: string | null; counts_for_operator?: boolean | null }>;
   goals: Array<{ metric: string; target_percent: number | null; sector_id: string | null; line_id: string | null; resource_id: string | null; active: boolean }>;
   /** Número de cada OP (o mesmo número pode existir com origem planilha e API). */
-  orders?: Array<{ id: string; order_number: string }>;
+  orders?: Array<{ id: string; order_number: string; customer_name?: string | null }>;
   /** OP × etapa × máquina do Iniflex: base da meta do operador (kg planejado ÷ tempo previsto). */
   orderOperations?: Array<{
     order_number: string; resource_id: string | null; resource_code: string; step_code: string;
     planned_weight_kg: number | null; planned_minutes: number | null; planned_quantity: number | null; status: string | null;
+    /** Sequência da etapa no roteiro da OP (a maior é a última etapa). */
+    step_seq?: number | null;
   }>;
   /** Turnos do operador por máquina (só IEO). Máquina com turnos aqui usa a regra da extrusora. */
   operatorShifts?: Array<{ resource_id: string; code: string; start_time: string; end_time: string; break_minutes: number; valid_from: string; valid_to: string | null }>;
@@ -459,6 +462,7 @@ export function buildIrogOverview(data: IrogSourceData, filters: Partial<Dashboa
 
   return {
     factory,
+    finishedGoods: buildFinishedGoods(data, events),
     machineCounts: {
       total: machines.length,
       operating: machines.filter((m) => m.machineStatus === 'operating').length,
