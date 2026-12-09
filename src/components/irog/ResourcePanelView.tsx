@@ -4,6 +4,59 @@ import { CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Too
 import { api } from '../../lib/api';
 import { fmtMin, fmtNum, type ResourcePanel } from '../../lib/irog/resourcePanel';
 import { MachineCard } from './MachineCard';
+import { FinishedGoodsChart, finishedRows } from './FinishedGoodsChart';
+import type { IrogFactoryOverview } from '../../types';
+
+/** Material acabado por etapa (RPCP147) da fábrica: dia do turno escolhido ou mês até esse dia. */
+function FinishedGoodsSection({ date }: { date: string }) {
+  const [period, setPeriod] = useState<'day' | 'month'>('day');
+  const [ov, setOv] = useState<IrogFactoryOverview | null>(null);
+  const [failed, setFailed] = useState(false);
+  const startDate = period === 'day' ? date : `${date.slice(0, 8)}01`;
+  useEffect(() => {
+    let alive = true;
+    setFailed(false);
+    api
+      .getIrogOverview({ startDate, endDate: date, shiftId: '', sectorId: '', lineId: '', productId: '', operatorId: '', includeDemo: false })
+      .then((o) => alive && setOv(o))
+      .catch(() => alive && setFailed(true));
+    return () => { alive = false; };
+  }, [startDate, date]);
+  const f = finishedRows(ov);
+  const ddmmLocal = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
+  return (
+    <section className="rounded-3xl bg-white border border-slate-200 p-5 shadow-sm">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h3 className="font-display font-bold text-[#0f2544]">Material acabado por etapa</h3>
+          <p className="text-xs text-slate-500">Toda a fábrica · OPs apontadas na última etapa do roteiro (como o RPCP147) · peso líquido</p>
+        </div>
+        <div className="inline-flex rounded-xl border border-slate-200 p-1 bg-slate-50" role="tablist" aria-label="Período do material acabado">
+          {([['day', `Dia ${ddmmLocal(date)}`], ['month', `Mês até ${ddmmLocal(date)}`]] as const).map(([k, l]) => (
+            <button key={k} type="button" role="tab" aria-selected={period === k} onClick={() => setPeriod(k)}
+              className={`px-3 py-1.5 text-xs font-semibold rounded-lg cursor-pointer ${period === k ? 'bg-[#0f2544] text-white' : 'text-slate-600 hover:text-slate-900'}`}>{l}</button>
+          ))}
+        </div>
+      </div>
+      {failed ? (
+        <p className="mt-4 text-sm text-rose-700">Não foi possível carregar o material acabado.</p>
+      ) : !f ? (
+        <p className="mt-4 text-sm text-slate-500">Carregando…</p>
+      ) : f.rows.length === 0 ? (
+        <p className="mt-4 text-sm text-slate-500">Nenhuma OP apontada na última etapa no período.</p>
+      ) : (
+        <div className="mt-3 grid gap-4 lg:grid-cols-[220px_minmax(0,1fr)] items-center">
+          <div>
+            <div className="font-mono tabular-nums text-3xl font-semibold text-emerald-700">{fmtNum(f.totalKg)}</div>
+            <div className="text-sm text-slate-500">kg acabados · {f.rows.reduce((acc, r) => acc + r.orders.length, 0)} OP(s)</div>
+            {f.ordersWithoutRoute > 0 && <div className="mt-1 text-xs text-amber-700">{f.ordersWithoutRoute} OP(s) sem roteiro do Iniflex ficaram de fora.</div>}
+          </div>
+          <FinishedGoodsChart rows={f.rows} height={250} wide />
+        </div>
+      )}
+    </section>
+  );
+}
 
 /**
  * Painel do Recurso — modelo de tela inspirado no Autoflex, com as regras e os nomes do IROG ForteFlex.
@@ -406,6 +459,9 @@ export function ResourcePanelView() {
           </div>
         </section>
       )}
+
+      {/* material acabado da fábrica (também na Visão Geral) */}
+      {p && <FinishedGoodsSection date={p.shift.date} />}
     </div>
   );
 }

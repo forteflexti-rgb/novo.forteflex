@@ -38,6 +38,7 @@ import type {
 } from '../../types';
 import { IrogCalculationMemoryModal } from './IrogCalculationMemoryModal';
 import { DataStatusBar } from './DataStatusBar';
+import { FinishedGoodsChart, finishedRows, fmtVolumes, UNIT_LABEL } from './FinishedGoodsChart';
 import { useGlobalFilters } from '../../context/GlobalFiltersContext';
 import { scopedQueryFilters } from '../GlobalFilterBar';
 
@@ -89,14 +90,6 @@ const fmtPeriod = (v: unknown) => {
 const pctTip = (v: any) => (v === null || v === undefined ? 'pendente' : `${Number(v).toFixed(1)}%`);
 
 /** "501 - CORTE E SOLDA…" já começa pelo código: não repetir "501 — 501 - …". */
-/** Volume acabado na unidade do apontamento: metros (extrusora), milheiros (corte e solda), kg… */
-const UNIT_LABEL: Record<string, string> = { mt: 'm', m: 'm', mil: 'milheiros', kg: 'kg', un: 'un', pc: 'pç' };
-const fmtVolumes = (v?: Array<{ unit: string; quantity: number }>) =>
-  (v ?? [])
-    .filter((x) => x.quantity > 0)
-    .map((x) => `${x.quantity.toLocaleString('pt-BR', { maximumFractionDigits: x.unit === 'kg' ? 1 : 0 })} ${UNIT_LABEL[x.unit] ?? x.unit}`)
-    .join(' + ');
-
 const shortName = (e: { code?: string; name: string }) =>
   e.code && !e.name.startsWith(e.code) ? `${e.code} — ${e.name}` : e.name;
 
@@ -234,21 +227,7 @@ export function IrogFactoryDashboard({ catalog, onOpenTvMode, onDrilldown, onOpe
   }, [overview]);
   // Material acabado (RPCP147): rótulo = etapa da máquina; com 2+ máquinas na etapa, + a última palavra do nome
   const [showFinished, setShowFinished] = useState(false);
-  const finished = useMemo(() => {
-    const fg = overview?.finishedGoods;
-    if (!fg) return null;
-    const sectorOf = new Map((overview?.machines ?? []).map((m) => [m.id, m.sectorName ?? '']));
-    const count = new Map<string, number>();
-    for (const r of fg.byResource) count.set(sectorOf.get(r.resourceId) ?? '', (count.get(sectorOf.get(r.resourceId) ?? '') ?? 0) + 1);
-    const cap = (w: string) => w.toLowerCase().replace(/^\S/, (c) => c.toUpperCase());
-    return {
-      ...fg,
-      rows: fg.byResource.map((r) => {
-        const sec = sectorOf.get(r.resourceId) || r.name;
-        return { ...r, label: (count.get(sec) ?? 0) > 1 ? `${sec} ${cap(r.name.split(/\s+/).pop() ?? '')}` : sec, volume: fmtVolumes(r.volumes.filter((v) => v.unit !== 'kg')) };
-      }),
-    };
-  }, [overview]);
+  const finished = useMemo(() => finishedRows(overview), [overview]);
   // etapa escolhida no cartão "Produção Realizada" (só o cartão; não mexe no filtro da tela)
   const [stepSel, setStepSel] = useState('');
   const stepChosen = stepProduction.find((x) => x.id === stepSel) ?? null;
@@ -550,17 +529,7 @@ export function IrogFactoryDashboard({ catalog, onOpenTvMode, onDrilldown, onOpe
                 <div className="mt-1 font-mono tabular-nums text-2xl font-semibold text-emerald-700">
                   {fmtNum(finished.totalKg)} <span className="text-sm font-normal text-slate-500">kg acabados</span>
                 </div>
-                <ul className="mt-2 space-y-1.5">
-                  {finished.rows.map((r) => (
-                    <li key={r.resourceId} className="text-sm">
-                      <div className="flex items-baseline justify-between gap-2">
-                        <span className="text-slate-700 truncate" title={r.name}>{r.label} <span className="text-[11px] text-slate-400">{r.code}</span></span>
-                        <span className="font-mono tabular-nums font-semibold text-emerald-800 whitespace-nowrap">{fmtNum(r.kg)} <span className="text-[11px] font-normal text-slate-500">kg</span></span>
-                      </div>
-                      {r.volume && <div className="text-right font-mono tabular-nums text-xs text-slate-600">{r.volume}</div>}
-                    </li>
-                  ))}
-                </ul>
+                <div className="mt-2"><FinishedGoodsChart rows={finished.rows} onBarClick={() => setShowFinished(true)} /></div>
                 <button type="button" onClick={() => setShowFinished(true)} className="mt-2 text-xs font-semibold text-blue-700 hover:underline cursor-pointer">
                   Ver as OPs (como no RPCP147)
                 </button>

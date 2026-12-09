@@ -298,3 +298,6 @@ Conferência 01–09/12/2026: Extrusão 594,70 kg (OP 11569, 21.392 m) e Rebobin
 RPCP147; pesos e datas de fim das OPs do corte e solda iguais. O milheiro vem da API sem casas decimais (52 × 52,45 no
 relatório): pode diferir no arredondamento. OP sem roteiro sincronizado fica de fora e é contada no cartão.
 Substitui o "Fluxo da produção" (removido: somava tudo o que cada etapa produziu, contando o mesmo material várias vezes).
+- Exibição em **gráfico de colunas** (uma coluna por recurso, kg em cima; embaixo etapa, código e m/milheiros): no cartão da
+  Visão Geral (clicar numa coluna abre a lista de OPs) e no fim do **Painel do Recurso** (toda a fábrica, dia do turno
+  escolhido ou mês até esse dia). Componente `FinishedGoodsChart.tsx`.
