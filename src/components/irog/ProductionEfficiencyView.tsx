@@ -1,3 +1,4 @@
+import { only101 } from '../../lib/irog/extruderHistory';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Bar, CartesianGrid, ComposedChart, Legend, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { AlertCircle, Gauge as GaugeIcon, Loader2, RefreshCw } from 'lucide-react';
@@ -228,22 +229,22 @@ export function ProductionEfficiencyView({ catalog, fixedResourceId }: { catalog
   const { filters: global } = useGlobalFilters();
   const period = useMemo(() => ({ startDate: global.startDate, endDate: global.endDate }), [global.startDate, global.endDate]);
   const [tab, setTab] = useState<'equip' | 'oper'>('equip');
-  const [resourceId, setResourceId] = useState<string | undefined>(fixedResourceId);
-  const [machines, setMachines] = useState<Array<{ id: string; name: string }>>([]);
+  const resourceId = fixedResourceId ?? only101(catalog.machines) ?? undefined;
   const [result, setResult] = useState<EquipmentEfficiency | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [loadedAt, setLoadedAt] = useState<number | null>(null);
 
   const load = useCallback(async () => {
+    if (!resourceId) { setLoading(false); setResult(null); return; }
     setLoading(true);
     setError(null);
     try {
       const r = await api.getEquipmentEfficiency({ resourceId, startDate: period.startDate, endDate: period.endDate });
-      setMachines(r.machines);
+
       setResult(r.result);
       setLoadedAt(Date.now());
-      if (!resourceId && r.result) setResourceId(r.result.resourceId);
+
     } catch (err: any) {
       setError(err.message || 'Erro ao calcular a eficiência da produção.');
     } finally {
@@ -277,23 +278,7 @@ export function ProductionEfficiencyView({ catalog, fixedResourceId }: { catalog
       </div>)}
 
       {!embedded && (<div className="bg-white border border-slate-200 rounded-xl p-4 flex flex-wrap gap-6 items-center">
-        <label className="flex items-center gap-2 text-sm">
-          <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Equipamento</span>
-          <select
-            value={resourceId ?? ''}
-            onChange={(e) => setResourceId(e.target.value)}
-            className="min-h-[40px] px-3 rounded-lg border border-slate-300 bg-white text-sm"
-            disabled={machines.length === 0}
-          >
-            {machines.length === 0 && <option value="">—</option>}
-            {machines.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.name}
-              </option>
-            ))}
-          </select>
-          <span className="text-xs text-slate-500">Outras máquinas: em breve</span>
-        </label>
+        <span className="text-sm font-semibold">Extrusora 101 · Carnevalli</span>
       </div>)}
 
       <div role="tablist" aria-label="Visão" className="flex gap-2 border-b border-slate-200">
@@ -322,20 +307,20 @@ export function ProductionEfficiencyView({ catalog, fixedResourceId }: { catalog
         </div>
       )}
 
-      {tab === 'equip' &&
+      {(tab === 'equip' || !result) &&
         (loading && !result ? (
           <div className="h-40 flex items-center justify-center text-sm text-slate-500">
             <Loader2 className="w-4 h-4 animate-spin mr-2" /> Calculando…
           </div>
         ) : !result ? (
           <div className="p-5 rounded-xl bg-amber-50 border border-amber-200 text-sm text-amber-900">
-            Nenhuma máquina com turnos do operador cadastrados. Os turnos da extrusora 101 entram com a migração da fase 4a.
+            Confira o cadastro e os turnos do equipamento selecionado.
           </div>
         ) : (
           <EquipmentPanel r={result} />
         ))}
 
-      {tab === 'oper' && (
+      {tab === 'oper' && resourceId && result?.resourceId === resourceId && (
         <OperatorEfficiencyView
           key={`${resourceId ?? ''}|${period.startDate}|${period.endDate}`}
           catalog={catalog}

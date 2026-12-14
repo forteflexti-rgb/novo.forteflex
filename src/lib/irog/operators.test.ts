@@ -244,6 +244,36 @@ test('ficha só compara a mesma pessoa e máquina com base suficiente',()=>{
  assert.equal(opportunities(current).items[0].gap,30);
 });
 test('paradas da máquina são recortadas aos turnos, sem somar sobreposição do mesmo motivo',()=>{
- const stop={resource_id:'101',source:'iniflex_api',status:'closed',reason:'Manutenção',started_at:iso('2026-12-01T05:00:00'),ended_at:iso('2026-12-01T07:00:00')};
- assert.deepEqual(shiftContext([stop,stop,{...stop,resource_id:'201'},{...stop,reason:'Teste',source:'demo'}] as any,'101',[{a:T('2026-12-01T06:00:00'),b:T('2026-12-01T14:00:00')}]),[{name:'Manutenção',minutes:60}]);
+ const stop={id:'d1',resource_id:'101',source:'iniflex_api',status:'closed',reason:'Manutenção',started_at:iso('2026-12-01T05:00:00'),ended_at:iso('2026-12-01T07:00:00')};
+ assert.deepEqual(shiftContext([stop,stop,{...stop,resource_id:'201'},{...stop,reason:'Teste',source:'demo'}] as any,'101',[{a:T('2026-12-01T06:00:00'),b:T('2026-12-01T14:00:00')}]),[{name:'Manutenção',count:1,minutes:60}]);
+});
+
+import { periods,only101,lastClosed,orderRates,series101 } from './extruderHistory';
+test('histórico 101 fecha às 06h e recorta semanas e meses civis',()=>{
+ assert.equal(lastClosed(T('2026-12-14T05:59:59')),'2026-12-12');
+ assert.equal(lastClosed(T('2026-12-14T06:00:00')),'2026-12-13');
+ assert.deepEqual(periods('2024-03-02','mês').at(-2),{startDate:'2024-02-01',endDate:'2024-02-29',partial:false});
+ assert.deepEqual(periods('2026-12-13','semana').at(-1),{startDate:'2026-12-07',endDate:'2026-12-13',partial:false});
+ assert.equal(periods('2026-12-14','semana').at(-1)?.partial,true);
+ assert.equal(periods('2026-12-14','dia').length,14);
+});
+test('extrusora 101 nunca usa outra máquina como alternativa',()=>{
+ assert.equal(only101([RESOURCES[1]]),null);
+ assert.equal(only101([RESOURCES[0],RESOURCES[0]]),null);
+ assert.equal(only101([...RESOURCES].reverse()),'res-101');
+});
+test('histórico restringe a 101, separa origens, preserva rateio e metas',()=>{
+ const base={production_date:'2026-12-01',resource_id:'res-101',operator_name:'TESTE',source:'iniflex_api',net_weight_kg:100,started_at:iso('2026-12-01T07:00:00'),ended_at:iso('2026-12-01T09:00:00')};
+ const events=[{...base,id:'a',order_id:'a'},{...base,id:'b',order_id:'b'},{...base,id:'x',resource_id:'res-102'},{...base,id:'y',source:'demo'}];
+ const data={events,losses:[],resources:RESOURCES,shifts:[],standards:[],products:[],lossReasons:[],operatorShifts:SCHED,orders:['a','b'].map(id=>({id,order_number:id})),orderOperations:['a','b'].map(order_number=>({order_number,resource_id:'res-101',planned_weight_kg:100,planned_minutes:60}))} as any;
+ const rows=series101(data,periods('2026-12-01','dia'));
+ assert.equal(rows.at(-2)?.result.detail('TESTE'),null);
+ assert.equal(rows.at(-1)?.result.detail('TESTE')?.summary.producedKg,200);
+ const rates=orderRates(data,events as any,'TESTE');
+ assert.equal(rates.length,2);
+ assert.equal(rates[0].minutes,60);
+ assert.equal(rates[0].rate,100);
+ assert.equal(rates[0].target,100);
+ data.orderOperations.push(data.orderOperations[0]);
+ assert.equal(orderRates(data,events as any,'TESTE')[0].target,null);
 });

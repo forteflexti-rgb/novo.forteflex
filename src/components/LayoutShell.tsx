@@ -60,6 +60,7 @@ export type AppRoute =
   | 'orders-analytics'
   | 'loss-analytics'
   | 'downtime-analytics'
+  | 'irog-history101'
   | 'irog-operators'
   | 'irog-efficiency'
   | 'irog-resource-panel'
@@ -115,6 +116,7 @@ const ROUTE_TITLES: Record<AppRoute, { section: string; title: string }> = {
   'loss-analytics': { section: 'Perdas', title: 'Análise de Perdas (Pareto)' },
   'downtime-analytics': { section: 'Paradas', title: 'Análise de Paradas (Pareto)' },
   'irog-drilldown': { section: 'Setores e Linhas', title: 'Setores e Linhas' },
+  'irog-history101': { section: 'Operadores', title: 'Evolução na Extrusora 101' },
   'irog-operators': { section: 'Operadores', title: 'Índice de Eficiência do Operador' },
   'irog-efficiency': { section: 'Máquinas', title: 'Eficiência da Extrusora 101' },
   'irog-resource-panel': { section: 'Máquinas', title: 'Painel do Recurso' },
@@ -166,7 +168,7 @@ export function LayoutShell({ activeRoute, onNavigate, children }: LayoutShellPr
           { id: 'irog-efficiency', label: 'Eficiência da Extrusora 101', icon: Activity },
         ],
       },
-      irog && { title: '3. Operadores', items: [{ id: 'irog-operators', label: 'Operadores (IEO)', icon: UserCheck }] },
+      irog && { title: '3. Operadores', items: [{ id: 'irog-history101', label: 'Evolução na Extrusora 101', icon: CalendarClock, isNew: true }, { id: 'irog-operators', label: 'Operadores (IEO)', icon: UserCheck }] },
       (irog || isAdmin) && {
         title: '4. Produção',
         items: [

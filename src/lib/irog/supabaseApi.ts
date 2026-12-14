@@ -128,14 +128,15 @@ export async function loadIrogCatalog(names: { sectors: Map<string, string>; lin
 // IROG
 // ---------------------------------------------------------------------------
 /** Carrega do Supabase tudo o que o cálculo do IROG usa, no período do filtro. */
-async function loadIrogSourceData(filters: Partial<DashboardFilters> = {}): Promise<IrogSourceData> {
+async function loadIrogSourceData(filters: Partial<DashboardFilters> = {}, pilotId?: string): Promise<IrogSourceData> {
   const dateFilter = (q: any) => {
+    if (pilotId) q = q.eq('resource_id', pilotId).order('id');
     if (filters.startDate) q = q.gte('production_date', filters.startDate);
     if (filters.endDate) q = q.lte('production_date', filters.endDate);
     return q;
   };
   // Tabelas da fase 4a (IEO da extrusora): antes da migration ser aplicada elas não existem → lista vazia.
-  const optional = <T,>(p: Promise<T[]>) => p.catch(() => [] as T[]);
+  const optional = <T,>(p: Promise<T[]>) => pilotId ? p : p.catch(() => [] as T[]);
   const [orders, orderOperations, operatorShifts] = await Promise.all([
     optional(fetchAll('production_orders', 'id,order_number,customer_name')),
     optional(fetchAll('production_order_operations', 'order_number,resource_id,resource_code,step_code,step_seq,planned_weight_kg,planned_minutes,planned_quantity,status')),
@@ -150,6 +151,7 @@ async function loadIrogSourceData(filters: Partial<DashboardFilters> = {}): Prom
       fetchAll('resources', 'id,code,name,sector_id,line_id,active,schedule_mode'),
       // começa 1 dia antes: o 3º turno do dia anterior que passa da meia-noite ocupa o 1º dia do período
       fetchAll('production_events', 'id,resource_id,step_id,product_id,shift_id,operator_id,order_id,production_date,started_at,ended_at,worked_minutes,quantity,unit,net_weight_kg,source,operator_name', (q: any) => {
+        if (pilotId) q = q.eq('resource_id', pilotId).order('id');
         if (filters.startDate) q = q.gte('production_date', new Date(Date.parse(`${filters.startDate}T12:00:00Z`) - 86400000).toISOString().slice(0, 10));
         if (filters.endDate) q = q.lte('production_date', filters.endDate);
         return q;
@@ -157,6 +159,7 @@ async function loadIrogSourceData(filters: Partial<DashboardFilters> = {}): Prom
       fetchAll('loss_events', 'id,resource_id,order_id,production_date,quantity,unit,weight_kg,reason_id,reason_text,source,created_at,operator_name,machine_operator_name', dateFilter),
       // paradas: começa 15 dias antes, porque uma parada longa iniciada antes do período também ocupa dias dele
       fetchAll('downtime_records', 'id,resource_id,production_date,duration_minutes,reason,reason_id,status,started_at,ended_at,created_at,source', (q: any) => {
+        if (pilotId) q = q.eq('resource_id', pilotId).order('id');
         if (filters.startDate) q = q.gte('production_date', new Date(Date.parse(`${filters.startDate}T12:00:00Z`) - 15 * 86400000).toISOString().slice(0, 10));
         if (filters.endDate) q = q.lte('production_date', filters.endDate);
         return q;
@@ -366,7 +369,7 @@ export async function getEquipmentEfficiency(params: { resourceId?: string; star
   const data = await loadIrogSourceData({ startDate: pad(params.startDate, -1), endDate: pad(params.endDate, 1) });
   const ids = [...new Set((data.operatorShifts ?? []).map((s) => s.resource_id))];
   const machines = data.resources.filter((r) => ids.includes(r.id)).map((r) => ({ id: r.id, name: r.name }));
-  const resourceId = params.resourceId && ids.includes(params.resourceId) ? params.resourceId : machines[0]?.id;
+  const resourceId = params.resourceId ? (ids.includes(params.resourceId) ? params.resourceId : undefined) : machines[0]?.id;
   return { machines, result: resourceId ? analyzeEquipment(data, resourceId, { startDate: params.startDate, endDate: params.endDate }) : null };
 }
 
@@ -760,4 +763,12 @@ export async function readShiftStops(resource: string, start: number, end: numbe
       .lt('started_at',new Date(end).toISOString())
       .or('ended_at.gt.' + new Date(start).toISOString() + ',and(ended_at.is.null,status.eq.open)')
       .order('started_at').order('id'));
+}
+
+
+export async function loadExtruderHistory(id: string,startDate: string,endDate: string){
+  const data=await loadIrogSourceData({startDate,endDate,includeDemo:false},id);
+  const matches = data.resources.filter(r => r.active && r.code.trim() === '101');
+  if(matches.length!==1||matches[0].id!==id) throw new Error('Extrusora 101 indisponível.');
+  return data;
 }

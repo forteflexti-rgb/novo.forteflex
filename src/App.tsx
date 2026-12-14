@@ -32,6 +32,7 @@ const TvProjectionView = lazy(() => import('./components/admin/TvProjectionView'
 const AdminAlertsAuditView = lazy(() => import('./components/admin/AdminAlertsAuditView').then((m) => ({ default: m.AdminAlertsAuditView })));
 const IrogFactoryDashboard = lazy(() => import('./components/irog/IrogFactoryDashboard').then((m) => ({ default: m.IrogFactoryDashboard })));
 const IrogDrilldownView = lazy(() => import('./components/irog/IrogDrilldownView').then((m) => ({ default: m.IrogDrilldownView })));
+const ExtruderHistory = lazy(() => import('./components/irog/ExtruderHistory'));
 const OperatorEfficiencyView = lazy(() => import('./components/irog/OperatorEfficiencyView').then((m) => ({ default: m.OperatorEfficiencyView })));
 const ProductionEfficiencyView = lazy(() => import('./components/irog/ProductionEfficiencyView').then((m) => ({ default: m.ProductionEfficiencyView })));
 const MachinePageView = lazy(() => import('./components/irog/MachinePageView').then((m) => ({ default: m.MachinePageView })));
@@ -154,6 +155,7 @@ function Workspace() {
             />
           )}
 
+          {irog && safeRoute === 'irog-history101' && <ExtruderHistory key={user.id} catalog={catalog} />}
           {irog && safeRoute === 'irog-operators' && <OperatorEfficiencyView catalog={catalog} />}
 
           {irog && safeRoute === 'irog-efficiency' && <ProductionEfficiencyView catalog={catalog} />}

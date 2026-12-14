@@ -1,0 +1,317 @@
+import React, { useState, useEffect, useMemo } from 'react';
+import { RefreshCw } from 'lucide-react';
+import { loadExtruderHistory } from '../../lib/irog/supabaseApi';
+import { buildIrogOverview, type IrogSourceData } from '../../lib/irog/overview';
+import {
+  lastClosed,
+  only101,
+  orderRates,
+  periods,
+  series101,
+  type Scale,
+  type Slice,
+} from '../../lib/irog/extruderHistory';
+import { opportunities } from '../../lib/irog/progress';
+import { OperatorProgress } from './OperatorProgress';
+import { IrogCalculationMemoryModal } from './IrogCalculationMemoryModal';
+import type { CatalogData } from '../../types';
+
+const number = (n: number | null | undefined, suffix = '') =>
+  n == null ? '—' : n.toLocaleString('pt-BR', { maximumFractionDigits: 2 }) + suffix;
+const fmt = (s: string) => s.slice(8) + '/' + s.slice(5, 7);
+const label = (span: Slice) =>
+  span.startDate === span.endDate ? fmt(span.startDate) : fmt(span.startDate) + ' – ' + fmt(span.endDate);
+const field = 'block rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm mt-1 text-slate-900 max-w-full';
+
+export default function ExtruderHistory({ catalog }: { catalog: CatalogData }) {
+  const id = only101(catalog.machines);
+  const [scale, setScale] = useState<Scale>('semana');
+  const [end, setEnd] = useState(() => lastClosed());
+  const [name, setName] = useState('');
+  const [refresh, setRefresh] = useState(0);
+  const ranges = useMemo(() => periods(end, scale), [end, scale]);
+  const [data, setData] = useState<{ key: string; source: IrogSourceData }>();
+  const [error, setError] = useState(false);
+  const key = JSON.stringify([id, scale, end, refresh]);
+  const valid = !!id && !!ranges.length && end <= lastClosed() && end >= '2000-01-01';
+  useEffect(() => {
+    let active = true;
+    setError(false);
+    if (!valid || !id) return;
+    loadExtruderHistory(id, ranges[0].startDate, end)
+      .then((source) => {
+        if (!source.operatorShifts?.some((s) => s.resource_id === id)) throw new Error();
+        if (active) setData({ key, source });
+      })
+      .catch(() => {
+        if (active) setError(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, [key, valid]);
+  const source = data?.key === key ? data.source : null;
+  const series = useMemo(() => (source ? series101(source, ranges) : []), [source, ranges]);
+  const names = [...new Set(series.flatMap((group) => group.result.ranking.map((r) => r.name)))].sort((a, b) =>
+    a.localeCompare(b, 'pt-BR'),
+  );
+  if (!id)
+    return (
+      <p role="alert">
+        Não foi possível identificar uma única extrusora ativa com o código 101. Confira o cadastro e o acesso do
+        perfil.
+      </p>
+    );
+  return (
+    <div className="space-y-4 text-slate-800">
+      <section className="bg-white border border-slate-200 rounded-xl p-5">
+        <h2 className="font-bold text-xl text-navy-900">Extrusora 101 · Evolução individual</h2>
+        <p className="text-xs text-slate-600 mt-1">
+          Apontamentos da API Iniflex. O dia de produção fecha às 06h de São Paulo. Semanas de segunda a domingo.
+        </p>
+        <div className="flex flex-wrap gap-4 items-end mt-4 text-xs">
+          <label>
+            Histórico
+            <select className={field} value={scale} onChange={(e) => setScale(e.target.value as Scale)}>
+              <option value="dia">14 dias</option>
+              <option value="semana">8 semanas</option>
+              <option value="mês">6 meses</option>
+            </select>
+          </label>
+          <label>
+            Até o dia
+            <input
+              type="date"
+              className={field}
+              value={end}
+              min="2000-01-01"
+              max={lastClosed()}
+              onChange={(e) => setEnd(e.target.value)}
+            />
+          </label>
+          <label className="max-w-full">
+            Operador
+            <select
+              className={field}
+              value={names.includes(name) ? name : ''}
+              onChange={(e) => setName(e.target.value)}
+            >
+              <option value="">Escolha o operador</option>
+              {names.map((n) => (
+                <option key={n}>{n}</option>
+              ))}
+            </select>
+          </label>
+          <button
+            className="inline-flex items-center gap-2 py-2 font-semibold text-blue-700"
+            onClick={() => setRefresh((x) => x + 1)}
+          >
+            <RefreshCw size={15} />
+            Atualizar
+          </button>
+        </div>
+      </section>
+      {!valid ? (
+        <p>Escolha uma data já encerrada.</p>
+      ) : error ? (
+        <p role="alert">
+          Confira a conexão, as permissões e os turnos cadastrados na extrusora 101. Não foi possível montar a
+          ficha.
+        </p>
+      ) : !source ? (
+        <p role="status">Consultando a extrusora 101…</p>
+      ) : !names.length ? (
+        <p>Nenhum operador identificado na API para as datas escolhidas.</p>
+      ) : names.includes(name) ? (
+        <HistoryResults key={key + name} source={source} series={series} name={name} id={id} />
+      ) : (
+        <p>Selecione um operador para ver as datas com apontamentos.</p>
+      )}
+    </div>
+  );
+}
+
+export function HistoryResults({
+  source,
+  series,
+  name,
+  id,
+}: {
+  source: IrogSourceData;
+  series: ReturnType<typeof series101>;
+  name: string;
+  id: string;
+}) {
+  const rows = useMemo(
+    () => series.map(({ span, result }) => ({ span, detail: result.detail(name) })),
+    [series, name],
+  );
+  const [index, setIndex] = useState(() => rows.map((r) => !!r.detail).lastIndexOf(true));
+  const [memory, setMemory] = useState(false);
+  const { span, detail } = rows[index];
+  const previous = rows[index - 1];
+  const metric = useMemo(
+    () =>
+      buildIrogOverview(source, {
+        startDate: span.startDate,
+        endDate: span.endDate,
+        machineId: id,
+        includeDemo: false,
+      }).machines.find((m) => m.id === id),
+    [span, source, id],
+  );
+  const orders = useMemo(() => orderRates(source, series[index].events, name), [source, index, name, series]);
+  if (!detail) return null;
+  const max = Math.max(100, ...rows.map((r) => r.detail?.summary.efficiencyIndexPercent ?? 0));
+  const homonyms = new Set(rows.flatMap((r) => r.detail?.operatorIds ?? [])).size > 1;
+  if (homonyms)
+    return (
+      <p role="alert">
+        Há cadastros diferentes com o mesmo nome. Confirme a identificação no Iniflex antes de comparar.
+      </p>
+    );
+  const losses = opportunities(detail).losses;
+  const lossTotal = losses.reduce((n, [, kg]) => n + kg, 0);
+  const chart = (
+    <div className="space-y-2">
+      <h5 className="font-bold">Histórico de eficiência · Extrusora 101</h5>
+      <div className="grid grid-cols-[1fr_2fr_1fr_1fr] gap-1 text-xs font-semibold text-slate-500">
+        <span>Período</span>
+        <span>IEO</span>
+        <span>kg/h</span>
+        <span>Perda</span>
+      </div>
+      {rows.map(({ span: p, detail: d }, i) => {
+        const s = d?.summary;
+        const ieo = d?.issues?.length ? null : s?.efficiencyIndexPercent;
+        const loss = s && s.lossKg != null && s.producedKg > 0 ? (s.lossKg / s.producedKg) * 100 : null;
+        return (
+          <button
+            type="button"
+            key={p.startDate}
+            disabled={!d}
+            aria-pressed={index === i}
+            onClick={() => setIndex(i)}
+            className={
+              'w-full text-left grid grid-cols-[1fr_2fr_1fr_1fr] items-center gap-1 p-1 text-xs rounded-md tabular-nums disabled:text-slate-400 ' +
+              (index === i ? 'bg-blue-50 font-bold' : 'hover:bg-slate-50')
+            }
+          >
+            <span>
+              {label(p)}
+              {p.partial ? ' *' : ''}
+            </span>
+            <span className="flex items-center gap-2">
+              <span className="hidden sm:block flex-1 h-2 bg-slate-100 rounded-full overflow-hidden">
+                <span className="block h-full bg-teal-600" style={{ width: ((ieo ?? 0) / max) * 100 + '%' }} />
+              </span>
+              {ieo == null ? (d ? 'Conferir' : 'Sem dados') : number(ieo, '%')}
+            </span>
+            <span>{number(s?.kgPerHour)}</span>
+            <span>{number(d?.issues?.length ? null : loss, '%')}</span>
+          </button>
+        );
+      })}
+      <p className="text-xs text-slate-500">
+        * Período parcial. <span className="print:hidden">Clique em uma linha para abrir a ficha.</span> Cada IEO é
+        recalculado pelos apontamentos. Perda em kg sobre o peso produzido.
+      </p>
+    </div>
+  );
+  return (
+    <>
+      <div className="rounded-xl bg-white p-4 border border-slate-200 flex flex-wrap justify-between gap-3 items-center text-sm">
+        <span>Máquina 101 · {label(span)} · IROG da máquina, todas as fontes válidas</span>
+        <button disabled={!metric} className="font-bold text-blue-700" onClick={() => setMemory(true)}>
+          IROG {number(metric?.irogPercent, '%')} {metric?.incompleteCount ? '· parcial' : ''} · Ver cálculo
+        </button>
+      </div>
+      <IrogCalculationMemoryModal entity={memory ? (metric ?? null) : null} onClose={() => setMemory(false)} />
+      <OperatorProgress
+        key={span.startDate}
+        detail={detail}
+        start={span.startDate}
+        end={span.endDate}
+        calendar={{
+          startDate: previous?.span.startDate ?? '',
+          endDate: previous?.span.endDate ?? '',
+          detail: previous?.detail ?? null,
+          partial: span.partial,
+        }}
+      >
+        {chart}
+      </OperatorProgress>
+      <div className="grid lg:grid-cols-2 gap-4 text-sm">
+        <section className="rounded-xl bg-white p-4 border border-slate-200">
+          <h3 className="font-bold">Paradas da 101 nos turnos do operador</h3>
+          <p className="text-xs text-slate-500 my-2">
+            Inclui turnos compartilhados. Cada parada encerrada conta uma vez por motivo. Os tempos de motivos
+            diferentes podem coincidir.
+          </p>
+          {!detail.shiftStops?.length && <p>Sem paradas encerradas identificadas.</p>}
+          {detail.shiftStops?.map((r) => (
+            <div key={r.name} className="flex flex-wrap justify-between gap-2 py-2 border-t border-slate-100">
+              <span>{r.name}</span>
+              <strong>
+                {r.count} registro(s) · {number(r.minutes, ' min')}
+              </strong>
+            </div>
+          ))}
+        </section>
+        <section className="rounded-xl bg-white p-4 border border-slate-200">
+          <h3 className="font-bold">Perdas por motivo</h3>
+          <p className="text-xs text-slate-500 my-2">
+            Participação no peso de perdas identificado no período. Conferir a causa com a equipe.
+          </p>
+          {!losses.length && <p>Sem perdas com peso positivo identificado.</p>}
+          {losses.map(([reason, kg]) => (
+            <div key={reason} className="py-2 border-t border-slate-100">
+              <div className="flex flex-wrap justify-between gap-2">
+                <span>{reason}</span>
+                <strong>
+                  {number(kg, ' kg')} · {number((100 * kg) / lossTotal, '%')}
+                </strong>
+              </div>
+              <div className="mt-1 h-1.5 bg-amber-100 rounded">
+                <div className="bg-amber-500 h-full rounded" style={{ width: (100 * kg) / lossTotal + '%' }} />
+              </div>
+            </div>
+          ))}
+        </section>
+      </div>
+      <section className="bg-white border border-slate-200 rounded-xl p-4">
+        <h3 className="font-bold">Ritmo por ordem · {label(span)}</h3>
+        <p className="text-xs text-slate-500 my-2">
+          Tempo compartilhado entre ordens simultâneas é rateado. Metas ausentes ou ambíguas ficam em branco (—).
+        </p>
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm text-right whitespace-nowrap">
+            <thead>
+              <tr>
+                {['OP', 'Peso (kg)', 'Minutos', 'Real (kg/h)', 'Meta (kg/h)', 'Meta atingida'].map((h) => (
+                  <th key={h} className="p-2">
+                    {h}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {orders.map((o) => (
+                <tr key={o.number} className="border-t border-slate-100">
+                  <td className="p-2">
+                    {o.number || 'Sem OP'} {o.shared ? '· rateio' : ''}
+                  </td>
+                  <td>{number(o.kg)}</td>
+                  <td>{number(o.minutes)}</td>
+                  <td>{number(o.rate)}</td>
+                  <td>{number(o.target)}</td>
+                  <td>{number(o.rate != null && o.target ? (o.rate / o.target) * 100 : null, '%')}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </>
+  );
+}

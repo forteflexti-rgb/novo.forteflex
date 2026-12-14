@@ -84,3 +84,9 @@
   .operator-progress .border-l-4 { padding: 8px; line-height: 1.35; }
   .operator-progress > div { padding: 12px; }
 }
+
+@media print {
+  .operator-progress button[aria-pressed] {
+    margin: 0; padding: 1px; font-size: 10px; line-height: 1.2; break-inside: avoid;
+  }
+}

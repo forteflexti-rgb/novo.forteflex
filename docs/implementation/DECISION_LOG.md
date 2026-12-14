@@ -33,3 +33,6 @@ Consulta de turnos independente dos totais diários. Histórico de decisões e l
 
 ## Operadores
 Acompanhar o mesmo operador na mesma máquina por períodos consecutivos. Validar homônimos e conferência dos apontamentos da 101 com a liderança. Ver IMPLEMENTATION_STATE.md.
+
+## Histórico da 101
+Piloto restrito à extrusora 101. Validar dias fechados, OPs simultâneas e turnos compartilhados com a Engenharia. Consultar IMPLEMENTATION_STATE.md.

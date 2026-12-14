@@ -18,15 +18,29 @@ const metrics = [
   ['targetKgPerHour', 'Meta das ordens', 'kg/h'],
 ] as const;
 
-export function OperatorProgress({ detail, start, end }: { detail: OperatorDetail; start: string; end: string }) {
-  const span = priorPeriod(start, end);
+type CalendarComparison = { startDate: string; endDate: string; detail: OperatorDetail | null; partial: boolean };
+export function OperatorProgress({
+  detail,
+  start,
+  end,
+  calendar,
+  children,
+}: {
+  detail: OperatorDetail;
+  start: string;
+  end: string;
+  calendar?: CalendarComparison;
+  children?: React.ReactNode;
+}) {
+  const span = calendar ?? priorPeriod(start, end);
   const machine = detail.resourceIds?.length === 1 ? detail.resourceIds[0] : null;
-  const [before, setBefore] = useState<OperatorDetail | null>();
+  const [loaded, setBefore] = useState<OperatorDetail | null>();
+  const before = calendar ? calendar.detail : loaded;
   const [failed, setFailed] = useState(false);
   const s = detail.summary;
   useEffect(() => {
     let active = true;
-    if (!machine || !span) return;
+    if (calendar || !machine || !span) return;
     api
       .getOperatorEfficiency({ ...span, machineId: machine, includeDemo: false })
       .then((r) => {
@@ -49,7 +63,7 @@ export function OperatorProgress({ detail, start, end }: { detail: OperatorDetai
   const conflicting = new Set([...(detail.operatorIds ?? []), ...(before?.operatorIds ?? [])]).size > 1;
   const prior = conflicting ? undefined : before?.summary;
   const valid = before && comparable(detail, before);
-  const partial = !dayClosed(end, Date.now());
+  const partial = calendar?.partial || !dayClosed(end, Date.now());
   const delta = valid ? s.efficiencyIndexPercent! - prior!.efficiencyIndexPercent! : null;
   const { items, losses } = opportunities(detail);
   const top = items[0],
@@ -106,7 +120,9 @@ export function OperatorProgress({ detail, start, end }: { detail: OperatorDetai
             {partial && valid ? ' · parcial' : ''}
           </p>
           <span className="text-xs">
-            Anterior · {date(span.startDate)} a {date(span.endDate)}
+            {span.startDate
+              ? 'Anterior · ' + date(span.startDate) + ' a ' + date(span.endDate)
+              : 'Início do histórico'}
           </span>
         </div>
         {valid && (
@@ -195,6 +211,7 @@ export function OperatorProgress({ detail, start, end }: { detail: OperatorDetai
             })}
           </tbody>
         </table>
+        {children}
         <h5 className="font-bold text-base">Pontos para a conversa com o operador</h5>
         <div className="grid gap-3 lg:grid-cols-3 text-xs leading-relaxed">
           <div className="border-l-4 border-blue-500 bg-slate-50 p-3">
@@ -253,9 +270,10 @@ export function OperatorProgress({ detail, start, end }: { detail: OperatorDetai
           </div>
         </div>
         <p className="text-xs text-slate-600">
-          Comparação pelo nome do Iniflex na mesma máquina, em períodos consecutivos de igual duração. Confira
-          homônimos, volume de horas, produtos e turnos. Os dados indicam pontos a investigar. Uma parada, perda ou
-          diferença de ritmo não comprova erro individual.
+          Comparação pelo nome do Iniflex na mesma máquina,{' '}
+          {calendar ? 'em períodos de calendário consecutivos.' : 'em períodos consecutivos de igual duração.'}{' '}
+          Confira homônimos, volume de horas, produtos e turnos. Os dados indicam pontos a investigar. Uma parada,
+          perda ou diferença de ritmo não comprova erro individual.
         </p>
       </div>
     </section>

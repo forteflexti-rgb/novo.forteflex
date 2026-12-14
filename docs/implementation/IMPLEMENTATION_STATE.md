@@ -71,3 +71,11 @@ Na ficha de Operadores (IEO), OperatorProgress compara intervalos consecutivos c
 A diferença por produto usa minutos apontados vezes a fração abaixo da meta. Exclui tempo estimado por rateio igual. As paradas encerradas são recortadas pelas janelas dos turnos, inclusive compartilhados, e unidas por motivo. Não somar motivos como se fossem mutuamente exclusivos. A carga do painel traz paradas desde 15 dias antes do período até a data final, podendo omitir paradas mais antigas ou da madrugada seguinte. Os motivos contextualizam a conversa e não comprovam responsabilidade.
 
 119 testes, TypeScript e compilação aprovados. Chromium com dados de teste em 360 e 1280 px e impressão A4 sem ranking. Conferir com a Engenharia dois períodos fechados da 101, pesos, metas e perdas vinculadas ao operador da máquina. Sem mudanças no banco ou permissões. Versão anterior 02e9c79.
+
+## Histórico individual da Extrusora 101 • 14/12/2026
+
+Operadores → Evolução na Extrusora 101. Restrito ao acesso IROG e ao código ativo único 101. Selecionar operador e data de corte já fechada às 06h de São Paulo. Histórico de 14 dias, 8 semanas civis ou 6 meses civis. Seleção automática da última linha com registros. A ficha recalcula o IEO com a API por período e compara com o intervalo civil imediatamente anterior disponível na janela. O asterisco sinaliza período incompleto. Os apontamentos seguem production_date. As horas e o mix de produtos podem variar. Sem identificação única, verificar homônimos.
+
+ExtruderHistory e extruderHistory.ts usam a leitura Supabase da sessão, sem migração. IROG usa fontes válidas da máquina, em separado do IEO. A impressão inclui o histórico individual. Na tela, conferir OPs, tempo rateado, metas, frequência de paradas por motivo nos turnos compartilhados e participação das perdas em kg. As paradas representam contexto da máquina. Não indicam culpa individual. Comparar um período fechado com a Engenharia e validar se as OPs têm uma única meta por recurso.
+
+122 testes passaram, verificação de tipos e build aprovados. Chromium com duas máquinas simuladas em 360 e 1280 px e três impressões A4 de teste. Homologação industrial pendente. Versão anterior 7c04f74.

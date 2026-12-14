@@ -16,6 +16,7 @@ export function shiftContext(
   resource: string,
   windows: { a: number; b: number }[],
 ) {
+  const ids = new Map<string, Set<string>>();
   const reasons = new Map<string, Array<[number, number]>>();
   for (const stop of stops) {
     if (
@@ -35,12 +36,15 @@ export function shiftContext(
         b = Math.min(end, w.b);
       if (!(b > a)) continue;
       const intervals = reasons.get(name) ?? [];
+      const unique = ids.get(name) ?? new Set<string>();
+      unique.add(stop.id);
+      ids.set(name, unique);
       intervals.push([a, b]);
       reasons.set(name, intervals);
     }
   }
   return [...reasons]
-    .map(([name, iv]) => ({ name, minutes: unionMinutes(iv, -Infinity, Infinity) }))
+    .map(([name, iv]) => ({ name, count: ids.get(name)!.size, minutes: unionMinutes(iv, -Infinity, Infinity) }))
     .sort((a, b) => b.minutes - a.minutes);
 }
 
