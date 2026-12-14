@@ -10,3 +10,23 @@
 | **2026-12-04** | Relatórios com IA via Edge Function `relatorio-ia` (Gemini) restrita à RPC `ia_consulta` (`STABLE`, `SECURITY INVOKER`, timeout 8s, 300 linhas). | `supabase/migrations/20261204_relatorios_ia.sql`, `supabase/functions/relatorio-ia/index.ts` |
 | **2026-12-09** | Extrusora 101 com calendário de `1.440 min/dia` (`501 + 430 + 509`) em `work_calendars`; cliente da OP sincronizado via `EXP_PEDIDO_V1` descartando dados financeiros/preços. | `20261209_fase4c_calendario_101_1440.sql`, `20261209b_fase4d_cliente_da_op.sql` |
 | **2026-12-14** | Adoção de evolução em monólito modular sobre o projeto React/Vite + Supabase existente (não recriar em Next.js), preservando 100% do código e testes validados. | `docs/audit/PROJECT_AUDIT.md`, `docs/implementation/MASTER_PLAN.md` |
+
+## Revisão local • 14/12/2026
+Correção de origem e período na qualidade dos dados, sem alterar fórmulas ou banco. 97 testes passaram. Piloto 101 pendente. A revisão em ../audit/REVISAO_LOCAL.md e NEXT_ACTIONS.md prevalece sobre prioridades anteriores.
+
+## Revisão de PCP e MES • base a65db25
+Ver docs/reference/COBERTURA_PROJEDATA.md e INIFLEX_APS_FEATURE_MATRIX.md. Nova fila, Gantt e simulação locais em ApsPlanningView, aps.ts e readPlanningData. Substituído o uso do primeiro padrão por minutos de cada etapa. A sessão MES em src/lib/mes é uma regra isolada. Reenvio idêntico não duplica o evento na mesma sessão. Pausa exige motivo. Encerrar em pausa é permitido localmente. Validar essas decisões antes de integrar ao formulário. Sem persistência ou proteção entre dispositivos.
+
+104 testes passaram, TypeScript e build concluídos. Chromium isolado com dados sintéticos em 390 e 1280 px, prioridade, restauração e pesquisa. Sem Supabase real, migrations, push ou deploy. Para validar em homologação, abrir PCP, comparar F/P com o ERP, simular capacidade de 50%, priorizar OP e restaurar. Verificar prazo, recurso, feriado e saldo. Para reverter, usar a versão anterior desses módulos em cópia separada, preservando alterações locais de qualidade. Próximo marco depende de dados aprovados da 101 e pesquisa complementar.
+
+## MES manual • piloto
+Consultar IMPLEMENTATION_STATE.md. A tela local de treinamento já utiliza a sessão MES. Próxima etapa é validar o vínculo OP, recurso e etapa com dados autorizados antes de habilitar registros compartilhados.
+
+## Consulta MES ao Iniflex
+Reutilizado o agente via Supabase, sem segunda ingestão. Ver IMPLEMENTATION_STATE.md. Pendente comparar um dia fechado da 101 e confirmar acesso por setor antes de publicar.
+
+## Central de máquinas
+Cartões integrados em Apontamentos Iniflex. Conferir o dia fechado da 101 conforme IMPLEMENTATION_STATE.md. Acompanhar paradas que atravessam datas separadamente da seleção diária.
+
+## Publicação
+Consulta de turnos independente dos totais diários. Histórico de decisões e limitações em IMPLEMENTATION_STATE.md.

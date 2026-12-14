@@ -42,6 +42,8 @@ const LossAnalyticsView = lazy(() => import('./components/analytics/LossAnalytic
 const DowntimeAnalyticsView = lazy(() => import('./components/analytics/DowntimeAnalyticsView').then((m) => ({ default: m.DowntimeAnalyticsView })));
 const IndicatorDictionaryView = lazy(() => import('./components/analytics/IndicatorDictionaryView').then((m) => ({ default: m.IndicatorDictionaryView })));
 const DataQualityView = lazy(() => import('./components/analytics/DataQualityView').then((m) => ({ default: m.DataQualityView })));
+const MesIniflex = lazy(() => import('./components/MesIniflex'));
+const MesPanel = lazy(() => import('./components/MesPanel'));
 const ApsPlanningView = lazy(() => import('./components/analytics/ApsPlanningView').then((m) => ({ default: m.ApsPlanningView })));
 const EconomicIntelligenceView = lazy(() => import('./components/analytics/EconomicIntelligenceView').then((m) => ({ default: m.EconomicIntelligenceView })));
 const DashboardBuilderView = lazy(() => import('./components/analytics/DashboardBuilderView').then((m) => ({ default: m.DashboardBuilderView })));
@@ -190,6 +192,8 @@ function Workspace() {
             <ServiceOrdersView catalog={catalog} />
           )}
 
+          {irog && safeRoute === 'irog-iniflex' && <MesIniflex key={user.id} catalog={catalog} />}
+          {safeRoute === 'mes-session' && <MesPanel key={user.id} user={user} catalog={catalog} />}
           {safeRoute === 'production-entry' && (
             <ProductionForm catalog={catalog} />
           )}

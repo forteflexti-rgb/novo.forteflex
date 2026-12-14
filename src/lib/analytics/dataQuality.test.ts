@@ -56,3 +56,25 @@ test('detecta duração inválida, peso ausente, parada sem classificação e pa
   assert.ok(res.issues.some((i) => i.type === 'PARADA_SEM_CLASSIFICACAO'));
   assert.ok(res.issues.some((i) => i.type === 'PADRAO_PROVISORIO'));
 });
+
+test('origem vazia não confirma padrão e espaços não ocultam provisório', () => {
+  const result = analyzeDataQuality({ events: [], downtimes: [],
+    standards: [null, '  ', '  PROVISÓRIO P90', 'Engenharia'].map((source, i) =>
+      ({id: String(i), source, resource_id: 'res-101', product_id: null})),
+  });
+  assert.equal(result.officialStandardsCount, 1);
+  assert.equal(result.provisionalStandardsCount, 1);
+  assert.deepEqual(result.issues.filter(i => i.type === 'PADRAO_SEM_ORIGEM').map(i => i.recordId), ['0', '1']);
+  assert.equal(result.healthScorePercent, null);
+});
+
+test('paradas respeitam período inclusivo e ignoram demonstrações e substituições', () => {
+  const result = analyzeDataQuality({events: [], standards: [],
+    period: {from: '2026-12-02', to: '2026-12-03'},
+    downtimes: ['01','02','03','04','02','02'].map((day, i) => ({
+      id: String(i), production_date: '2026-12-' + day, resource_id: '101', duration_minutes: 5,
+      reason_id: null, source: i === 4 ? 'demo' : i === 5 ? 'iniflex_report_substituido' : 'manual',
+    })),
+  });
+  assert.deepEqual(result.issues.map(i => i.recordId), ['1','2']);
+});

@@ -64,6 +64,7 @@ export function DataQualityView({ catalog }: { catalog: CatalogData }) {
       analyzeDataQuality({
         events,
         downtimes,
+        period: { from: filters.startDate, to: filters.endDate },
         standards: (catalog.cycleStandards ?? []).map((s: any) => ({
           id: s.id,
           resource_id: s.machine_id,
@@ -71,7 +72,7 @@ export function DataQualityView({ catalog }: { catalog: CatalogData }) {
           source: s.source || '',
         })),
       }),
-    [events, downtimes, catalog.cycleStandards],
+    [events, downtimes, catalog.cycleStandards, filters.startDate, filters.endDate],
   );
 
   const visibleIssues = useMemo(
@@ -114,9 +115,9 @@ export function DataQualityView({ catalog }: { catalog: CatalogData }) {
           tone={summary.warningCount > 0 ? 'warning' : 'default'}
         />
         <KpiCard
-          label="Padrões Oficiais vs Provisórios"
+          label="Padrões com origem informada"
           value={`${summary.officialStandardsCount} / ${summary.provisionalStandardsCount}`}
-          subtitle="Oficiais da Engenharia / Estatísticos P90"
+          subtitle="Sem indicação de provisório / Provisórios"
           tone="info"
         />
       </div>

@@ -400,6 +400,7 @@ export interface ProductionStage {
 }
 
 export interface CycleTimeStandard {
+  source?: string | null;
   id: string;
   product_id: string;
   product_name?: string;
@@ -595,6 +596,7 @@ export interface IrogFactoryOverview {
 }
 
 export interface DowntimeEvent {
+  source?: string | null;
   id: string;
   /** Dia da parada (as paradas do Iniflex não têm hora de início). */
   production_date?: string | null;

@@ -1,176 +1,290 @@
-import React, { useMemo, useState } from 'react';
-import { CalendarClock, Gauge, Sliders, AlertTriangle } from 'lucide-react';
+import React, { useState, useEffect, useMemo } from 'react';
+import { CalendarClock, RefreshCw } from 'lucide-react';
 import type { CatalogData } from '../../types';
-import { analyzeMachineLoad } from '../../lib/analytics/aps';
-import { KpiCard, SectionCard, StatusBadge } from '../ui/EnterprisePrimitives';
+import { planQueue, type PlanningData } from '../../lib/analytics/aps';
+import { todayBrt } from '../../lib/periods';
+import { readPlanningData } from '../../lib/irog/supabaseApi';
+import { KpiCard, SectionCard } from '../ui/EnterprisePrimitives';
+
+const dateLabel = (d: string | null) => (d ? d.split('-').reverse().slice(0, 2).join('/') : '—');
+const hours = (n: number | null) =>
+  n === null ? 'Pendente' : (n / 60).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' h';
+const field = 'block mt-1 rounded-lg border border-slate-200 bg-white p-2 text-sm text-slate-900 max-w-full';
 
 export function ApsPlanningView({ catalog }: { catalog: CatalogData }) {
-  const [horizonDays, setHorizonDays] = useState(7);
-  const [capacityMultiplier, setCapacityMultiplier] = useState(1.0);
-  const today = new Date().toISOString().slice(0, 10);
-
-  const summary = useMemo(
-    () =>
-      analyzeMachineLoad({
-        today,
-        horizonDays,
-        capacityMultiplier,
-        machines: catalog.machines ?? [],
-        orders: catalog.orders ?? [],
-        calendars: catalog.calendars ?? [],
-        standards: catalog.cycleStandards ?? [],
-      }),
-    [today, horizonDays, capacityMultiplier, catalog.machines, catalog.orders, catalog.calendars, catalog.cycleStandards],
+  const [data, setData] = useState<PlanningData>();
+  const [error, setError] = useState(false);
+  const [reload, setReload] = useState(0);
+  useEffect(() => {
+    let active = true;
+    setData(undefined);
+    setError(false);
+    readPlanningData()
+      .then((result) => {
+        if (active) setData(result);
+      })
+      .catch(() => {
+        if (active) setError(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, [reload]);
+  const refresh = (
+    <button
+      className="inline-flex items-center gap-2 text-blue-700 font-semibold text-sm"
+      onClick={() => setReload((v) => v + 1)}
+    >
+      <RefreshCw size={15} /> Atualizar fila
+    </button>
   );
+  return data ? (
+    <PlanningPanel data={data} catalog={catalog} refresh={refresh} />
+  ) : error ? (
+    <div role="alert">
+      Não foi possível consultar as etapas e os calendários. Confira as permissões da sessão. {refresh}
+    </div>
+  ) : (
+    <p role="status">Consultando etapas e calendários…</p>
+  );
+}
 
-  const isSimulated = Math.abs(capacityMultiplier - 1) > 0.001;
-
+export function PlanningPanel({
+  catalog,
+  data,
+  refresh,
+}: {
+  catalog: CatalogData;
+  data: PlanningData;
+  refresh?: React.ReactNode;
+}) {
+  const [h, setH] = useState(7),
+    [factor, setFactor] = useState(1),
+    [priority, setPriority] = useState(''),
+    [resource, setResource] = useState(''),
+    [query, setQuery] = useState('');
+  const today = todayBrt();
+  const machines = catalog.machines;
+  const base = useMemo(() => planQueue(data, machines, today, h), [data, machines, today, h]);
+  const plan = useMemo(
+    () => (factor === 1 && !priority ? base : planQueue(data, machines, today, h, factor, priority)),
+    [data, machines, today, h, factor, priority, base],
+  );
+  const risk = (row: (typeof plan.rows)[number]) =>
+    !!row.due &&
+    (row.due < today ||
+      (row.end ? row.end > row.due : row.reason === 'Além do horizonte' && row.due <= plan.days[h - 1]));
+  const ops = new Set(plan.rows.map((r) => r.op.order_number));
+  const rows = plan.rows.filter(
+    (r) => (!resource || (r.resource?.machine.id ?? '?') === resource) && r.op.order_number.includes(query.trim()),
+  );
+  const missing = plan.rows.filter((r) => !r.resource).length;
   return (
-    <div className="space-y-6">
-      <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-        <div className="flex items-start gap-3">
-          <div className="w-10 h-10 rounded-xl bg-blue-600/10 text-blue-700 flex items-center justify-center shrink-0">
-            <CalendarClock className="w-5 h-5" />
-          </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <h2 className="text-lg font-display font-bold text-slate-900">PCP & APS Analytics — Carga Máquina</h2>
-              <StatusBadge
-                label={isSimulated ? 'Cenário Simulado (Não altera Iniflex)' : 'Planejamento Oficial'}
-                variant={isSimulated ? 'warning' : 'info'}
-              />
-            </div>
-            <p className="text-xs text-slate-600 mt-0.5">
-              Analisa fila de OPs abertas contra a capacidade disponível em calendário. A programação oficial permanece no ERP Iniflex.
-            </p>
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-3 text-xs">
-          <label className="flex items-center gap-2 bg-slate-50 px-3 py-1.5 rounded-lg border border-slate-200">
-            <span className="font-medium text-slate-700">Horizonte:</span>
-            <select
-              value={horizonDays}
-              onChange={(e) => setHorizonDays(Number(e.target.value))}
-              className="bg-transparent font-semibold text-slate-900 focus:outline-none"
-            >
-              <option value={3}>3 dias</option>
-              <option value={7}>7 dias</option>
-              <option value={15}>15 dias</option>
-              <option value={30}>30 dias</option>
-            </select>
-          </label>
-
-          <label className="flex items-center gap-2 bg-slate-50 px-3 py-1.5 rounded-lg border border-slate-200">
-            <Sliders className="w-3.5 h-3.5 text-slate-500" />
-            <span className="font-medium text-slate-700">Simulação Capacidade:</span>
-            <select
-              value={capacityMultiplier}
-              onChange={(e) => setCapacityMultiplier(Number(e.target.value))}
-              className="bg-transparent font-semibold text-slate-900 focus:outline-none"
-            >
-              <option value={0.8}>80% (Redução / Manutenção)</option>
-              <option value={1}>100% (Calendário Oficial)</option>
-              <option value={1.15}>115% (Hora Extra)</option>
-              <option value={1.3}>130% (Turno Adicional)</option>
-            </select>
-          </label>
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <KpiCard label="OPs em Aberto / Fila" value={summary.totalOpenOrders} subtitle="Ordens open / in_progress" tone="info" />
-        <KpiCard
-          label="OPs com Prazo Vencido"
-          value={summary.totalDelayedOrders}
-          subtitle={`Referência: ${today}`}
-          tone={summary.totalDelayedOrders > 0 ? 'danger' : 'success'}
-        />
-        <KpiCard
-          label="Recursos em Gargalo (>100%)"
-          value={summary.bottleneckCount}
-          subtitle={`Janela de ${horizonDays} dia(s)`}
-          tone={summary.bottleneckCount > 0 ? 'danger' : 'success'}
-        />
-        <KpiCard
-          label="Modo de Análise"
-          value={isSimulated ? `${Math.round(capacityMultiplier * 100)}%` : 'Oficial'}
-          subtitle={isSimulated ? 'Simulação isolada em memória' : 'Baseado no calendário vigente'}
-          tone={isSimulated ? 'warning' : 'default'}
-        />
-      </div>
-
+    <div className="space-y-5 text-slate-800">
       <SectionCard
-        title="Carga Comprometida vs. Capacidade Disponível por Máquina"
-        subtitle="Quando não há padrão cadastrado para o recurso, a carga em horas fica zerada e exige cadastro em Administração > Cadastros."
+        title="Programação por recurso"
+        subtitle="Simulação local em dias completos • horário de São Paulo • sem gravação no Iniflex"
+        actions={refresh}
       >
-        <div className="space-y-4">
-          {summary.machines.map((m) => {
-            const pct = m.utilizationPercent ?? 0;
-            const barColor =
-              m.status === 'gargalo'
-                ? 'bg-red-600'
-                : m.status === 'atencao'
-                  ? 'bg-amber-500'
-                  : m.status === 'disponivel'
-                    ? 'bg-emerald-600'
-                    : 'bg-slate-300';
-            return (
-              <div key={m.machineId} className="p-4 rounded-xl border border-slate-200/80 bg-slate-50/40 space-y-2">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <Gauge className="w-4 h-4 text-slate-600" />
-                    <span className="font-semibold text-sm text-slate-900">{m.machineName}</span>
-                    <span className="font-mono text-xs text-slate-500">({m.machineCode})</span>
-                  </div>
-                  <div className="flex items-center gap-2 text-xs">
-                    <span className="text-slate-600">
-                      {m.openOrdersCount} OP(s) · {m.delayedOrdersCount} atrasada(s)
-                    </span>
-                    <StatusBadge
-                      label={
-                        m.status === 'gargalo'
-                          ? 'Gargalo'
-                          : m.status === 'atencao'
-                            ? 'Atenção (>=85%)'
-                            : m.status === 'disponivel'
-                              ? 'Capacidade OK'
-                              : 'Sem Calendário'
-                      }
-                      variant={
-                        m.status === 'gargalo'
-                          ? 'danger'
-                          : m.status === 'atencao'
-                            ? 'warning'
-                            : m.status === 'disponivel'
-                              ? 'success'
-                              : 'neutral'
-                      }
-                    />
-                  </div>
-                </div>
-
-                <div className="w-full h-2.5 bg-slate-200 rounded-full overflow-hidden">
-                  <div className={`h-full ${barColor} transition-all`} style={{ width: `${Math.min(100, pct)}%` }} />
-                </div>
-
-                <div className="flex flex-wrap justify-between text-xs text-slate-600 tabular-nums">
-                  <span>Carga comprometida: {(m.committedMinutes / 60).toFixed(1)} h</span>
-                  <span>
-                    Disponível ({horizonDays}d): {(m.availableMinutes / 60).toFixed(1)} h · Ocupação:{' '}
-                    <strong className="text-slate-900">{m.utilizationPercent !== null ? `${m.utilizationPercent}%` : '—'}</strong>
-                  </span>
-                </div>
-              </div>
-            );
-          })}
-          {summary.machines.length === 0 && (
-            <div className="py-8 text-center text-sm text-slate-500 flex items-center justify-center gap-2">
-              <AlertTriangle className="w-4 h-4 text-amber-500" />
-              <span>Nenhuma máquina ativa encontrada no catálogo.</span>
-            </div>
-          )}
+        <div className="flex flex-wrap gap-4 text-xs items-end">
+          <label>
+            Horizonte
+            <select className={field} value={h} onChange={(e) => setH(+e.target.value)}>
+              {[3, 7, 15, 30].map((n) => (
+                <option value={n} key={n}>
+                  {n} dias
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Capacidade
+            <select className={field} value={factor} onChange={(e) => setFactor(+e.target.value)}>
+              {[0.5, 0.75, 0.9, 1, 1.1, 1.25].map((n) => (
+                <option key={n} value={n}>
+                  {Math.round(n * 100)}%
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Priorizar OP
+            <select className={field} value={priority} onChange={(e) => setPriority(e.target.value)}>
+              <option value="">Por prazo</option>
+              {[...ops].map((n) => (
+                <option key={n}>{n}</option>
+              ))}
+            </select>
+          </label>
+          <button
+            className="p-2 text-blue-700 font-semibold"
+            onClick={() => {
+              setFactor(1);
+              setPriority('');
+            }}
+          >
+            Restaurar cenário
+          </button>
         </div>
+      </SectionCard>
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <KpiCard
+          label="Ordens em fila"
+          value={ops.size}
+          subtitle={plan.rows.length + ' etapas abertas • F e P'}
+          tone="info"
+        />
+        <KpiCard
+          label="OPs com etapa vencida"
+          value={new Set(plan.rows.filter((r) => r.due && r.due < today).map((r) => r.op.order_number)).size}
+          subtitle={'Em ' + today.split('-').reverse().join('/')}
+        />
+        <KpiCard
+          label="Etapas em risco ou vencidas"
+          value={plan.rows.filter(risk).length}
+          subtitle={'Cenário inicial • ' + base.rows.filter(risk).length}
+          tone="warning"
+        />
+        <KpiCard
+          label="Recursos sobrecarregados"
+          value={plan.loads.filter((m) => m.bottleneck).length}
+          subtitle={'Cenário inicial • ' + base.loads.filter((m) => m.bottleneck).length}
+        />
+      </div>
+      <SectionCard
+        title="Carga total da fila"
+        subtitle="A carga inclui todas as etapas abertas, mesmo as que ultrapassam o horizonte. Saldo negativo indica sobrecarga."
+      >
+        {missing > 0 && (
+          <p className="text-amber-700 text-sm mb-3">
+            {missing} etapa(s) sem recurso ativo. Consulte o filtro de recurso no Gantt.
+          </p>
+        )}
+        <div className="overflow-auto">
+          <table className="w-full text-sm text-left whitespace-nowrap tabular-nums">
+            <thead>
+              <tr>
+                {['Recurso', 'Etapas', 'Carga', 'Capacidade', 'Saldo', 'Ocupação'].map((s) => (
+                  <th className="p-2 text-slate-500" key={s}>
+                    {s}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {plan.loads.map((m) => (
+                <tr key={m.machine.id} className="border-t border-slate-100">
+                  <td className="p-2">
+                    <button
+                      onClick={() => {
+                        setResource(m.machine.id);
+                        setQuery('');
+                      }}
+                      className="text-blue-700 font-semibold"
+                    >
+                      {m.machine.code} · {m.machine.name}
+                    </button>
+                  </td>
+                  <td>{m.tasks.length}</td>
+                  <td>{hours(m.load)}</td>
+                  <td>{hours(m.available)}</td>
+                  <td>{hours(m.available === null || m.load === null ? null : m.available - m.load)}</td>
+                  <td className={m.bottleneck ? 'font-bold text-rose-700' : ''}>
+                    {m.percent === null
+                      ? m.available === 0
+                        ? 'Sem capacidade'
+                        : 'Pendente'
+                      : m.percent.toFixed(1) + '%'}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </SectionCard>
+      <SectionCard
+        title="Gantt por recurso"
+        subtitle="Azul indica a janela do Iniflex. Verde indica as horas alocadas na simulação. As datas de prazo pertencem à etapa."
+      >
+        <div className="flex flex-wrap items-end gap-3 mb-4 text-xs">
+          <label>
+            Recurso
+            <select className={field} value={resource} onChange={(e) => setResource(e.target.value)}>
+              <option value="">Todos</option>
+              <option value="?">Sem recurso ativo</option>
+              {plan.loads.map((m) => (
+                <option key={m.machine.id} value={m.machine.id}>
+                  {m.machine.code} · {m.machine.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Buscar OP
+            <input className={field} value={query} onChange={(e) => setQuery(e.target.value)} />
+          </label>
+          <span className="flex items-center gap-1 p-2">
+            <CalendarClock size={16} />
+            {rows.length} etapas
+          </span>
+        </div>
+        <div className="overflow-auto max-h-[540px]">
+          <table className="w-full text-left whitespace-nowrap text-xs tabular-nums">
+            <thead className="sticky top-0 bg-slate-50 z-10">
+              <tr>
+                {['OP / Etapa', 'Máquina', 'Prazo', 'Fim simulado', 'Situação', ...plan.days.map(dateLabel)].map(
+                  (s) => (
+                    <th className="p-2" key={s}>
+                      {s}
+                    </th>
+                  ),
+                )}
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r) => (
+                <tr
+                  key={JSON.stringify([r.op.order_number, r.op.step_code, r.op.resource_code])}
+                  className="border-t border-slate-200"
+                >
+                  <td className="sticky left-0 bg-white p-2 font-semibold">
+                    {r.op.order_number} / {r.op.step_code}
+                  </td>
+                  <td>{r.op.resource_code}</td>
+                  <td title={r.due ?? ''}>{dateLabel(r.due)}</td>
+                  <td>{dateLabel(r.end)}</td>
+                  <td className={'p-2 ' + (risk(r) ? 'text-rose-700 font-bold' : '')}>
+                    {r.reason || (risk(r) ? 'Prazo em risco' : !r.due ? 'Sem prazo' : 'Dentro do prazo')}
+                  </td>
+                  {plan.days.map((d, i) => (
+                    <td key={d} className="min-w-16 px-1 border-l border-slate-100">
+                      <div
+                        className={
+                          'h-1 rounded ' + (r.start && r.due && r.start <= d && d <= r.due ? 'bg-blue-500' : '')
+                        }
+                      />
+                      <div
+                        className={
+                          'text-center py-1 mt-1 rounded ' +
+                          (r.allocation[i] ? 'bg-emerald-100 text-emerald-900' : 'text-slate-400')
+                        }
+                      >
+                        {r.allocation[i] ? hours(r.allocation[i]) : '·'}
+                      </div>
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        {!rows.length && <p className="text-sm p-4">Nenhuma etapa aberta visível para esta seleção.</p>}
+        <p className="text-xs mt-4 leading-5 text-slate-600">
+          Estimativa com tempo integral das etapas, inclusive as iniciadas. Primeiro as iniciadas, depois a
+          prioridade escolhida e o prazo. Etapas sucessivas começam no próximo dia disponível após a anterior. O
+          cenário usa até 24 h por dia e não verifica materiais ou setup adicional. Pendências podem subestimar a
+          carga e o risco.
+        </p>
       </SectionCard>
     </div>
   );

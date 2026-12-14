@@ -1,11 +1,19 @@
-# PRÓXIMAS AÇÕES (`NEXT_ACTIONS.md`)
+# Próximas ações • revisão local
+1. Revisar diferenças com a cópia atual, preservando as duas migrations em andamento. Não reaplicar fases de tema, lazy loading e dicionário já presentes.
+2. Em ambiente de testes isolado, comparar períodos consecutivos em Qualidade dos Dados. Verificar que as paradas nas duas extremidades entram e as externas saem. Conferir origem nula, Engenharia e PROVISÓRIO. Validar unidade de produced_quantity e granularidade.
+3. Usar Conferencia101.html com referência aprovada e tolerâncias informadas pela Engenharia. Ver docs/audit/REVISAO_LOCAL.md antes de ampliar para outras máquinas.
+4. Validar RLS, contratos departamentais e evidências das matrizes. Não publicar sem autorização.
 
-**Atualizado em:** 2026-12-14
+## Revisão de PCP e MES • base a65db25
+Ver docs/reference/COBERTURA_PROJEDATA.md e INIFLEX_APS_FEATURE_MATRIX.md. Nova fila, Gantt e simulação locais em ApsPlanningView, aps.ts e readPlanningData. Substituído o uso do primeiro padrão por minutos de cada etapa. A sessão MES em src/lib/mes é uma regra isolada. Reenvio idêntico não duplica o evento na mesma sessão. Pausa exige motivo. Encerrar em pausa é permitido localmente. Validar essas decisões antes de integrar ao formulário. Sem persistência ou proteção entre dispositivos.
 
-1. **Decisão do Administrador (Git):** Revisar as alterações locais pendentes em `supabase/migrations/20261202_fase4a_ieo_extrusora.sql` e `supabase/migrations/20261203_fase4b_uniao_tempo_production_records.sql` antes de criar nova branch de desenvolvimento ou commit.
-2. **FASE 03 (Frontend / Performance):** Implementar code-splitting (`React.lazy` + `Suspense`) nas rotas pesadas de `src/App.tsx` e preparar o Design System unificado com suporte a tema claro/escuro sem quebrar a identidade atual da ForteFlex.
-3. **FASE 04 (Integração & Qualidade de Dados):**
-   - Aplicar em produção (quando autorizado) a melhoria `SET statement_timeout = '60s'` + registro de `REGISTROS_DIARIOS` em `iniflex_refresh_records` / `iniflex_rebuild_records`.
-   - Criar tela de **Qualidade dos Dados** (detecção de eventos sobrepostos, padrões ausentes, unidades incompatíveis e quarentena lógica).
-4. **FASE 05 (Motor Central & Dicionário de Indicadores):** Centralizar metadados de todas as fórmulas (`IROG`, `IEO`, `OEE`, `TEEP`, `Produtividade`, `Perdas`) e expor a tela `Central de Dados > Dicionário de Indicadores`.
-5. **FASE 06 (Homologação Extrusora 101):** Cadastrar metas oficiais em `production_goals` e substituir padrões provisórios `P90` pelos padrões nominais da Engenharia.
+104 testes passaram, TypeScript e build concluídos. Chromium isolado com dados sintéticos em 390 e 1280 px, prioridade, restauração e pesquisa. Sem Supabase real, migrations, push ou deploy. Para validar em homologação, abrir PCP, comparar F/P com o ERP, simular capacidade de 50%, priorizar OP e restaurar. Verificar prazo, recurso, feriado e saldo. Para reverter, usar a versão anterior desses módulos em cópia separada, preservando alterações locais de qualidade. Próximo marco depende de dados aprovados da 101 e pesquisa complementar.
+
+## MES manual • piloto
+Consultar IMPLEMENTATION_STATE.md. A tela local de treinamento já utiliza a sessão MES. Próxima etapa é validar o vínculo OP, recurso e etapa com dados autorizados antes de habilitar registros compartilhados.
+
+## Consulta MES ao Iniflex
+Reutilizado o agente via Supabase, sem segunda ingestão. Ver IMPLEMENTATION_STATE.md. Pendente comparar um dia fechado da 101 e confirmar acesso por setor antes de publicar.
+
+## Central de máquinas
+Cartões integrados em Apontamentos Iniflex. Conferir o dia fechado da 101 conforme IMPLEMENTATION_STATE.md. Acompanhar paradas que atravessam datas separadamente da seleção diária.

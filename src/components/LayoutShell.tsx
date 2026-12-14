@@ -40,6 +40,8 @@ import { BrandMark } from './BrandMark';
 import { usePortalConfig, DEFAULT_PORTAL_CONFIG } from '../lib/portalConfig';
 
 export type AppRoute =
+  | 'irog-iniflex'
+  | 'mes-session'
   | 'production-entry'
   | 'my-records'
   | 'service-orders'
@@ -93,6 +95,8 @@ interface LayoutShellProps {
 }
 
 const ROUTE_TITLES: Record<AppRoute, { section: string; title: string }> = {
+  'irog-iniflex': { section: 'MES Industrial', title: 'Apontamentos Iniflex' },
+  'mes-session': { section: 'MES Industrial', title: 'Apontamento por OP' },
   'production-entry': { section: 'Produção', title: 'Registro de Produção' },
   'my-records': { section: 'Produção', title: 'Meus Registros' },
   'service-orders': { section: 'Tecnologia & Suporte', title: 'Ordens de Serviço (OS)' },
@@ -149,6 +153,7 @@ export function LayoutShell({ activeRoute, onNavigate, children }: LayoutShellPr
         title: '1. Visão Geral',
         items: [
           { id: 'irog-factory', label: 'Visão Geral da Fábrica', icon: Gauge },
+          { id: 'irog-iniflex', label: 'Apontamentos Iniflex', icon: ClipboardList, isNew: true },
           { id: 'board', label: 'Visão da Diretoria', icon: Briefcase },
           ...(isAdmin ? [{ id: 'admin-dashboard' as AppRoute, label: 'Resumo da Produção', icon: BarChart3 }] : []),
         ],
@@ -190,7 +195,7 @@ export function LayoutShell({ activeRoute, onNavigate, children }: LayoutShellPr
           ...(ai ? [{ id: 'ai-reports' as AppRoute, label: 'Relatórios com IA', icon: Sparkles, isNew: true }] : []),
           ...(ai ? [{ id: 'ai-formulas' as AppRoute, label: 'Fórmulas e Metas', icon: Calculator, isNew: true }] : []),
           ...(isAdmin ? [{ id: 'admin-reports' as AppRoute, label: 'Relatórios', icon: FileSpreadsheet }] : []),
-          ...(irog ? [{ id: 'aps-planning' as AppRoute, label: 'PCP & Carga Máquina', icon: CalendarClock, isNew: true }] : []),
+          ...(irog ? [{ id: 'aps-planning' as AppRoute, label: 'PCP, Gantt e Carga Máquina', icon: CalendarClock, isNew: true }] : []),
           ...(irog ? [{ id: 'economic-impact' as AppRoute, label: 'Inteligência Econômica', icon: DollarSign, isNew: true }] : []),
           ...(irog ? [{ id: 'dashboard-builder' as AppRoute, label: 'Construtor de Painéis', icon: LayoutGrid, isNew: true }] : []),
           ...(irog ? [{ id: 'indicator-dictionary' as AppRoute, label: 'Dicionário de Indicadores', icon: BookOpen, isNew: true }] : []),
@@ -208,6 +213,7 @@ export function LayoutShell({ activeRoute, onNavigate, children }: LayoutShellPr
               { id: 'admin-catalog', label: 'Cadastros Industriais', icon: Settings2 },
               { id: 'admin-users', label: 'Usuários e Permissões', icon: Users },
               { id: 'admin-settings', label: 'Configurações Gerais', icon: SlidersHorizontal },
+              { id: 'mes-session', label: 'Apontamento MES · Piloto', icon: CalendarClock, isNew: true },
               { id: 'production-entry', label: 'Lançamento Manual', icon: ClipboardPlus },
               { id: 'service-orders', label: 'Ordens de Serviço (OS)', icon: LifeBuoy },
             ],
@@ -215,6 +221,7 @@ export function LayoutShell({ activeRoute, onNavigate, children }: LayoutShellPr
         : {
             title: 'Lançamentos e suporte',
             items: [
+              { id: 'mes-session', label: 'Apontamento MES · Piloto', icon: CalendarClock, isNew: true },
               { id: 'production-entry', label: 'Registrar Produção', icon: ClipboardPlus },
               ...(ownRecords ? [{ id: 'my-records' as AppRoute, label: 'Meus Registros', icon: ClipboardList }] : []),
               { id: 'service-orders', label: 'Chamados TI / Abrir OS', icon: LifeBuoy },

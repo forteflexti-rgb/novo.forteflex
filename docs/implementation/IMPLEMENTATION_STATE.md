@@ -23,3 +23,43 @@
 - **FASE 11 (BI Comercial/Financeiro/Estoque/Compras/Logística):** Bloqueada até liberação/mapeamento dos respectivos endpoints na API Projedata/Iniflex.
 - **FASE 17 (Coleta IoT real em campo):** Bloqueada por infraestrutura física (Ethernet/CLPs não inventariados nas máquinas).
 - **FASE 21 (Publicação em Produção):** Aguarda revisão e autorização expressa para commit, push e migrations.
+
+## Revisão local • 14/12/2026
+Correção de origem e período na qualidade dos dados, sem alterar fórmulas ou banco. 97 testes passaram. Piloto 101 pendente. A revisão em ../audit/REVISAO_LOCAL.md e NEXT_ACTIONS.md prevalece sobre prioridades anteriores.
+
+## Revisão de PCP e MES • base a65db25
+Ver docs/reference/COBERTURA_PROJEDATA.md e INIFLEX_APS_FEATURE_MATRIX.md. Nova fila, Gantt e simulação locais em ApsPlanningView, aps.ts e readPlanningData. Substituído o uso do primeiro padrão por minutos de cada etapa. A sessão MES em src/lib/mes é uma regra isolada. Reenvio idêntico não duplica o evento na mesma sessão. Pausa exige motivo. Encerrar em pausa é permitido localmente. Validar essas decisões antes de integrar ao formulário. Sem persistência ou proteção entre dispositivos.
+
+104 testes passaram, TypeScript e build concluídos. Chromium isolado com dados sintéticos em 390 e 1280 px, prioridade, restauração e pesquisa. Sem Supabase real, migrations, push ou deploy. Para validar em homologação, abrir PCP, comparar F/P com o ERP, simular capacidade de 50%, priorizar OP e restaurar. Verificar prazo, recurso, feriado e saldo. Para reverter, usar a versão anterior desses módulos em cópia separada, preservando alterações locais de qualidade. Próximo marco depende de dados aprovados da 101 e pesquisa complementar.
+
+## MES por OP • piloto local • 14/12/2026
+
+Base a65db25. Pesquisa Entender sistema Projedata, páginas 16 e 21. A modalidade manual começa em Apontamento MES · Piloto, ao lado do formulário existente. A página 16 contém números ilustrativos, excluídos da aplicação. O usuário autenticado vê o catálogo carregado, com máquinas ativas do setor cadastrado quando informado. A etapa é filtrada pelo setor. OP livre para treinamento. Não há vínculo validado entre OP, etapa e máquina. Não usar este histórico para indicadores oficiais.
+
+Arquivos novos em src/components/MesPanel.tsx e src/lib/mes. Rotas em App e LayoutShell. Banco IndexedDB forteflex-mes-piloto local ao perfil do navegador. Histórico por identificador de usuário, sem sincronização. Sessão única por usuário nesse navegador. Transações detectam revisão desatualizada. Não há bloqueio entre dispositivos ou operadores distintos. Exportação JSON inclui identificadores de operador e dados de teste. Apenas treinamento em perfil individual, sem dados pessoais reais de produção. Limpar dados do navegador pode apagar o histórico.
+
+Teste manual com dados de treinamento. Iniciar, tentar pausa sem motivo, pausar com motivo, recarregar, retomar, cancelar encerramento, confirmar encerramento e conferir quatro eventos no JSON. Repetir com duas abas. Validar que uma alteração concorrente exige atualização. Para reverter a interface retirar a rota e o menu mes-session sem apagar histórico. Nenhuma migration ou alteração no lançamento oficial.
+
+Para produção faltam persistência central transacional com RLS, política de retenção, permissão de escrita por função e setor, relógio do servidor, validação do roteiro, simultaneidade entre terminais e conciliação de pausas com Iniflex. A aprovação industrial continua pendente.
+
+## Apontamentos Iniflex • leitura do agente existente
+
+Visão Geral → Apontamentos Iniflex. A rota irog-iniflex usa canViewIrog e a sessão Supabase existente. Em MesIniflex.tsx, readMesDay e src/lib/mes/iniflex.ts, o dia usa production_date. A consulta traz apenas iniflex_api de production_events, loss_events e downtime_records. Resolve as OPs por production_orders.id e lê o último estado global por comando em sync_runs. A coleta mais recente não garante que todos os dados do dia foram importados. A tela exclui planilhas, lançamentos manuais e IndexedDB. Não somar a production_records.
+
+A tela mostra eventos do dia de origem. Uma parada aberta ontem não integra a contagem de hoje. O peso de produção considera somente eventos encerrados. Conferir a 101 por OP com o Iniflex, incluindo ciclo parcial, pesos ausentes, unidades, permissões de setor e paginação acima de mil registros. Confirmar RLS em homologação. Sem migração, deploy, gravações, credenciais novas ou chamada direta ao ERP. Reversão pela retirada da rota, item do menu e leitor. Testes de interface isolados com respostas simuladas.
+
+## Central de máquinas • 14/12/2026
+
+Base local revisao/qualidade-101. A referência visual é a página 16 da pesquisa. Em Visão Geral → Apontamentos Iniflex, MachineMonitor usa a mesma consulta da lista. A função monitorMachines em src/lib/mes/monitor.ts usa apenas eventos da API do dia de produção selecionado. Os cartões mostram a situação dos registros dentro do filtro. Não inferem o estado físico da máquina. Paradas iniciadas em dias anteriores não entram nessa seleção. OP em destaque prioriza parada em aberto, depois produção em aberto e por último o evento com horário mais recente. Perdas sem horário não determinam a OP em destaque.
+
+O ritmo é a soma dos pesos líquidos encerrados em kg dividida pelas horas de união dos intervalos de produção encerrados por recurso. Intervalo sem início, duração não positiva, acima de 24 h ou peso incompleto impedem o cálculo. A consulta de IROG é opcional, após 06h do dia seguinte em São Paulo, com o motor da visão geral e as fontes válidas dessa visão. A busca por OP oculta o IROG para evitar associar um indicador diário à seleção parcial.
+
+Validação com dados simulados no Chromium em 390 e 1280 px. Seleção de máquina, foco na lista, retorno ao conjunto, busca de OP, abertura da memória do IROG, falha de atualização e mudança de data. 114 testes passaram. TypeScript e build concluídos. Nenhuma alteração de banco ou publicação. Para retirar a central basta remover a chamada e importação de MachineMonitor em MesIniflex mantendo a lista.
+
+Homologação pendente. Escolher dia fechado da 101, confirmar última coleta e localizar uma OP com intervalos sobrepostos. Conferir os IDs contra a origem, somar os pesos encerrados e medir a união de horários. Remover filtro de OP, comparar o IROG com a visão geral e abrir a memória. Testar restrições por setor com perfis próprios de homologação. Investigar separadamente paradas de outros dias ainda abertas.
+
+## Candidato à publicação • turnos
+
+Ao selecionar uma máquina sem filtro de OP em Apontamentos Iniflex, escolher o turno e consultar. ShiftStops.tsx e shiftStops.ts consultam paradas Iniflex sobrepostas à janela, independentemente da data de início. Usam fuso de São Paulo, recorte até o instante da consulta e união de intervalos por máquina. O turno é o horário do cadastro atual escolhido pelo usuário, sem desconto de pausas nem inferência de escala histórica. A consulta separada não altera cartões ou IROG. Atualizar o dia reinicia a conferência.
+
+116 testes locais, tsc e Vite passaram. Chromium com respostas simuladas em 390 e 1280 px. Parada das 20h às 05h recortada ao turno 21h31–06h resultou em 449 minutos. Validar RLS, turnos e reconciliação da 101 no ambiente autorizado. Sem alteração de esquema ou agente. Reversão do aplicativo pela versão anterior a65db25. O piloto continua local ao navegador.

@@ -10,6 +10,7 @@ import { MAX_EVENT_MINUTES, unionMinutes } from './engine';
 import { analyzeOperators, ieoScope, type OperatorEfficiencyResult } from './operators';
 import { analyzeEquipment, type EquipmentEfficiency } from './equipment';
 import { buildResourcePanel, type PanelOrderDetail, type ResourcePanel } from './resourcePanel';
+import { APONTAMENTO_COMMANDS } from './dataStatus';
 import type { SourceCounts, SyncRunRow } from './dataStatus';
 import type {
   AuditLogEntry,
@@ -88,7 +89,7 @@ export async function loadIrogCatalog(names: { sectors: Map<string, string>; lin
     const r: any = resName.get(s.resource_id);
     const p = s.product_id ? names.products.get(s.product_id) : undefined;
     return {
-      id: s.id, product_id: s.product_id ?? '', product_name: p?.name ?? 'Todos os produtos', product_sku: p?.sku,
+      id: s.id, source: s.source ?? null, product_id: s.product_id ?? '', product_name: p?.name ?? 'Todos os produtos', product_sku: p?.sku,
       stage_id: s.step_id, stage_name: s.step_id ? stepName.get(s.step_id) ?? null : null, machine_id: s.resource_id,
       machine_code: r?.code, machine_name: r?.name, cycle_time_minutes: 60 / perHour, theoretical_capacity_per_hour: perHour,
       effective_from: s.valid_from, effective_to: s.valid_to, is_current: s.valid_from <= today && (!s.valid_to || s.valid_to >= today), created_at: s.created_at,
@@ -500,7 +501,7 @@ export async function getDowntimes(filters?: { machineId?: string; status?: 'ope
       const line = d.resource?.line_id ?? null;
       const planned = d.reason_ref?.is_planned ?? false;
       return {
-        id: d.id, production_record_id: d.production_record_id, machine_id: d.resource_id, machine_code: d.resource?.code, machine_name: d.resource?.name,
+        id: d.id, source: d.source ?? null, production_record_id: d.production_record_id, machine_id: d.resource_id, machine_code: d.resource?.code, machine_name: d.resource?.name,
         sector_id: sector, sector_name: sector ? sName.get(sector) : null, line_id: line, line_name: line ? lName.get(line) : null,
         shift_id: d.shift_id, shift_name: d.shift?.name ?? 'Turno não informado', reason_id: d.reason_id, reason: d.reason_ref?.name ?? d.reason,
         category: d.reason_ref?.category ?? (d.reason_id ? null : 'Sem classificação'), is_planned: planned, counts_for_availability: !planned,
@@ -717,4 +718,46 @@ export async function getAuditLogs(): Promise<{ logs: AuditLogEntry[]; parameter
     }
   }
   return { logs, parameterHistory };
+}
+
+/** Somente leitura, sob as políticas da sessão. Erro de consulta não equivale a fila vazia. */
+export async function readPlanningData(): Promise<import('../analytics/aps').PlanningData> {
+  const [operations, calendars, exceptions] = await Promise.all([
+    fetchAll('production_order_operations',
+      'order_number,step_code,step_seq,resource_id,resource_code,planned_minutes,actual_start,scheduled_start,scheduled_end,status',
+      q=>q.in('status',['F','P']).is('actual_end',null).eq('source','iniflex_api')
+        .order('order_number').order('step_code').order('resource_code')),
+    fetchAll('work_calendars','resource_id,weekday,shift_id,planned_minutes,valid_from,valid_to',q=>q.order('id')),
+    fetchAll('calendar_exceptions','resource_id,exception_date,shift_id,kind,minutes',q=>q.order('id')),
+  ]);
+  return { operations, calendars, exceptions };
+}
+
+/** Espelho do agente da fábrica. Nunca inicia sincronização nem lê segredos do agente. */
+export async function readMesDay(date: string): Promise<import('../mes/iniflex').Feed> {
+  const fields = 'id,resource_id,order_id,production_date,source,source_ref';
+  const day = (q: any) => q.eq('source', 'iniflex_api').eq('production_date', date).order('id');
+  const [production, loss, stops, runs] = await Promise.all([
+    fetchAll('production_events', fields + ',step_id,started_at,ended_at,quantity,unit,net_weight_kg', day),
+    fetchAll('loss_events', fields + ',quantity,unit,weight_kg,reason_text', day),
+    fetchAll('downtime_records', fields + ',started_at,ended_at,duration_minutes,reason,status', day),
+    Promise.all(APONTAMENTO_COMMANDS.map(async command => {
+      const { data, error } = await db().from('sync_runs')
+        .select('command,status,started_at,finished_at').eq('command', command)
+        .order('started_at', { ascending: false }).limit(1);
+      return error ? [] : data ?? [];
+    })).then(groups => groups.flat()).catch(() => null),
+  ]);
+  const ids = [...production, ...loss, ...stops].map(e => e.order_id).filter(Boolean);
+  const orders = await fetchIn<{ id: string; order_number: string }>('production_orders', 'id,order_number', 'id', ids);
+  return { 'Produção': production, Perda: loss, Parada: stops, runs, orders: new Map(orders.map(o => [o.id, o.order_number])) };
+}
+
+export async function readShiftStops(resource: string, start: number, end: number) {
+  return fetchAll<import('../mes/iniflex').Entry>('downtime_records',
+    'id,source,source_ref,production_date,resource_id,order_id,started_at,ended_at,reason,status',
+    q => q.eq('source','iniflex_api').eq('resource_id',resource)
+      .lt('started_at',new Date(end).toISOString())
+      .or('ended_at.gt.' + new Date(start).toISOString() + ',and(ended_at.is.null,status.eq.open)')
+      .order('started_at').order('id'));
 }

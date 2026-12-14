@@ -14,6 +14,7 @@ export type DataIssueType =
   | 'OPERADOR_AUSENTE'
   | 'PRODUTO_NAO_MAPEADO'
   | 'PARADA_SEM_CLASSIFICACAO'
+  | 'PADRAO_SEM_ORIGEM'
   | 'PADRAO_PROVISORIO';
 
 export interface DataQualityIssue {
@@ -41,6 +42,7 @@ export interface DataQualitySummary {
 }
 
 export function analyzeDataQuality(input: {
+  period?: { from?: string; to?: string };
   events: Array<{
     id: string;
     resource_id: string;
@@ -70,7 +72,12 @@ export function analyzeDataQuality(input: {
 }): DataQualitySummary {
   const issues: DataQualityIssue[] = [];
   const realEvents = input.events.filter((e) => e.source !== 'demo' && e.source !== 'iniflex_report_substituido');
-  const realDowntimes = input.downtimes.filter((d) => d.source !== 'demo' && d.source !== 'iniflex_report_substituido');
+  const realDowntimes = input.downtimes.filter((d) => {
+    if (d.source === 'demo' || d.source === 'iniflex_report_substituido') return false;
+    const { from, to } = input.period ?? {};
+    if (!from && !to) return true;
+    return !!d.production_date && (!from || d.production_date >= from) && (!to || d.production_date <= to);
+  });
 
   const intervalsByResourceDay = new Map<string, Array<{ id: string; a: number; b: number; date: string; res: string }>>();
 
@@ -176,7 +183,14 @@ export function analyzeDataQuality(input: {
   let provisionalStandardsCount = 0;
   let officialStandardsCount = 0;
   for (const s of input.standards) {
-    if (/^PROVIS/i.test(s.source ?? '')) {
+    const origin = s.source?.trim();
+    if (!origin) {
+      issues.push({
+        id: 'origem-' + s.id, type: 'PADRAO_SEM_ORIGEM', severity: 'warning',
+        entity: 'resource_standards', recordId: s.id, resourceId: s.resource_id, date: null,
+        message: 'Padrão sem origem. Confirme a fonte com a Engenharia antes de homologar.',
+      });
+    } else if (/^PROVIS/i.test(origin)) {
       provisionalStandardsCount++;
     } else {
       officialStandardsCount++;

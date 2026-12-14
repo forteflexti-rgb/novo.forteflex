@@ -1,0 +1,24 @@
+<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ForteFlex · Conferência 101</title>
+<style>body{font:16px system-ui;color:#143451;background:#edf3f7;margin:4%}main{background:white;border-top:6px solid #008578;padding:3%;max-width:1100px;margin:auto}strong{color:#007267;letter-spacing:2px}input,button{font:inherit;padding:7px;border:1px solid #adc1cb;border-radius:5px;max-width:100%;box-sizing:border-box}table{width:100%;text-align:left;margin:22px 0;border-collapse:collapse}td,th{padding:8px;border-bottom:1px solid #ccdbe2}td input{width:100px}button{background:#145071;color:white}div{overflow:auto}@media print{button{display:none}body{margin:0}td,th{padding:3px}td input{width:80px}}</style>
+<main><strong>FORTEFLEX • VALIDAÇÃO INDUSTRIAL</strong><h1>Extrusora 101</h1>
+<p>Compare o mesmo turno e período nas duas fontes. Digite percentuais na escala de 0 a 100. A tolerância absoluta deve ser definida pela Engenharia na unidade de cada linha, em pontos percentuais para índices.</p>
+<label>Início <input type=date></label> <label>Fim <input type=date></label> <label>Turno e referência <input placeholder="Relatório ou cálculo manual"></label>
+<div><table><thead><tr><th>Indicador</th><th>ForteFlex</th><th>Referência</th><th>Tolerância</th><th>Dif. abs.</th><th>Dif. relativa</th><th>Comparação</th></tr></thead><tbody></tbody></table></div>
+<p>Referência zero impede calcular a diferença relativa. Uma comparação dentro da tolerância não homologa o recurso. Confirme calendário, intervalos, OPs, unidades, pesos, rateio, operadores, padrões e metas.</p>
+<label>Justificativa por indicador e parecer da Engenharia<br><textarea rows="4" style="width:98%"></textarea></label>
+<p>Uso local. Os dados não ficam salvos ao fechar. Imprima em paisagem para guardar a conferência.</p><button onclick="print()">Imprimir ou salvar PDF</button></main>
+<script>
+for(const name of ['Produção (kg)','Perdas (kg)','Paradas (min)','Disponibilidade (%)','Desempenho (%)','Qualidade (%)','IROG (%)','IEO (%)']){
+ const r=document.querySelector('tbody').insertRow();r.insertCell().textContent=name;
+ const fields=['ForteFlex','Referência','Tolerância'].map(label=>{const el=document.createElement('input');el.inputMode='decimal';el.setAttribute('aria-label',name+' '+label);r.insertCell().append(el);return el});
+ const a=r.insertCell(),b=r.insertCell(),s=r.insertCell();
+ const fmt=n=>n.toLocaleString('pt-BR',{maximumFractionDigits:8});
+ r.oninput=()=>{
+ const [x,y,t]=fields.map(f=>/^\d+([.,]\d+)?$/.test(f.value.trim())?Number(f.value.trim().replace(',','.')):NaN);
+ a.textContent=b.textContent='—';s.textContent='Pendente';
+ if(![x,y].every(Number.isFinite))return;
+ const d=Math.abs(x-y);a.textContent=fmt(d);b.textContent=y?fmt(d/y*100)+'%':'Indefinida';
+ if(Number.isFinite(t))s.textContent=d<=t+Number.EPSILON*Math.max(x,y)?'Dentro':'Divergente';
+ };r.oninput();
+}
+</script></html>
