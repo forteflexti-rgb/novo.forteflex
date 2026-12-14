@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useState } from 'react';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { api } from './lib/api';
 import type { CatalogData } from './types';
@@ -11,35 +11,43 @@ import { LoginScreen } from './components/LoginScreen';
 import { LayoutShell, type AppRoute } from './components/LayoutShell';
 import { ProductionForm } from './components/ProductionForm';
 import { MyRecordsView } from './components/MyRecordsView';
-import { AdminDashboard } from './components/admin/AdminDashboard';
-import { AdminRecordsView } from './components/admin/AdminRecordsView';
-import { AdminReportsView } from './components/admin/AdminReportsView';
-import { AdminUsersView } from './components/admin/AdminUsersView';
-import { AdminCatalogView } from './components/admin/AdminCatalogView';
-import { AdminImportsView } from './components/admin/AdminImportsView';
-import { AdminSettingsView } from './components/admin/AdminSettingsView';
-import { TvProjectionView } from './components/admin/TvProjectionView';
 import { ServiceOrdersView } from './components/ServiceOrdersView';
 import { ErrorBoundary } from './components/ErrorBoundary';
-import { IrogFactoryDashboard } from './components/irog/IrogFactoryDashboard';
-import { IrogDrilldownView } from './components/irog/IrogDrilldownView';
-import { OperatorEfficiencyView } from './components/irog/OperatorEfficiencyView';
-import { ProductionEfficiencyView } from './components/irog/ProductionEfficiencyView';
 import { DowntimeModule } from './components/DowntimeModule';
 import { LossesModule } from './components/LossesModule';
-import { OrdersAnalyticsView } from './components/analytics/OrdersAnalyticsView';
-import { MachinePageView } from './components/irog/MachinePageView';
-import { ResourcePanelView } from './components/irog/ResourcePanelView';
-import { BoardView } from './components/analytics/BoardView';
-import { LossAnalyticsView } from './components/analytics/LossAnalyticsView';
-import { DowntimeAnalyticsView } from './components/analytics/DowntimeAnalyticsView';
-import { AdminAlertsAuditView } from './components/admin/AdminAlertsAuditView';
 import { canUseAiReports, canViewIrog, isAdminUser } from './lib/access';
-import { AiReportsView } from './components/ai/AiReportsView';
-import { FormulasView } from './components/ai/FormulasView';
 import { AlertCircle } from 'lucide-react';
 import { GlobalFiltersProvider } from './context/GlobalFiltersContext';
 import { GlobalFilterBar } from './components/GlobalFilterBar';
+import { ThemeProvider } from './context/ThemeContext';
+
+const AdminDashboard = lazy(() => import('./components/admin/AdminDashboard').then((m) => ({ default: m.AdminDashboard })));
+const AdminRecordsView = lazy(() => import('./components/admin/AdminRecordsView').then((m) => ({ default: m.AdminRecordsView })));
+const AdminReportsView = lazy(() => import('./components/admin/AdminReportsView').then((m) => ({ default: m.AdminReportsView })));
+const AdminUsersView = lazy(() => import('./components/admin/AdminUsersView').then((m) => ({ default: m.AdminUsersView })));
+const AdminCatalogView = lazy(() => import('./components/admin/AdminCatalogView').then((m) => ({ default: m.AdminCatalogView })));
+const AdminImportsView = lazy(() => import('./components/admin/AdminImportsView').then((m) => ({ default: m.AdminImportsView })));
+const AdminSettingsView = lazy(() => import('./components/admin/AdminSettingsView').then((m) => ({ default: m.AdminSettingsView })));
+const TvProjectionView = lazy(() => import('./components/admin/TvProjectionView').then((m) => ({ default: m.TvProjectionView })));
+const AdminAlertsAuditView = lazy(() => import('./components/admin/AdminAlertsAuditView').then((m) => ({ default: m.AdminAlertsAuditView })));
+const IrogFactoryDashboard = lazy(() => import('./components/irog/IrogFactoryDashboard').then((m) => ({ default: m.IrogFactoryDashboard })));
+const IrogDrilldownView = lazy(() => import('./components/irog/IrogDrilldownView').then((m) => ({ default: m.IrogDrilldownView })));
+const OperatorEfficiencyView = lazy(() => import('./components/irog/OperatorEfficiencyView').then((m) => ({ default: m.OperatorEfficiencyView })));
+const ProductionEfficiencyView = lazy(() => import('./components/irog/ProductionEfficiencyView').then((m) => ({ default: m.ProductionEfficiencyView })));
+const MachinePageView = lazy(() => import('./components/irog/MachinePageView').then((m) => ({ default: m.MachinePageView })));
+const ResourcePanelView = lazy(() => import('./components/irog/ResourcePanelView').then((m) => ({ default: m.ResourcePanelView })));
+const OrdersAnalyticsView = lazy(() => import('./components/analytics/OrdersAnalyticsView').then((m) => ({ default: m.OrdersAnalyticsView })));
+const BoardView = lazy(() => import('./components/analytics/BoardView').then((m) => ({ default: m.BoardView })));
+const LossAnalyticsView = lazy(() => import('./components/analytics/LossAnalyticsView').then((m) => ({ default: m.LossAnalyticsView })));
+const DowntimeAnalyticsView = lazy(() => import('./components/analytics/DowntimeAnalyticsView').then((m) => ({ default: m.DowntimeAnalyticsView })));
+const IndicatorDictionaryView = lazy(() => import('./components/analytics/IndicatorDictionaryView').then((m) => ({ default: m.IndicatorDictionaryView })));
+const DataQualityView = lazy(() => import('./components/analytics/DataQualityView').then((m) => ({ default: m.DataQualityView })));
+const ApsPlanningView = lazy(() => import('./components/analytics/ApsPlanningView').then((m) => ({ default: m.ApsPlanningView })));
+const EconomicIntelligenceView = lazy(() => import('./components/analytics/EconomicIntelligenceView').then((m) => ({ default: m.EconomicIntelligenceView })));
+const DashboardBuilderView = lazy(() => import('./components/analytics/DashboardBuilderView').then((m) => ({ default: m.DashboardBuilderView })));
+const PlatformHubView = lazy(() => import('./components/analytics/PlatformHubView').then((m) => ({ default: m.PlatformHubView })));
+const AiReportsView = lazy(() => import('./components/ai/AiReportsView').then((m) => ({ default: m.AiReportsView })));
+const FormulasView = lazy(() => import('./components/ai/FormulasView').then((m) => ({ default: m.FormulasView })));
 
 function Workspace() {
   const { user, loading: authLoading } = useAuth();
@@ -87,7 +95,16 @@ function Workspace() {
   const blocked =
     ((route === 'ai-reports' || route === 'ai-formulas') && !ai) ||
     (route.startsWith('irog-') && !irog) ||
-    ((route === 'admin-alerts' || route === 'board' || route.endsWith('-analytics')) && !irog) ||
+    ((route === 'admin-alerts' ||
+      route === 'board' ||
+      route === 'indicator-dictionary' ||
+      route === 'data-quality' ||
+      route === 'aps-planning' ||
+      route === 'economic-impact' ||
+      route === 'dashboard-builder' ||
+      route === 'platform-hub' ||
+      route.endsWith('-analytics')) &&
+      !irog) ||
     (route.startsWith('admin-') && route !== 'admin-alerts' && !isAdmin);
   const safeRoute: AppRoute = blocked ? 'production-entry' : route;
 
@@ -98,10 +115,12 @@ function Workspace() {
 
   if (isAdmin && safeRoute === 'admin-tv' && catalog) {
     return (
-      <TvProjectionView
-        catalog={catalog}
-        onExit={() => setRoute('admin-dashboard')}
-      />
+      <Suspense fallback={<div className="min-h-screen bg-slate-950 flex items-center justify-center text-sm text-slate-300">Carregando Modo TV...</div>}>
+        <TvProjectionView
+          catalog={catalog}
+          onExit={() => setRoute('admin-dashboard')}
+        />
+      </Suspense>
     );
   }
 
@@ -123,6 +142,7 @@ function Workspace() {
         <>
           <GlobalFilterBar route={safeRoute} catalog={catalog} />
 
+          <Suspense fallback={<div className="h-64 bg-white border border-slate-200 rounded-xl animate-pulse" />}>
           {irog && safeRoute === 'irog-factory' && (
             <IrogFactoryDashboard
               catalog={catalog}
@@ -156,6 +176,12 @@ function Workspace() {
           {irog && safeRoute === 'downtime-analytics' && <DowntimeAnalyticsView catalog={catalog} />}
 
           {irog && safeRoute === 'admin-alerts' && <AdminAlertsAuditView />}
+          {irog && safeRoute === 'indicator-dictionary' && <IndicatorDictionaryView />}
+          {irog && safeRoute === 'data-quality' && <DataQualityView catalog={catalog} />}
+          {irog && safeRoute === 'aps-planning' && <ApsPlanningView catalog={catalog} />}
+          {irog && safeRoute === 'economic-impact' && <EconomicIntelligenceView catalog={catalog} />}
+          {irog && safeRoute === 'dashboard-builder' && <DashboardBuilderView catalog={catalog} />}
+          {irog && safeRoute === 'platform-hub' && <PlatformHubView catalog={catalog} />}
 
           {ai && safeRoute === 'ai-reports' && <AiReportsView catalog={catalog} />}
           {ai && safeRoute === 'ai-formulas' && <FormulasView />}
@@ -205,6 +231,7 @@ function Workspace() {
           {isAdmin && safeRoute === 'admin-settings' && (
             <AdminSettingsView />
           )}
+          </Suspense>
         </>
       )}
     </LayoutShell>
@@ -214,11 +241,13 @@ function Workspace() {
 export default function App() {
   return (
     <ErrorBoundary>
-      <AuthProvider>
-        <GlobalFiltersProvider>
-          <Workspace />
-        </GlobalFiltersProvider>
-      </AuthProvider>
+      <ThemeProvider>
+        <AuthProvider>
+          <GlobalFiltersProvider>
+            <Workspace />
+          </GlobalFiltersProvider>
+        </AuthProvider>
+      </ThemeProvider>
     </ErrorBoundary>
   );
 }

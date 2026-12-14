@@ -24,8 +24,17 @@ import {
   Network,
   Sparkles,
   Calculator,
+  BookOpen,
+  CalendarClock,
+  DollarSign,
+  LayoutGrid,
+  ShieldCheck,
+  Layers,
+  Sun,
+  Moon,
  MonitorPlay } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { useTheme } from '../context/ThemeContext';
 import { canUseAiReports, canViewIrog, isAdminUser } from '../lib/access';
 import { BrandMark } from './BrandMark';
 import { usePortalConfig, DEFAULT_PORTAL_CONFIG } from '../lib/portalConfig';
@@ -56,7 +65,13 @@ export type AppRoute =
   | 'losses'
   | 'admin-alerts'
   | 'ai-reports'
-  | 'ai-formulas';
+  | 'ai-formulas'
+  | 'indicator-dictionary'
+  | 'data-quality'
+  | 'aps-planning'
+  | 'economic-impact'
+  | 'dashboard-builder'
+  | 'platform-hub';
 
 interface NavItem {
   id: AppRoute;
@@ -104,10 +119,17 @@ const ROUTE_TITLES: Record<AppRoute, { section: string; title: string }> = {
   'admin-alerts': { section: 'IROG ForteFlex', title: 'Alertas e Auditoria' },
   'ai-reports': { section: 'Relatórios', title: 'Relatórios com IA' },
   'ai-formulas': { section: 'Relatórios', title: 'Fórmulas e Metas' },
+  'indicator-dictionary': { section: 'Central de Dados', title: 'Dicionário de Indicadores' },
+  'data-quality': { section: 'Central de Dados', title: 'Qualidade dos Dados' },
+  'aps-planning': { section: 'PCP e APS Analytics', title: 'Carga Máquina & Simulação' },
+  'economic-impact': { section: 'Inteligência Econômica', title: 'Custos Estimados de Perdas e Paradas' },
+  'dashboard-builder': { section: 'Business Intelligence', title: 'Construtor de Dashboards' },
+  'platform-hub': { section: 'Central de Dados', title: 'Hub MES, IoT & Segurança' },
 };
 
 export function LayoutShell({ activeRoute, onNavigate, children }: LayoutShellProps) {
   const { user, logout } = useAuth();
+  const { theme, toggleTheme } = useTheme();
   const config = usePortalConfig();
   const portalConfig = config || DEFAULT_PORTAL_CONFIG;
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -168,6 +190,12 @@ export function LayoutShell({ activeRoute, onNavigate, children }: LayoutShellPr
           ...(ai ? [{ id: 'ai-reports' as AppRoute, label: 'Relatórios com IA', icon: Sparkles, isNew: true }] : []),
           ...(ai ? [{ id: 'ai-formulas' as AppRoute, label: 'Fórmulas e Metas', icon: Calculator, isNew: true }] : []),
           ...(isAdmin ? [{ id: 'admin-reports' as AppRoute, label: 'Relatórios', icon: FileSpreadsheet }] : []),
+          ...(irog ? [{ id: 'aps-planning' as AppRoute, label: 'PCP & Carga Máquina', icon: CalendarClock, isNew: true }] : []),
+          ...(irog ? [{ id: 'economic-impact' as AppRoute, label: 'Inteligência Econômica', icon: DollarSign, isNew: true }] : []),
+          ...(irog ? [{ id: 'dashboard-builder' as AppRoute, label: 'Construtor de Painéis', icon: LayoutGrid, isNew: true }] : []),
+          ...(irog ? [{ id: 'indicator-dictionary' as AppRoute, label: 'Dicionário de Indicadores', icon: BookOpen, isNew: true }] : []),
+          ...(irog ? [{ id: 'data-quality' as AppRoute, label: 'Qualidade dos Dados', icon: ShieldCheck, isNew: true }] : []),
+          ...(irog ? [{ id: 'platform-hub' as AppRoute, label: 'Hub MES, IoT & Segurança', icon: Layers, isNew: true }] : []),
           ...(irog ? [{ id: 'admin-alerts' as AppRoute, label: 'Alertas e Auditoria', icon: BellRing }] : []),
           ...(isAdmin ? [{ id: 'admin-tv' as AppRoute, label: 'Modo TV / Projeção', icon: Tv }] : []),
         ],
@@ -294,6 +322,15 @@ export function LayoutShell({ activeRoute, onNavigate, children }: LayoutShellPr
           </div>
 
           <div className="flex items-center gap-3 shrink-0">
+            <button
+              type="button"
+              onClick={toggleTheme}
+              aria-label={theme === 'dark' ? 'Ativar tema claro' : 'Ativar tema escuro'}
+              title={theme === 'dark' ? 'Tema claro' : 'Tema escuro'}
+              className="min-h-[38px] px-2.5 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-100 text-slate-700 text-xs inline-flex items-center justify-center transition-colors cursor-pointer"
+            >
+              {theme === 'dark' ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4" />}
+            </button>
             <div className="hidden md:flex items-center gap-2 text-xs text-slate-600 whitespace-nowrap mr-1">
               <span className="font-medium text-slate-900">{user.full_name}</span>
               <span className="text-slate-300" aria-hidden="true">·</span>

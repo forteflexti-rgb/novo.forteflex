@@ -13,7 +13,7 @@
 --     kg planejado ÷ tempo previsto (EXP_ORDEM_PRODUCAO_V1, etapa × recurso).
 --     O agente passa a sincronizar as OPs (função iniflex_ingest_orders).
 --  3. Qualidade do operador: só contam perdas de processo e manutenção. Perdas de
---     setup (inicial, transição, partida) são perda normal da troca de OP: aparecem
+--     setup (inicial, transição, partida) são perda normal da troca de OP: aparecem-----------------------------------------------
 --     à parte (loss_reasons.counts_for_operator = false).
 -- ADITIVA e idempotente: nada existente é apagado.
 -- =============================================================================
