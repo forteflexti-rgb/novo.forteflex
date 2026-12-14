@@ -79,3 +79,6 @@ Operadores → Evolução na Extrusora 101. Restrito ao acesso IROG e ao código
 ExtruderHistory e extruderHistory.ts usam a leitura Supabase da sessão, sem migração. IROG usa fontes válidas da máquina, em separado do IEO. A impressão inclui o histórico individual. Na tela, conferir OPs, tempo rateado, metas, frequência de paradas por motivo nos turnos compartilhados e participação das perdas em kg. As paradas representam contexto da máquina. Não indicam culpa individual. Comparar um período fechado com a Engenharia e validar se as OPs têm uma única meta por recurso.
 
 122 testes passaram, verificação de tipos e build aprovados. Chromium com duas máquinas simuladas em 360 e 1280 px e três impressões A4 de teste. Homologação industrial pendente. Versão anterior 7c04f74.
+
+## 2026-12-14 — Conferência de OP na 101
+Sobre 29a2a53, a tabela de ritmo abre os apontamentos por operador e período, com horários de Brasília, produto, quantidade, peso e duração antes e depois do rateio. Sem alterações no banco. Passaram 123 testes, TypeScript, build e navegação em Chromium com dados simulados nas três escalas. Falta validar com apontamentos reais.

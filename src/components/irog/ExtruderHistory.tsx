@@ -161,6 +161,7 @@ export function HistoryResults({
     [span, source, id],
   );
   const orders = useMemo(() => orderRates(source, series[index].events, name), [source, index, name, series]);
+  const priority = orders.filter((o) => (o.difference ?? 0) >= 1).sort((a, b) => b.difference! - a.difference!)[0];
   if (!detail) return null;
   const max = Math.max(100, ...rows.map((r) => r.detail?.summary.efficiencyIndexPercent ?? 0));
   const homonyms = new Set(rows.flatMap((r) => r.detail?.operatorIds ?? [])).size > 1;
@@ -284,6 +285,17 @@ export function HistoryResults({
         <p className="text-xs text-slate-500 my-2">
           Tempo compartilhado entre ordens simultâneas é rateado. Metas ausentes ou ambíguas ficam em branco (—).
         </p>
+        {priority && (
+          <p className="bg-amber-50 text-amber-950 rounded-lg p-3 mb-3 text-sm">
+            Maior diferença acima do tempo previsto entre as ordens comparáveis ·{' '}
+            <b>
+              OP {priority.number} · {number(priority.difference, ' min')}
+            </b>
+            {priority.shared ? ' (com rateio)' : ''}. Confira o produto, as paradas e as condições da máquina com a
+            equipe. A diferença sozinha não indica erro do operador.
+          </p>
+        )}
+        <p className="text-xs mb-2">Selecione uma OP para conferir seus apontamentos.</p>
         <div className="overflow-x-auto">
           <table className="w-full text-sm text-right whitespace-nowrap">
             <thead>
@@ -297,21 +309,108 @@ export function HistoryResults({
             </thead>
             <tbody>
               {orders.map((o) => (
-                <tr key={o.number} className="border-t border-slate-100">
-                  <td className="p-2">
-                    {o.number || 'Sem OP'} {o.shared ? '· rateio' : ''}
-                  </td>
-                  <td>{number(o.kg)}</td>
-                  <td>{number(o.minutes)}</td>
-                  <td>{number(o.rate)}</td>
-                  <td>{number(o.target)}</td>
-                  <td>{number(o.rate != null && o.target ? (o.rate / o.target) * 100 : null, '%')}</td>
-                </tr>
+                <OrderRow key={JSON.stringify([name, index, o.number])} order={o} />
               ))}
             </tbody>
           </table>
         </div>
       </section>
+    </>
+  );
+}
+
+const clock = new Intl.DateTimeFormat('pt-BR', {
+  timeZone: 'America/Sao_Paulo',
+  day: '2-digit',
+  month: '2-digit',
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+});
+const stamp = (date: string | null) =>
+  date && Number.isFinite(Date.parse(date)) ? clock.format(new Date(date)) : '—';
+const methods = {
+  exclusive: 'Exclusivo',
+  std_proportional: 'Rateio por tempo padrão',
+  weight_proportional: 'Rateio por peso',
+  equal_split: 'Rateio igual',
+};
+function OrderRow({ order: o }: { order: ReturnType<typeof orderRates>[number] }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <tr className="border-t border-slate-100">
+        <td className="p-2">
+          <button
+            type="button"
+            className="font-semibold text-blue-700 underline py-2"
+            aria-expanded={open}
+            onClick={() => setOpen(!open)}
+          >
+            {o.number || 'Sem OP'}
+          </button>
+          {o.shared ? ' · rateio' : ''}
+        </td>
+        <td>{number(o.kg)}</td>
+        <td>{number(o.minutes)}</td>
+        <td>{number(o.rate)}</td>
+        <td>{number(o.target)}</td>
+        <td>{number(o.rate != null && o.target ? (o.rate / o.target) * 100 : null, '%')}</td>
+      </tr>
+      {open && (
+        <tr>
+          <td colSpan={6} className="bg-slate-50 p-3 text-left whitespace-normal">
+            <div className="sticky left-0 max-w-[65vw]">
+              <h4 className="font-bold">Apontamentos da ordem · {o.count}</h4>
+              <p className="my-2">
+                {o.difference === null ? (
+                  'Confira se há peso positivo, horários válidos e uma meta única para a OP.'
+                ) : (
+                  <>
+                    Para {number(o.kg, ' kg')}, a meta prevê {number((o.kg! * 60) / o.target!, ' min')}. Tempo
+                    atribuído de {number(o.minutes, ' min')} ·{' '}
+                    <b>
+                      {Math.abs(o.difference) < 0.005
+                        ? 'Dentro do previsto'
+                        : number(Math.abs(o.difference), ' min') +
+                          (o.difference > 0 ? ' acima' : ' abaixo') +
+                          ' do previsto'}
+                    </b>
+                    .
+                  </>
+                )}
+              </p>
+              <p className="text-xs text-slate-600">
+                Horário de Brasília · O tempo atribuído considera o rateio de intervalos simultâneos do operador.
+              </p>
+              {o.entries.map(({ event: e, product, elapsed, credited, method }) => (
+                <div
+                  key={e.id}
+                  className="border-t border-slate-200 py-3 mt-2 grid md:grid-cols-2 gap-1 break-words"
+                >
+                  <strong>{product || 'Produto sem identificação'}</strong>
+                  <span>
+                    {stamp(e.started_at)} → {stamp(e.ended_at)}
+                  </span>
+                  <span>
+                    Quantidade · {number(e.quantity)} {e.unit} · Peso líquido · {number(e.net_weight_kg, ' kg')}
+                  </span>
+                  <span>
+                    {elapsed && credited && method ? (
+                      <>
+                        Duração · {number(elapsed, ' min')} · Atribuído · {number(credited, ' min')} ·{' '}
+                        {methods[method]}
+                      </>
+                    ) : (
+                      'Conferir horários e rateio'
+                    )}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </td>
+        </tr>
+      )}
     </>
   );
 }

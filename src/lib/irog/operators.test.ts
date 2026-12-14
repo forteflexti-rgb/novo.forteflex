@@ -272,8 +272,24 @@ test('histórico restringe a 101, separa origens, preserva rateio e metas',()=>{
  const rates=orderRates(data,events as any,'TESTE');
  assert.equal(rates.length,2);
  assert.equal(rates[0].minutes,60);
+ assert.equal(rates[0].entries[0].elapsed,120);
+ assert.equal(rates[0].entries[0].credited,60);
  assert.equal(rates[0].rate,100);
  assert.equal(rates[0].target,100);
  data.orderOperations.push(data.orderOperations[0]);
  assert.equal(orderRates(data,events as any,'TESTE')[0].target,null);
+});
+
+test('detalhe da OP compara tempo para o mesmo peso e isola o operador',()=>{
+ const e={resource_id:'res-101',operator_name:'A',source:'iniflex_api',order_id:'o',product_id:'p',net_weight_kg:80,started_at:iso('2026-12-01T07:00:00'),ended_at:iso('2026-12-01T08:00:00')};
+ const data={resources:RESOURCES,products:[{id:'p',name:'Perfil'}],orders:[{id:'o',order_number:'1'}],orderOperations:[{resource_id:'res-101',order_number:'1',planned_weight_kg:100,planned_minutes:60}]} as any;
+ const read=(patch={})=>orderRates(data,[{...e,id:'a',...patch},{...e,id:'b',operator_name:'B'}] as any,'A')[0];
+ assert.equal(read().difference,12);
+ assert.equal(read().entries.length,1);
+ assert.equal(read().entries[0].product,'Perfil');
+ assert.equal(read().entries[0].credited,60);
+ assert.equal(read({net_weight_kg:120}).difference,-12);
+ assert.equal(read({ended_at:null}).difference,null);
+ assert.equal(read({net_weight_kg:null}).difference,null);
+ assert.equal(read({net_weight_kg:0}).difference,null);
 });

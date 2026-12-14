@@ -62,6 +62,9 @@ export function orderRates(data: IrogSourceData, events: IrogSourceData['events'
   if (!id) return [];
   const numbers = new Map(data.orders?.map((o) => [o.id, o.order_number]));
   const ops = data.orderOperations?.filter((o) => o.resource_id === id) ?? [];
+  const products = new Map(data.products.map((p) => [p.id, p.name]));
+  const targetFor = (number?: string) =>
+    number && ops.filter((o) => o.order_number === number).length === 1 ? opRateKgPerHour(ops, number, id) : null;
   const own = events.filter(
     (e) => e.resource_id === id && e.source === 'iniflex_api' && e.operator_name?.trim() === name,
   );
@@ -73,7 +76,7 @@ export function orderRates(data: IrogSourceData, events: IrogSourceData['events'
       const rows = groups.get(key) ?? [];
       rows.push(e);
       groups.set(key, rows);
-      const target = opRateKgPerHour(ops, number, id);
+      const target = targetFor(number);
       return {
         id: e.id,
         resourceId: id,
@@ -86,8 +89,20 @@ export function orderRates(data: IrogSourceData, events: IrogSourceData['events'
   );
   return [...groups]
     .map(([number, rows]) => {
-      const target =
-        ops.filter((o) => o.order_number === number).length === 1 ? opRateKgPerHour(ops, number, id) : null;
+      const target = targetFor(number);
+      const entries = rows
+        .map((r) => {
+          const part = allocation.get(r.id);
+          const elapsed = (Date.parse(r.ended_at ?? '') - Date.parse(r.started_at ?? '')) / 60000;
+          return {
+            event: r,
+            product: products.get(r.product_id ?? ''),
+            elapsed: elapsed > 0 ? elapsed : null,
+            credited: part?.allocatedMinutes || null,
+            method: part?.allocationMethod,
+          };
+        })
+        .sort((a, b) => Date.parse(a.event.started_at ?? '') - Date.parse(b.event.started_at ?? ''));
       const kg = rows.every((r) => r.net_weight_kg != null && r.net_weight_kg >= 0)
         ? rows.reduce((n, r) => n + Number(r.net_weight_kg), 0)
         : null;
@@ -102,6 +117,8 @@ export function orderRates(data: IrogSourceData, events: IrogSourceData['events'
         minutes,
         rate,
         target,
+        entries,
+        difference: target && minutes && kg !== null && kg > 0 ? minutes - (kg * 60) / target : null,
         shared: parts.some((p) => p && p.allocationMethod !== 'exclusive'),
         count: rows.length,
       };
