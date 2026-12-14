@@ -226,3 +226,24 @@ test('roundToTarget mantém a soma e respeita o alvo informado', () => {
   assert.deepEqual(roundToTarget([1.6, 1.6], 2), [1, 1]);
   assert.deepEqual(roundToTarget([]), []);
 });
+
+import { comparable, opportunities, priorPeriod, shiftContext } from './progress';
+test('evolução compara períodos igualmente longos mesmo na virada do ano e no ano bissexto',()=>{
+ assert.deepEqual(priorPeriod('2026-01-01','2026-01-07'),{startDate:'2025-12-25',endDate:'2025-12-31'});
+ assert.deepEqual(priorPeriod('2024-03-01','2024-03-01'),{startDate:'2024-02-29',endDate:'2024-02-29'});
+ assert.equal(priorPeriod('2026-01-07','2026-01-01'),null);
+});
+test('ficha só compara a mesma pessoa e máquina com base suficiente',()=>{
+ const item={id:'1',res:'res-101',a:'2026-12-01T07:00:00',b:'2026-12-01T09:00:00',kg:150};
+ const current=run([item]);
+ assert.equal(comparable(current,run([{...item,kg:100}])),true);
+ assert.equal(comparable(current,run([{...item,res:'res-102'}])),false);
+ assert.equal(comparable(current,run([item],'OUTRA PESSOA')),false);
+ assert.equal(comparable(current,run([{...item,meta:false}])),false);
+ assert.equal(comparable({...current,operatorIds:['a']},{...current,operatorIds:['b']}),false);
+ assert.equal(opportunities(current).items[0].gap,30);
+});
+test('paradas da máquina são recortadas aos turnos, sem somar sobreposição do mesmo motivo',()=>{
+ const stop={resource_id:'101',source:'iniflex_api',status:'closed',reason:'Manutenção',started_at:iso('2026-12-01T05:00:00'),ended_at:iso('2026-12-01T07:00:00')};
+ assert.deepEqual(shiftContext([stop,stop,{...stop,resource_id:'201'},{...stop,reason:'Teste',source:'demo'}] as any,'101',[{a:T('2026-12-01T06:00:00'),b:T('2026-12-01T14:00:00')}]),[{name:'Manutenção',minutes:60}]);
+});

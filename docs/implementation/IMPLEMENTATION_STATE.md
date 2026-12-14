@@ -63,3 +63,11 @@ Homologação pendente. Escolher dia fechado da 101, confirmar última coleta e 
 Ao selecionar uma máquina sem filtro de OP em Apontamentos Iniflex, escolher o turno e consultar. ShiftStops.tsx e shiftStops.ts consultam paradas Iniflex sobrepostas à janela, independentemente da data de início. Usam fuso de São Paulo, recorte até o instante da consulta e união de intervalos por máquina. O turno é o horário do cadastro atual escolhido pelo usuário, sem desconto de pausas nem inferência de escala histórica. A consulta separada não altera cartões ou IROG. Atualizar o dia reinicia a conferência.
 
 116 testes locais, tsc e Vite passaram. Chromium com respostas simuladas em 390 e 1280 px. Parada das 20h às 05h recortada ao turno 21h31–06h resultou em 449 minutos. Validar RLS, turnos e reconciliação da 101 no ambiente autorizado. Sem alteração de esquema ou agente. Reversão do aplicativo pela versão anterior a65db25. O piloto continua local ao navegador.
+
+## Evolução do operador por máquina • 14/12/2026
+
+Na ficha de Operadores (IEO), OperatorProgress compara intervalos consecutivos com a mesma quantidade de dias, usando o motor IEO existente. Selecionar uma máquina se a produção abranger mais de uma. A comparação segue o nome exato da API e o ID da máquina. IDs de operador incompatíveis, períodos sem turno específico ou pendências de cobertura impedem o cálculo da variação. Conferir homônimos, dias ainda em aberto e composição dos produtos. IEO em pontos percentuais, ritmo em kg/h. O relatório imprime somente a seção individual.
+
+A diferença por produto usa minutos apontados vezes a fração abaixo da meta. Exclui tempo estimado por rateio igual. As paradas encerradas são recortadas pelas janelas dos turnos, inclusive compartilhados, e unidas por motivo. Não somar motivos como se fossem mutuamente exclusivos. A carga do painel traz paradas desde 15 dias antes do período até a data final, podendo omitir paradas mais antigas ou da madrugada seguinte. Os motivos contextualizam a conversa e não comprovam responsabilidade.
+
+119 testes, TypeScript e compilação aprovados. Chromium com dados de teste em 360 e 1280 px e impressão A4 sem ranking. Conferir com a Engenharia dois períodos fechados da 101, pesos, metas e perdas vinculadas ao operador da máquina. Sem mudanças no banco ou permissões. Versão anterior 02e9c79.

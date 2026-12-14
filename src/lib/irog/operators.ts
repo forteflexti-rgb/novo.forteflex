@@ -24,6 +24,7 @@ import {
 } from './engine';
 import { isSetupLoss, machineShiftWindows, opRateKgPerHour, scheduledResources, splitShifts, type CreditedShift } from './extrusion';
 import type { IrogSourceData } from './overview';
+import { shiftContext } from './progress';
 import type { OperatorRankingRow } from '../../types';
 
 const DAY_MS = 86400000;
@@ -148,6 +149,10 @@ export interface OperatorLossRow {
 }
 
 export interface OperatorDetail {
+  operatorIds?: string[];
+  resourceIds?: string[];
+  issues?: string[];
+  shiftStops?: ReturnType<typeof shiftContext>;
   summary: OperatorRankingRow;
   items: OperatorItemRow[];
   /** Σ spentMinutes dos itens (precisão total) e o mesmo total arredondado para exibição. */
@@ -244,7 +249,7 @@ export function ieoScope<E extends { resource_id: string }, L extends { resource
 export function analyzeOperators(
   events: IrogSourceData['events'],
   losses: IrogSourceData['losses'],
-  data: Pick<IrogSourceData, 'standards' | 'shifts' | 'products' | 'resources' | 'lossReasons' | 'orders' | 'orderOperations' | 'operatorShifts'>,
+  data: Pick<IrogSourceData, 'standards' | 'shifts' | 'products' | 'resources' | 'lossReasons' | 'orders' | 'orderOperations' | 'operatorShifts'> & Partial<Pick<IrogSourceData, 'downtime'>>,
 ): OperatorEfficiencyResult {
   const resourceCode = new Map(data.resources.map((r) => [r.id, r.code]));
   const scheduled = scheduledResources(data.operatorShifts);
@@ -616,7 +621,21 @@ export function analyzeOperators(
       }))
       .sort((x, y) => x.date.localeCompare(y.date));
 
-    return { summary, items, itemsSpentMinutes: totalSpent, itemsSpentMinutesDisplay, shifts: shiftRows, daily, losses: lossRows };
+    const resourceIds = [...new Set(a.events.map(e => e.resource_id))];
+    const shiftStops = resourceIds.length === 1 ? shiftContext(data.downtime ?? [], resourceIds[0], ws) : [];
+    const issues: string[] = [];
+    const missing = a.events.filter(e => e.stdMinutes === null).length;
+    if (missing) issues.push(missing + ' apontamento(s) sem meta válida');
+    if (a.events.some(e => e.net_weight_kg == null || Number(e.net_weight_kg) < 0)) issues.push('peso ausente ou inválido');
+    if (a.events.some(e => e.startMs === null || e.endMs === null || e.endMs <= e.startMs)) issues.push('horário incompleto');
+    if (a.events.some(e => e.source !== 'iniflex_api')) issues.push('produção fora da API');
+    if (a.events.some(e => !e.kgBasis)) issues.push('turnos específicos da máquina não confirmados');
+    if (losses.some(l => resourceIds.includes(l.resource_id) && (!l.machine_operator_name?.trim() ||
+      (l.machine_operator_name.trim() === name && l.weight_kg == null)))) issues.push('perdas sem operador ou peso na máquina');
+    const operatorIds = [...new Set(a.events.flatMap(e => e.operator_id ? [e.operator_id] : []))];
+    if (operatorIds.length > 1) issues.push('mais de um cadastro para o mesmo nome');
+    if (summary.efficiencyIndexPercent === null) issues.push('IEO indisponível');
+    return { summary, items, operatorIds, resourceIds, shiftStops, issues, itemsSpentMinutes: totalSpent, itemsSpentMinutesDisplay, shifts: shiftRows, daily, losses: lossRows };
   };
 
   return {

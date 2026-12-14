@@ -1,0 +1,79 @@
+import { unionMinutes } from './engine';
+import type { OperatorDetail } from './operators';
+import type { IrogSourceData } from './overview';
+
+export function priorPeriod(start: string, end: string) {
+  const a = Date.parse(start),
+    b = Date.parse(end),
+    day = 86400000;
+  if (!Number.isFinite(a) || !Number.isFinite(b) || a > b) return null;
+  const iso = (t: number) => new Date(t).toISOString().slice(0, 10);
+  return { startDate: iso(a - (b - a + day)), endDate: iso(a - day) };
+}
+
+export function shiftContext(
+  stops: IrogSourceData['downtime'],
+  resource: string,
+  windows: { a: number; b: number }[],
+) {
+  const reasons = new Map<string, Array<[number, number]>>();
+  for (const stop of stops) {
+    if (
+      stop.resource_id !== resource ||
+      stop.source === 'demo' ||
+      stop.source?.endsWith('_substituido') ||
+      stop.status === 'open' ||
+      !stop.started_at ||
+      !stop.ended_at
+    )
+      continue;
+    const start = Date.parse(stop.started_at),
+      end = Date.parse(stop.ended_at);
+    const name = stop.reason?.trim() || 'Sem motivo';
+    for (const w of windows) {
+      const a = Math.max(start, w.a),
+        b = Math.min(end, w.b);
+      if (!(b > a)) continue;
+      const intervals = reasons.get(name) ?? [];
+      intervals.push([a, b]);
+      reasons.set(name, intervals);
+    }
+  }
+  return [...reasons]
+    .map(([name, iv]) => ({ name, minutes: unionMinutes(iv, -Infinity, Infinity) }))
+    .sort((a, b) => b.minutes - a.minutes);
+}
+
+export function opportunities(detail: OperatorDetail) {
+  const loss = new Map<string, number>();
+  for (const row of detail.losses) if (row.kg > 0) loss.set(row.reason, (loss.get(row.reason) ?? 0) + row.kg);
+  const items = detail.items
+    .filter(
+      (i) =>
+        !i.timeIsEstimated &&
+        i.productId &&
+        i.standardMinutes !== null &&
+        i.targetPercent !== null &&
+        i.targetPercent < 100,
+    )
+    .map((i) => ({ ...i, gap: i.spentMinutes * (1 - i.targetPercent! / 100) }))
+    .sort((a, b) => b.gap - a.gap);
+  return { items, losses: [...loss].sort((a, b) => b[1] - a[1]) };
+}
+
+export function comparable(current: OperatorDetail, previous: OperatorDetail) {
+  if (
+    new Set([...(current.operatorIds ?? []), ...(previous.operatorIds ?? [])]).size > 1 ||
+    current.summary.name !== previous.summary.name ||
+    current.resourceIds?.length !== 1 ||
+    previous.resourceIds?.length !== 1 ||
+    current.resourceIds[0] !== previous.resourceIds[0]
+  )
+    return false;
+  return [current, previous].every(
+    (d) =>
+      d.summary.efficiencyIndexPercent !== null &&
+      d.summary.standardCoveragePercent === 100 &&
+      d.issues?.length === 0,
+  );
+}

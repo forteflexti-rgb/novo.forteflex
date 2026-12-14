@@ -30,3 +30,6 @@ Cartões integrados em Apontamentos Iniflex. Conferir o dia fechado da 101 confo
 
 ## Publicação
 Consulta de turnos independente dos totais diários. Histórico de decisões e limitações em IMPLEMENTATION_STATE.md.
+
+## Operadores
+Acompanhar o mesmo operador na mesma máquina por períodos consecutivos. Validar homônimos e conferência dos apontamentos da 101 com a liderança. Ver IMPLEMENTATION_STATE.md.

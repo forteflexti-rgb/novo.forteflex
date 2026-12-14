@@ -64,3 +64,23 @@
     transition-duration: 0.01ms !important;
   }
 }
+
+/* A impressão individual não inclui ranking nem informações dos demais operadores. */
+@media print {
+  body:has(.operator-progress) *:has(.operator-progress) > :not(:has(.operator-progress)):not(.operator-progress),
+  body:has(.operator-progress) > :not(:has(.operator-progress)) { display: none !important; }
+  body:has(.operator-progress), body:has(.operator-progress) *:has(.operator-progress) {
+    display: block !important; position: static !important; overflow: visible !important;
+    height: auto !important; min-height: 0 !important; max-height: none !important;
+    margin: 0 !important; padding: 0 !important; width: 100% !important;
+  }
+  .operator-progress { print-color-adjust: exact; overflow: visible; }
+  .operator-progress tr, .operator-progress .border-l-4 { break-inside: avoid; }
+}
+@media print {
+  .operator-progress .grid:has(> .border-l-4) { grid-template-columns: repeat(3,minmax(0,1fr)); }
+  .operator-progress th { padding-block: 4px; }
+  .operator-progress .space-y-4 > * { margin-block: 0 9px; }
+  .operator-progress .border-l-4 { padding: 8px; line-height: 1.35; }
+  .operator-progress > div { padding: 12px; }
+}

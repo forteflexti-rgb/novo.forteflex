@@ -17,3 +17,6 @@ Reutilizado o agente via Supabase, sem segunda ingestão. Ver IMPLEMENTATION_STA
 
 ## Central de máquinas
 Cartões integrados em Apontamentos Iniflex. Conferir o dia fechado da 101 conforme IMPLEMENTATION_STATE.md. Acompanhar paradas que atravessam datas separadamente da seleção diária.
+
+## Operadores
+Acompanhar o mesmo operador na mesma máquina por períodos consecutivos. Validar homônimos e conferência dos apontamentos da 101 com a liderança. Ver IMPLEMENTATION_STATE.md.

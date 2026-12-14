@@ -4,6 +4,7 @@ import { AlertCircle, ChevronRight, Info, Loader2, RefreshCw, UserCheck, X } fro
 import { api } from '../../lib/api';
 import type { OperatorDetail, OperatorEfficiencyResult, OperatorItemRow } from '../../lib/irog/operators';
 import type { CatalogData, DashboardFilters, OperatorRankingRow } from '../../types';
+import { OperatorProgress } from './OperatorProgress';
 import { Gauge } from './Gauge';
 import { DataStatusBar } from './DataStatusBar';
 import { IeoMethodology } from './IeoMethodology';
@@ -69,7 +70,7 @@ function FactorChip({ label, value, weak }: { label: string; value: number | nul
       className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[11px] tabular-nums ${
         weak ? 'bg-amber-100 text-amber-900 font-semibold' : 'bg-slate-100 text-slate-600'
       }`}
-      title={weak ? 'Fator mais baixo: é onde este operador mais perde' : undefined}
+      title={weak ? 'Menor fator do período. Confira o contexto do turno.' : undefined}
     >
       {label} {value === null ? '—' : fmt0(value)}
       {weak && <span aria-hidden>▼</span>}
@@ -118,16 +119,22 @@ export function OperatorEfficiencyView({ catalog, initialOperator, initialMachin
   const [loadedAt, setLoadedAt] = useState<number | null>(null);
   const detailRef = useRef<HTMLDivElement>(null);
 
+  const requestId = useRef(0);
   const load = useCallback(async (f: Partial<DashboardFilters>) => {
+    const id = ++requestId.current;
+    setResult(null);
     setLoading(true);
     setError(null);
     try {
-      setResult(await api.getOperatorEfficiency(f));
+      const fresh = await api.getOperatorEfficiency(f);
+      if (requestId.current !== id) return;
+      setResult(fresh);
       setLoadedAt(Date.now());
     } catch (err: any) {
+      if (requestId.current !== id) return;
       setError(err.message || 'Erro ao calcular o índice dos operadores.');
     } finally {
-      setLoading(false);
+      if (requestId.current === id) setLoading(false);
     }
   }, []);
 
@@ -226,8 +233,8 @@ export function OperatorEfficiencyView({ catalog, initialOperator, initialMachin
               <div>
                 <h3 className="text-sm font-display font-bold text-[#0f2544]">Ranking por Índice de Eficiência</h3>
                 <p className="text-xs text-slate-500">
-                  Clique no operador para ver a ficha. <span className="px-1 rounded bg-amber-100 text-amber-900">▼</span> marca o fator mais
-                  baixo — onde ele perde mais.
+                  Clique no operador para ver sua evolução na máquina. <span className="px-1 rounded bg-amber-100 text-amber-900">▼</span> marca o fator mais
+                  baixo para investigação.
                 </p>
               </div>
               {loading && (
@@ -297,15 +304,15 @@ export function OperatorEfficiencyView({ catalog, initialOperator, initialMachin
             )}
           </div>
 
-          {detail && <OperatorDetailPanel ref={detailRef} detail={detail} onClose={() => setSelected(null)} />}
+          {detail && <OperatorDetailPanel ref={detailRef} detail={detail} filters={filters} onClose={() => setSelected(null)} />}
         </>
       ) : null}
     </div>
   );
 }
 
-const OperatorDetailPanel = React.forwardRef<HTMLDivElement, { detail: OperatorDetail; onClose: () => void }>(function OperatorDetailPanel(
-  { detail, onClose },
+const OperatorDetailPanel = React.forwardRef<HTMLDivElement, { detail: OperatorDetail; filters: Partial<DashboardFilters>; onClose: () => void }>(function OperatorDetailPanel(
+  { detail, filters, onClose },
   ref,
 ) {
   const s = detail.summary;
@@ -329,6 +336,7 @@ const OperatorDetailPanel = React.forwardRef<HTMLDivElement, { detail: OperatorD
         </button>
       </div>
 
+      <OperatorProgress key={JSON.stringify([s.name,filters.startDate,filters.endDate,detail.resourceIds])} detail={detail} start={filters.startDate ?? ''} end={filters.endDate ?? ''} />
       {/* Índice e fatores */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6 gap-3">
         <Gauge
@@ -343,7 +351,7 @@ const OperatorDetailPanel = React.forwardRef<HTMLDivElement, { detail: OperatorD
         {FACTORS.map((f) => (
           <div key={f.key} className={`rounded-xl ${weak === f.key ? 'ring-2 ring-amber-400' : ''}`}>
             <Gauge
-              label={weak === f.key ? `${f.label} ▼ onde mais perde` : f.label}
+              label={weak === f.key ? `${f.label} ▼ conferir` : f.label}
               value={s[f.key]}
               max={100}
               display={fmtPct(s[f.key])}
@@ -392,9 +400,9 @@ const OperatorDetailPanel = React.forwardRef<HTMLDivElement, { detail: OperatorD
                 <YAxis unit="%" width={44} tick={{ fontSize: 11, fill: '#64748b' }} domain={[0, (max: number) => Math.max(100, Math.ceil(max / 25) * 25)]} />
                 <Tooltip formatter={(v: any) => (v === null || v === undefined ? '—' : `${Number(v).toFixed(1)}%`)} labelFormatter={(l: any) => fmtDay(String(l))} />
                 <Legend wrapperStyle={{ fontSize: 11 }} />
-                <Line type="monotone" dataKey="efficiencyIndexPercent" name="Índice" stroke="#0f2544" strokeWidth={2.5} dot={{ r: 2 }} connectNulls isAnimationActive={false} />
-                <Line type="monotone" dataKey="performancePercent" name="Desempenho" stroke="#3b82f6" strokeWidth={1.2} dot={false} connectNulls isAnimationActive={false} />
-                <Line type="monotone" dataKey="utilizationPercent" name="Aproveitamento" stroke="#f59e0b" strokeWidth={1.2} dot={false} connectNulls isAnimationActive={false} />
+                <Line type="monotone" dataKey="efficiencyIndexPercent" name="Índice" stroke="#0f2544" strokeWidth={2.5} dot={{ r: 2 }} connectNulls={false} isAnimationActive={false} />
+                <Line type="monotone" dataKey="performancePercent" name="Desempenho" stroke="#3b82f6" strokeWidth={1.2} dot={false} connectNulls={false} isAnimationActive={false} />
+                <Line type="monotone" dataKey="utilizationPercent" name="Aproveitamento" stroke="#f59e0b" strokeWidth={1.2} dot={false} connectNulls={false} isAnimationActive={false} />
               </LineChart>
             </ResponsiveContainer>
           </div>
