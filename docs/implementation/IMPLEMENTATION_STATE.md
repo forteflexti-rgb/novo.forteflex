@@ -82,3 +82,6 @@ ExtruderHistory e extruderHistory.ts usam a leitura Supabase da sessão, sem mig
 
 ## 2026-12-14 — Conferência de OP na 101
 Sobre 29a2a53, a tabela de ritmo abre os apontamentos por operador e período, com horários de Brasília, produto, quantidade, peso e duração antes e depois do rateio. Sem alterações no banco. Passaram 123 testes, TypeScript, build e navegação em Chromium com dados simulados nas três escalas. Falta validar com apontamentos reais.
+
+## 2026-12-14 — Gargalos recorrentes da 101
+Sobre 9c37dda, a evolução agora apresenta frequência e total de perdas, paradas no turno e desvios por produto. Testes automatizados, TypeScript, build e Chromium com dados simulados. A conferência com a fábrica permanece pendente.

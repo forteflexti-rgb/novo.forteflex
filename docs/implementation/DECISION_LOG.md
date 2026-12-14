@@ -39,3 +39,6 @@ Piloto restrito à extrusora 101. Validar dias fechados, OPs simultâneas e turn
 
 ## 2026-12-14 — Diferença de tempo na 101
 Comparamos minutos atribuídos com peso líquido × 60 ÷ meta em kg/h. Destacamos o maior excesso a partir de um minuto. Exigimos tempo válido, peso total positivo e meta única. O desvio orienta a investigação e não determina responsabilidade. A tabela ignora metas ambíguas também no rateio local.
+
+## 2026-12-14 — Recorrência
+Exigir dois períodos completos com ocorrência até o período selecionado, sem contar períodos sem ficha. Agrupar por produto no ritmo e por motivo nas perdas e paradas. Tempos podem se sobrepor e não determinam responsabilidade.

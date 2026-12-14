@@ -81,3 +81,28 @@ export function comparable(current: OperatorDetail, previous: OperatorDetail) {
       d.issues?.length === 0,
   );
 }
+
+export function recurringSignals(periods: Array<{ span: {partial:boolean}; detail: OperatorDetail | null }>) {
+  const groups = new Map<string, {kind:string; name:string; count:number; total:number; unit:string}>();
+  let samples = 0;
+  for (const {span,detail} of periods) {
+    if (span.partial || !detail) continue;
+    samples++;
+    const seen = new Set<string>();
+    function add(kind:string, id:string, name:string, amount:number, unit:string) {
+      if (!(amount > 0) || !Number.isFinite(amount)) return;
+      const key = JSON.stringify([kind,id]);
+      const row = groups.get(key) ?? {kind,name,count:0,total:0,unit};
+      if (!seen.has(key)) row.count++;
+      seen.add(key);
+      row.total += amount;
+      groups.set(key,row);
+    }
+    const {items,losses} = opportunities(detail);
+    for (const item of items) add('Ritmo abaixo da meta',item.productId!,item.productName,item.gap,'min');
+    for (const [reason,kg] of losses) add('Perda',reason,reason,kg,'kg');
+    for (const stop of detail.shiftStops ?? []) add('Parada no turno',stop.name,stop.name,stop.minutes,'min');
+  }
+  return {samples,signals:[...groups.values()].filter(r=>r.count>=2)
+    .sort((a,b)=>b.count-a.count || a.kind.localeCompare(b.kind) || b.total-a.total)};
+}

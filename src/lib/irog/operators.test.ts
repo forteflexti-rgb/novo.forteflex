@@ -293,3 +293,14 @@ test('detalhe da OP compara tempo para o mesmo peso e isola o operador',()=>{
  assert.equal(read({net_weight_kg:null}).difference,null);
  assert.equal(read({net_weight_kg:0}).difference,null);
 });
+
+import { recurringSignals } from './progress';
+test('recorrência distingue motivos, ignora períodos parciais e conta cada período uma vez',()=>{
+ const item={productId:'a',productName:'A',spentMinutes:100,standardMinutes:80,targetPercent:80,timeIsEstimated:false};
+ const period={span:{partial:false},detail:{items:[item,{...item,timeIsEstimated:true}],losses:[{reason:'A',kg:2},{reason:'A',kg:3}],shiftStops:[{name:'A',minutes:6}]}} as any;
+ const partial={...period,span:{partial:true}};
+ assert.equal(recurringSignals([period,partial]).signals.length,0);
+ const result=recurringSignals([period,partial,{...period,detail:null},period]);
+ assert.equal(result.samples,2);
+ assert.deepEqual(result.signals.map(s=>[s.kind,s.count,Math.round(s.total)]),[['Parada no turno',2,12],['Perda',2,10],['Ritmo abaixo da meta',2,40]]);
+});
