@@ -82,27 +82,70 @@ export function comparable(current: OperatorDetail, previous: OperatorDetail) {
   );
 }
 
-export function recurringSignals(periods: Array<{ span: {partial:boolean}; detail: OperatorDetail | null }>) {
-  const groups = new Map<string, {kind:string; name:string; count:number; total:number; unit:string}>();
+export function recurringSignals(periods: Array<{ span: { partial: boolean }; detail: OperatorDetail | null }>) {
+  const groups = new Map<string, { kind: string; name: string; count: number; total: number; unit: string }>();
   let samples = 0;
-  for (const {span,detail} of periods) {
+  for (const { span, detail } of periods) {
     if (span.partial || !detail) continue;
     samples++;
     const seen = new Set<string>();
-    function add(kind:string, id:string, name:string, amount:number, unit:string) {
+    function add(kind: string, id: string, name: string, amount: number, unit: string) {
       if (!(amount > 0) || !Number.isFinite(amount)) return;
-      const key = JSON.stringify([kind,id]);
-      const row = groups.get(key) ?? {kind,name,count:0,total:0,unit};
+      const key = JSON.stringify([kind, id]);
+      const row = groups.get(key) ?? { kind, name, count: 0, total: 0, unit };
       if (!seen.has(key)) row.count++;
       seen.add(key);
       row.total += amount;
-      groups.set(key,row);
+      groups.set(key, row);
     }
-    const {items,losses} = opportunities(detail);
-    for (const item of items) add('Ritmo abaixo da meta',item.productId!,item.productName,item.gap,'min');
-    for (const [reason,kg] of losses) add('Perda',reason,reason,kg,'kg');
-    for (const stop of detail.shiftStops ?? []) add('Parada no turno',stop.name,stop.name,stop.minutes,'min');
+    const { items, losses } = opportunities(detail);
+    if (!detail.issues?.length)
+      for (const item of items) add('Ritmo abaixo da meta', item.productId!, item.productName, item.gap, 'min');
+    for (const [reason, kg] of losses) add('Perda', reason, reason, kg, 'kg');
+    for (const stop of detail.shiftStops ?? []) add('Parada no turno', stop.name, stop.name, stop.minutes, 'min');
   }
-  return {samples,signals:[...groups.values()].filter(r=>r.count>=2)
-    .sort((a,b)=>b.count-a.count || a.kind.localeCompare(b.kind) || b.total-a.total)};
+  return {
+    samples,
+    signals: [...groups.values()]
+      .filter((r) => r.count >= 2)
+      .sort((a, b) => b.count - a.count || a.kind.localeCompare(b.kind) || b.total - a.total),
+  };
+}
+
+export function action101(detail: OperatorDetail, partial: boolean) {
+  const shared = (detail.shiftCredits ?? []).filter((c) => c.share < 1);
+  const { items, losses } = opportunities(detail);
+  const stop = detail.shiftStops?.[0];
+  const issue = detail.issues?.join(' · ');
+  const focus =
+    issue || partial
+      ? [
+          'Conferir a base',
+          issue || 'Período ainda incompleto',
+          'Revisar os apontamentos e fechar o período antes de avaliar o resultado.',
+        ]
+      : items.length
+        ? [
+            'Ritmo por produto',
+            items[0].productName,
+            'Conferir a meta com a engenharia e acompanhar o percentual atingido no próximo lote do mesmo produto.',
+          ]
+        : losses.length
+          ? [
+              'Perdas por motivo',
+              losses[0][0],
+              'Separar perdas de partida e de produção. Comparar os quilos perdidos por tonelada em lotes equivalentes.',
+            ]
+          : stop
+            ? [
+                'Paradas do turno',
+                stop.name,
+                'Revisar o motivo com manutenção e produção e acompanhar minutos por turno.',
+              ]
+            : [
+                'Acompanhamento',
+                'Sem prioridade identificada nos registros',
+                'Comparar ritmo e perdas no próximo período completo com produto semelhante.',
+              ];
+  return { shared, focus };
 }

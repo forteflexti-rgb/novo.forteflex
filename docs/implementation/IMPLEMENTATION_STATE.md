@@ -85,3 +85,6 @@ Sobre 29a2a53, a tabela de ritmo abre os apontamentos por operador e período, c
 
 ## 2026-12-14 — Gargalos recorrentes da 101
 Sobre 9c37dda, a evolução agora apresenta frequência e total de perdas, paradas no turno e desvios por produto. Testes automatizados, TypeScript, build e Chromium com dados simulados. A conferência com a fábrica permanece pendente.
+
+## 2026-12-15 — Acompanhamento e rateio da 101
+Sobre b467390, ficha imprimível com prioridade de acompanhamento e recorrências. Detalhe do rateio por dia e turno. Passaram 125 testes, TypeScript, build e Chromium simulado nas três escalas em 360 e 1280 px. Sem sessão autenticada de leitura para validar os apontamentos da fábrica.

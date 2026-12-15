@@ -42,3 +42,6 @@ Comparamos minutos atribuídos com peso líquido × 60 ÷ meta em kg/h. Destacam
 
 ## 2026-12-14 — Recorrência
 Exigir dois períodos completos com ocorrência até o período selecionado, sem contar períodos sem ficha. Agrupar por produto no ritmo e por motivo nas perdas e paradas. Tempos podem se sobrepor e não determinam responsabilidade.
+
+## 2026-12-15 — Conferência do IEO na 101
+Quando a OP possui várias operações na 101, a ficha e o cálculo individual deixam a meta indefinida. A prioridade é revisar dados incompletos, depois ritmo por produto, perdas e paradas no turno. O plano é uma sugestão para a liderança. O rateio exibe a parcela usada pelo cálculo sem expor colegas.

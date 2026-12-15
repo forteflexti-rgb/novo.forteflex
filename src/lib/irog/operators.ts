@@ -149,6 +149,7 @@ export interface OperatorLossRow {
 }
 
 export interface OperatorDetail {
+  shiftCredits?: CreditedShift[];
   operatorIds?: string[];
   resourceIds?: string[];
   issues?: string[];
@@ -258,7 +259,12 @@ export function analyzeOperators(
   const opRateFor = (e: OpEvent): number | null => {
     const num = e.order_id ? orderNumber.get(e.order_id) ?? null : null;
     const key = `${e.resource_id}|${num ?? ''}`;
-    if (!rateCache.has(key)) rateCache.set(key, opRateKgPerHour(data.orderOperations ?? [], num, e.resource_id));
+    if (!rateCache.has(key)) {
+      const ops = data.orderOperations ?? [];
+      const ambiguous = resourceCode.get(e.resource_id)?.trim() === '101' &&
+        ops.filter(o => o.resource_id === e.resource_id && o.order_number === num).length > 1;
+      rateCache.set(key, ambiguous ? null : opRateKgPerHour(ops, num, e.resource_id));
+    }
     return rateCache.get(key)!;
   };
   const productName = new Map(data.products.map((p) => [p.id, p.name]));
@@ -635,7 +641,7 @@ export function analyzeOperators(
     const operatorIds = [...new Set(a.events.flatMap(e => e.operator_id ? [e.operator_id] : []))];
     if (operatorIds.length > 1) issues.push('mais de um cadastro para o mesmo nome');
     if (summary.efficiencyIndexPercent === null) issues.push('IEO indisponível');
-    return { summary, items, operatorIds, resourceIds, shiftStops, issues, itemsSpentMinutes: totalSpent, itemsSpentMinutesDisplay, shifts: shiftRows, daily, losses: lossRows };
+    return { summary, items, operatorIds, resourceIds, shiftStops, shiftCredits: credited.get(name) ?? [], issues, itemsSpentMinutes: totalSpent, itemsSpentMinutesDisplay, shifts: shiftRows, daily, losses: lossRows };
   };
 
   return {

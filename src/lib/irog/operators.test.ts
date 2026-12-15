@@ -304,3 +304,25 @@ test('recorrência distingue motivos, ignora períodos parciais e conta cada per
  assert.equal(result.samples,2);
  assert.deepEqual(result.signals.map(s=>[s.kind,s.count,Math.round(s.total)]),[['Parada no turno',2,12],['Perda',2,10],['Ritmo abaixo da meta',2,40]]);
 });
+
+import { action101 } from './progress';
+test('101 mantém peso individual e reparte turno sem duplicar ordens simultâneas',()=>{
+ const event={production_date:'2026-12-01',resource_id:'res-101',source:'iniflex_api',net_weight_kg:40,order_id:'o',product_id:'p'};
+ const events=['A','A','B'].map((operator_name,i)=>({...event,operator_name,id:String(i),started_at:iso('2026-12-01T0'+(i===2?8:6)+':00:00'),ended_at:iso(i===2?'2026-12-01T09:00:00':'2026-12-01T08:00:00')}));
+ const op={resource_id:'res-101',order_number:'1',planned_weight_kg:100,planned_minutes:60};
+ const data={events,losses:[],resources:RESOURCES,shifts:[],standards:[],products:[{id:'p',name:'Perfil'}],lossReasons:[],operatorShifts:SCHED,orders:[{id:'o',order_number:'1'}],orderOperations:[op]} as any;
+ const read=()=>series101(data,periods('2026-12-01','dia')).at(-1)!.result;
+ const result=read(), a=result.detail('A')!, b=result.detail('B')!;
+ const plan=action101(a,false);
+ assert.equal(plan.shared[0].worked,120);
+ assert.equal(plan.shared[0].credited,334);
+ assert.equal(b.shiftCredits![0].credited,167);
+ assert.equal(a.summary.producedKg,80);
+ assert.equal(b.summary.producedKg,40);
+ assert.equal(plan.focus[1],'Perfil');
+ assert.equal(action101(a,true).focus[0],'Conferir a base');
+ data.orderOperations.push({...op,planned_weight_kg:150});
+ const ambiguous=read().detail('A')!;
+ assert.equal(ambiguous.summary.standardCoveragePercent,0);
+ assert.equal(action101(ambiguous,false).focus[0],'Conferir a base');
+});

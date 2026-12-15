@@ -11,7 +11,7 @@ import {
   type Scale,
   type Slice,
 } from '../../lib/irog/extruderHistory';
-import { opportunities, recurringSignals } from '../../lib/irog/progress';
+import { action101, opportunities, recurringSignals } from '../../lib/irog/progress';
 import { OperatorProgress } from './OperatorProgress';
 import { IrogCalculationMemoryModal } from './IrogCalculationMemoryModal';
 import type { CatalogData } from '../../types';
@@ -171,7 +171,8 @@ export function HistoryResults({
         Há cadastros diferentes com o mesmo nome. Confirme a identificação no Iniflex antes de comparar.
       </p>
     );
-  const { samples, signals } = recurringSignals(rows.slice(0,index+1));
+  const { shared, focus } = action101(detail, span.partial);
+  const { samples, signals } = recurringSignals(rows.slice(0, index + 1));
   const losses = opportunities(detail).losses;
   const lossTotal = losses.reduce((n, [, kg]) => n + kg, 0);
   const chart = (
@@ -242,20 +243,78 @@ export function HistoryResults({
         }}
       >
         {chart}
+        <section className="rounded-xl border border-teal-200 bg-teal-50 p-4 text-sm break-inside-avoid">
+          <h3 className="font-bold text-teal-900">Plano de acompanhamento · {label(span)}</h3>
+          <p className="my-2">
+            <b>{focus[0]}</b> · {focus[1]}
+          </p>
+          <p>{focus[2]}</p>
+          <p className="mt-2 text-xs">
+            Turnos compartilhados · {shared.length} de {detail.shiftCredits?.length ?? 0} com crédito. A parcela de
+            tempo reflete os apontamentos. Paradas do turno exigem análise da equipe.
+          </p>
+        </section>
+        <section className="bg-white border border-slate-200 rounded-xl p-4 text-sm">
+          <h3 className="font-bold">Gargalos recorrentes</h3>
+          <p className="text-slate-600 my-2">
+            Até {label(span)} · {samples} períodos completos com registros do operador na janela exibida. Cada
+            motivo ou produto conta uma vez por período.
+          </p>
+          {samples < 2 ? (
+            <p>São necessários dois períodos completos com dados.</p>
+          ) : !signals.length ? (
+            <p>Nenhum sinal se repetiu nos registros disponíveis.</p>
+          ) : (
+            <>
+              {signals.map((r) => (
+                <div
+                  key={JSON.stringify(r)}
+                  className="flex flex-wrap justify-between gap-2 py-2 border-t border-slate-100"
+                >
+                  <span>
+                    {r.kind} · <b>{r.name}</b>
+                  </span>
+                  <span>
+                    <b>
+                      {r.count} de {samples} períodos
+                    </b>{' '}
+                    · {number(r.total, ' ' + r.unit)}
+                  </span>
+                </div>
+              ))}
+              <p className="text-xs text-slate-600 mt-2">
+                O ritmo soma os minutos acima do padrão nos itens abaixo da meta, sem tempos estimados. Paradas
+                podem envolver outras pessoas no turno. Os tempos podem se sobrepor. Revise o motivo com a equipe e
+                acompanhe se volta a ocorrer no próximo período.
+              </p>
+            </>
+          )}
+        </section>
       </OperatorProgress>
-      <section className="bg-white border border-slate-200 rounded-xl p-4 text-sm">
-        <h3 className="font-bold">Gargalos recorrentes</h3>
-        <p className="text-slate-600 my-2">Até {label(span)} · {samples} períodos completos com registros do operador na janela exibida. Cada motivo ou produto conta uma vez por período.</p>
-        {samples < 2 ? <p>São necessários dois períodos completos com dados.</p> :
-          !signals.length ? <p>Nenhum sinal se repetiu nos registros disponíveis.</p> :
-          <>
-          {signals.map(r=><div key={JSON.stringify(r)} className="flex flex-wrap justify-between gap-2 py-2 border-t border-slate-100">
-            <span>{r.kind} · <b>{r.name}</b></span>
-            <span><b>{r.count} de {samples} períodos</b> · {number(r.total,' '+r.unit)}</span>
-          </div>)}
-          <p className="text-xs text-slate-600 mt-2">O ritmo soma os minutos acima do padrão nos itens abaixo da meta, sem tempos estimados. Paradas podem envolver outras pessoas no turno. Os tempos podem se sobrepor. Revise o motivo com a equipe e acompanhe se volta a ocorrer no próximo período.</p>
-          </>}
-      </section>
+      {shared.length > 0 && (
+        <details className="bg-white border border-slate-200 rounded-xl p-4 text-sm">
+          <summary className="cursor-pointer font-bold">
+            Conferir rateio dos turnos compartilhados ({shared.length})
+          </summary>
+          <p className="my-2">
+            A parcela é calculada pelos minutos apontados pelo operador divididos pela soma dos minutos de todos os
+            operadores no turno. Ordens simultâneas da mesma pessoa contam uma vez. O peso permanece individual.
+          </p>
+          {shared.map((c) => (
+            <div key={c.key} className="flex flex-wrap justify-between gap-2 border-t py-2">
+              <b>
+                {fmt(c.date)} · {c.code}
+              </b>
+              <span>
+                {number(c.worked, ' min')} apontados · {number(c.share * 100, '%')} do turno
+              </span>
+              <span>
+                {number(c.credited, ' min')} atribuídos de {number(c.net, ' min')}
+              </span>
+            </div>
+          ))}
+        </details>
+      )}
       <div className="grid lg:grid-cols-2 gap-4 text-sm">
         <section className="rounded-xl bg-white p-4 border border-slate-200">
           <h3 className="font-bold">Paradas da 101 nos turnos do operador</h3>

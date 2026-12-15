@@ -25,3 +25,5 @@ Acompanhar o mesmo operador na mesma máquina por períodos consecutivos. Valida
 Piloto restrito à extrusora 101. Validar dias fechados, OPs simultâneas e turnos compartilhados com a Engenharia. Consultar IMPLEMENTATION_STATE.md.
 
 - Validar na 101 uma OP exclusiva e duas simultâneas no Iniflex. Conferir horários, produtos, quilos, rateio e tempo previsto com a liderança.
+
+- Na ficha da 101, conferir com o Iniflex um turno compartilhado fechado e uma OP com mais de uma operação. Comparar os minutos atribuídos e a cobertura de metas antes de usar o resultado na avaliação.
