@@ -97,3 +97,6 @@ Botão Como é calculado? nas 35 rotas internas, incluindo TV. A ficha de operad
 
 ## Conferência da 101 com dados da API
 Consulta somente leitura de 01 a 14/12/2026. Produção e soma dos minutos individuais sem sobreposição conferidas com SQL independente e reprodução anonimizada. Qualidade individual não validável nos dias com perda sem vínculo. Testes automatizados (127), TypeScript, build e simulação Chromium com perda sem operador.
+
+## Triagem de perdas sem vínculo
+Histórico da 101 mostra cada pendência por data, OP e peso. Testes automatizados (128), TypeScript, build e Chromium simulado. Consulta de horário em diagnostico_perdas_101.sql ainda sem confirmação no banco.

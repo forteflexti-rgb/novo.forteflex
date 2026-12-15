@@ -7,6 +7,7 @@ import {
   lastClosed,
   only101,
   orderRates,
+  reviewLosses101,
   periods,
   series101,
   type Scale,
@@ -179,7 +180,7 @@ export function HistoryResults({
   const { shared, focus } = action101(detail, span.partial);
   const { samples, signals } = recurringSignals(rows.slice(0, index + 1));
   const losses = opportunities(detail).losses;
-  const unidentified = series[index].losses.filter(l => !l.machine_operator_name?.trim());
+  const unidentified = reviewLosses101(source, series[index]);
   const lossTotal = losses.reduce((n, [, kg]) => n + kg, 0);
   const chart = (
     <div className="space-y-2">
@@ -250,9 +251,17 @@ export function HistoryResults({
         }}
       >
         {chart}
-        {unidentified.length > 0 && <p className="rounded-lg bg-amber-50 text-amber-950 p-3 text-sm">
-          <b>Perdas sem operador identificado na 101</b> · {unidentified.length} registro(s) · {number(unidentified.reduce((s,l)=>s+Number(l.weight_kg??0),0),' kg')} com peso informado. Total da máquina no período, sem atribuição individual. Confira o vínculo no Iniflex antes de avaliar a qualidade.
-        </p>}
+        {unidentified.length > 0 && (
+          <p className="rounded-lg bg-amber-50 text-amber-950 p-3 text-sm">
+            <b>Perdas sem operador identificado na 101</b> · {unidentified.length} registro(s) ·{' '}
+            {number(
+              unidentified.reduce((s, l) => s + Number(l.kg ?? 0), 0),
+              ' kg',
+            )}{' '}
+            com peso informado. Total da máquina no período, sem atribuição individual. Confira o vínculo no
+            Iniflex antes de avaliar a qualidade.
+          </p>
+        )}
         <section className="rounded-lg border p-3 text-sm break-inside-avoid">
           <h3 className="font-bold">Conferência das ordens</h3>
           <p>
@@ -314,6 +323,26 @@ export function HistoryResults({
           )}
         </section>
       </OperatorProgress>
+      {unidentified.length > 0 && (
+        <details className="rounded-xl bg-white border border-amber-300 p-4 text-sm">
+          <summary className="cursor-pointer font-bold text-amber-900">
+            Conferir perdas por ordem e data ({unidentified.length})
+          </summary>
+          <p className="my-3">
+            Todas as perdas da 101 sem operador neste período. Confira o horário original da perda no Iniflex e
+            compare com o início e o fim dos apontamentos. Mesmo um único nome na ordem e data não confirma quem
+            operava no momento.
+          </p>
+          {unidentified.map((l) => (
+            <div key={l.id} className="flex flex-wrap gap-2 justify-between py-2 border-t border-slate-200">
+              <b>
+                {fmt(l.date)} · {l.order} · {number(l.kg, ' kg')}
+              </b>
+              <span>{l.reason}</span>
+            </div>
+          ))}
+        </details>
+      )}
       {shared.length > 0 && (
         <details className="bg-white border border-slate-200 rounded-xl p-4 text-sm">
           <summary className="cursor-pointer font-bold">

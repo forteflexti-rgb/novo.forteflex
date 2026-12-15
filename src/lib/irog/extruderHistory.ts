@@ -139,3 +139,41 @@ export function orderRates(data: IrogSourceData, events: IrogSourceData['events'
     })
     .sort((a, b) => (b.minutes ?? 0) - (a.minutes ?? 0));
 }
+
+// Triagem por data industrial e OP. O horário da perda não vem no resumo da API.
+export function reviewLosses101(data: IrogSourceData, period: Pick<IrogSourceData, 'events' | 'losses'>) {
+  const id = only101(data.resources);
+  if (!id) return [];
+  const numbers = new Map(data.orders?.map((o) => [o.id, o.order_number]));
+  const key = (date: string, order: string) => JSON.stringify([date, order]);
+  const people = new Map<string, Set<string>>();
+  for (const e of period.events) {
+    const name = e.operator_name?.trim();
+    if (e.resource_id !== id || e.source !== 'iniflex_api' || !e.order_id || !name) continue;
+    const k = key(e.production_date, e.order_id);
+    const names = people.get(k) ?? new Set<string>();
+    names.add(name);
+    people.set(k, names);
+  }
+  return period.losses
+    .filter((l) => l.resource_id === id && l.source === 'iniflex_api' && !l.machine_operator_name?.trim())
+    .map((l) => {
+      const count = l.order_id ? (people.get(key(l.production_date, l.order_id))?.size ?? 0) : 0;
+      const reason = !l.order_id
+        ? 'Perda sem OP'
+        : count === 0
+          ? 'Sem operador na OP e data'
+          : count === 1
+            ? 'Um operador na OP e data · confirmar horário'
+            : count + ' operadores na OP e data · conferir troca de turno';
+      return {
+        id: l.id,
+        date: l.production_date,
+        order: l.order_id ? (numbers.get(l.order_id) ?? 'OP sem número') : 'Sem OP',
+        kg: l.weight_kg,
+        reason,
+        count,
+      };
+    })
+    .sort((a, b) => b.date.localeCompare(a.date) || (b.kg ?? 0) - (a.kg ?? 0));
+}

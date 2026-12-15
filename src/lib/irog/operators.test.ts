@@ -360,3 +360,15 @@ test('101 não exibe qualidade perfeita com perda sem vínculo e preserva dias c
  }
  assert.equal(read('A').summary.qualityPercent,95);
 });
+
+import {reviewLosses101} from './extruderHistory';
+test('triagem da 101 distingue nomes por OP e data sem atribuir perdas',()=>{
+ const base={source:'iniflex_api',production_date:'2026-12-14',resource_id:'res-101',order_id:'o'};
+ const events=[{...base,operator_name:'A'},{...base,operator_name:' A '},{...base,operator_name:'B',resource_id:'res-102'},{...base,operator_name:'C',source:'demo'}];
+ const loss={...base,id:'1',operator_name:'Lançador',machine_operator_name:null,weight_kg:10};
+ const read=()=>reviewLosses101({resources:RESOURCES} as any,{events,losses:[loss,{...loss,id:'2',order_id:null},{...loss,id:'3',machine_operator_name:'A'}]} as any);
+ assert.deepEqual(read().map(r=>r.count),[1,0]);
+ events.push({...base,operator_name:'B'});
+ assert.equal(read()[0].count,2);
+ assert.equal(loss.machine_operator_name,null);
+});

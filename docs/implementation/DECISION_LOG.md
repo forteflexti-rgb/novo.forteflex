@@ -54,3 +54,6 @@ Mapa obrigatório por AppRoute, janela nativa com fechamento por Escape e botão
 
 ## Perdas sem vínculo na 101
 A qualidade e o IEO individual ficam indisponíveis se o operador trabalhou na 101 em dia com perda da API sem peso ou com peso positivo sem operador confirmado nos apontamentos daquele dia. Preservar os dias conferidos, peso e minutos. A autoria do lançamento não comprova operação da máquina.
+
+## Conferência antes de atribuir
+Contar nomes distintos na mesma OP e dia industrial da 101 serve para triagem. A rotina 3g prevê escolha por maior peso sem coincidência temporal. Verificar a versão instalada e o horário bruto antes de reprocessar. Nenhuma gravação pela tela.
