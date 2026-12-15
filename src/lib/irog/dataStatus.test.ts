@@ -70,3 +70,14 @@ test('limite por hora do Iniflex (HTTP 429): um aviso só, com mensagem clara', 
   assert.equal(s.activeFailures.length, 3);
   assert.match(s.activeFailures[0].lastError!, /limitou a chave/);
 });
+
+test('aviso antigo de catálogo só é separado após os três fluxos voltarem',()=>{
+ const old=run('EXP_MOTIVO_PARADA_V1',7200,'failed');
+ const ok=summarizeSync([...cycle(3),old],NOW);
+ assert.equal(ok.health,'ok');
+ assert.equal(ok.optionalWarning?.command,old.command);
+ assert.equal(summarizeSync([...cycle(3).slice(1),old],NOW).health,'falha');
+ assert.equal(summarizeSync([...cycle(3),run(old.command!,4,'failed')],NOW).health,'falha');
+ assert.equal(summarizeSync([...cycle(3),old,run('EXP_AP_PERDA_V1',1,'failed')],NOW).health,'falha');
+ assert.equal(summarizeSync([...cycle(3),old,run(old.command!,1)],NOW).optionalWarning,undefined);
+});

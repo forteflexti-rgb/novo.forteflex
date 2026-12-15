@@ -57,3 +57,6 @@ A qualidade e o IEO individual ficam indisponíveis se o operador trabalhou na 1
 
 ## Conferência antes de atribuir
 Contar nomes distintos na mesma OP e dia industrial da 101 serve para triagem. A rotina 3g prevê escolha por maior peso sem coincidência temporal. Verificar a versão instalada e o horário bruto antes de reprocessar. Nenhuma gravação pela tela.
+
+## Sincronização e perdas
+Manter falha do catálogo em aviso separado após 24 horas somente se produção, perda e parada tiveram sucesso posterior. Na 101 preencher apenas vínculo vazio com coincidência de máquina, OP, dia industrial, horário bruto e operador único. Considerar conflitos na troca de turno. Não usar volume produzido para inferir operador.

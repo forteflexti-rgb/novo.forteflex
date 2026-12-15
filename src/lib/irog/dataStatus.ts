@@ -26,6 +26,8 @@ export const COMMAND_LABEL: Record<string, string> = {
   EXP_AP_PARADA_V1: 'Paradas',
   EXP_ORDEM_PRODUCAO_V1: 'Ordens de produção',
   EXP_PRODUTOS_V1: 'Produtos',
+  EXP_MOTIVO_PARADA_V1: 'Motivos de parada',
+  REGISTROS_DIARIOS: 'Registros diários',
 };
 
 /** Ciclo do agente: ~20 min. Acima de 45 min (dois ciclos perdidos) = atrasada; acima de 2 h = parada. */
@@ -54,6 +56,7 @@ export interface SyncSummary {
   commands: CommandStatus[];
   /** Comandos cuja execução MAIS RECENTE falhou (falha ainda não superada). */
   activeFailures: CommandStatus[];
+  optionalWarning?: CommandStatus;
   /** Falhas nas últimas 24 h, mesmo que já superadas. */
   failuresLast24h: number;
   /** Há apontamento novo gravado depois de `loadedAtMs` (a tela pode ser atualizada). */
@@ -104,7 +107,11 @@ export function summarizeSync(runs: SyncRunRow[], nowMs: number, loadedAtMs?: nu
   const apont = commands.filter((c) => (APONTAMENTO_COMMANDS as readonly string[]).includes(c.command) && c.lastSuccessAt);
   const dataUpToDateAt = apont.length ? apont.map((c) => c.lastSuccessAt!).reduce((a, b) => (ms(b) < ms(a) ? b : a)) : lastSuccessAt;
   const minutesSinceUpdate = dataUpToDateAt ? Math.max(0, (nowMs - ms(dataUpToDateAt)) / 60000) : null;
-  const activeFailures = commands.filter((c) => c.lastStatus === 'failed');
+  // Uma falha antiga no catálogo opcional não interrompe os apontamentos.
+  const optionalWarning = commands.find(c => c.command === 'EXP_MOTIVO_PARADA_V1' &&
+    c.lastStatus === 'failed' && nowMs - ms(c.lastRunAt) > 24 * 3600000 &&
+    apont.length === APONTAMENTO_COMMANDS.length && apont.every(a => ms(a.lastSuccessAt!) > ms(c.lastRunAt)));
+  const activeFailures = commands.filter((c) => c.lastStatus === 'failed' && c !== optionalWarning);
   const failuresLast24h = real.filter((r) => r.status === 'failed' && nowMs - ms(at(r)) <= 24 * 3600000).length;
 
   const health: SyncHealth =
@@ -126,7 +133,7 @@ export function summarizeSync(runs: SyncRunRow[], nowMs: number, loadedAtMs?: nu
 
   const rateLimited = activeFailures.length > 0 && activeFailures.every((c) => c.lastError === RATE_LIMIT_MESSAGE);
 
-  return { health, dataUpToDateAt, lastSuccessAt, minutesSinceUpdate, commands, activeFailures, failuresLast24h, newDataSinceLoad, rateLimited };
+  return { health, dataUpToDateAt, lastSuccessAt, minutesSinceUpdate, commands, activeFailures, optionalWarning, failuresLast24h, newDataSinceLoad, rateLimited };
 }
 
 /** Origem dos apontamentos no período (contagem por `source` de production_events). */

@@ -100,3 +100,6 @@ Consulta somente leitura de 01 a 14/12/2026. Produção e soma dos minutos indiv
 
 ## Triagem de perdas sem vínculo
 Histórico da 101 mostra cada pendência por data, OP e peso. Testes automatizados (128), TypeScript, build e Chromium simulado. Consulta de horário em diagnostico_perdas_101.sql ainda sem confirmação no banco.
+
+## Sincronização da 101
+Alerta antigo do catálogo opcional separado do estado dos apontamentos. Rotina instalada de REGISTROS_DIARIOS preservada com chamada restrita à 101. Reversão da rotina em rollback_sync_101.sql. Testes locais (129), TypeScript e build.

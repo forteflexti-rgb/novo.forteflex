@@ -103,6 +103,11 @@ export const DataStatusBar: React.FC<Props> = ({ startDate, endDate, loadedAt, o
           </button>
         </span>
       </div>
+      {s.optionalWarning && (
+        <div className="border-t border-amber-200 bg-amber-50 text-amber-900 px-3 py-2">
+          <b>Motivos de parada · {fmtDateTime(s.optionalWarning.lastRunAt)}</b> — {s.optionalWarning.lastError} Sem novo sucesso registrado para o cadastro opcional. Confira a classificação das paradas.
+        </div>
+      )}
       {s.rateLimited && (
         <div className="border-t border-black/10 px-3 py-1.5">
           <b>Iniflex limitou as consultas:</b> {RATE_LIMIT_MESSAGE}
