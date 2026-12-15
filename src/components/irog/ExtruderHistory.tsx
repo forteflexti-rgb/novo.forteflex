@@ -4,6 +4,7 @@ import { RefreshCw } from 'lucide-react';
 import { loadExtruderHistory } from '../../lib/irog/supabaseApi';
 import { buildIrogOverview, type IrogSourceData } from '../../lib/irog/overview';
 import {
+  compare101,
   lastClosed,
   only101,
   orderRates,
@@ -30,6 +31,7 @@ export default function ExtruderHistory({ catalog }: { catalog: CatalogData }) {
   const [scale, setScale] = useState<Scale>('semana');
   const [end, setEnd] = useState(() => lastClosed());
   const [name, setName] = useState('');
+  const [selection, setSelection] = useState<{ key: string; index: number }>();
   const [refresh, setRefresh] = useState(0);
   const ranges = useMemo(() => periods(end, scale), [end, scale]);
   const [data, setData] = useState<{ key: string; source: IrogSourceData }>();
@@ -57,6 +59,9 @@ export default function ExtruderHistory({ catalog }: { catalog: CatalogData }) {
   const names = [...new Set(series.flatMap((group) => group.result.ranking.map((r) => r.name)))].sort((a, b) =>
     a.localeCompare(b, 'pt-BR'),
   );
+  const chosen = selection?.key === key ? selection.index : undefined;
+  const latest = series.map((s) => s.result.ranking.length > 0).lastIndexOf(true);
+  const index = chosen ?? latest;
   if (!id)
     return (
       <p role="alert">
@@ -67,7 +72,7 @@ export default function ExtruderHistory({ catalog }: { catalog: CatalogData }) {
   return (
     <div className="space-y-4 text-slate-800">
       <section className="bg-white border border-slate-200 rounded-xl p-5">
-        <h2 className="font-bold text-xl text-navy-900">Extrusora 101 · Evolução individual</h2>
+        <h2 className="font-bold text-xl text-navy-900">Extrusora 101 · Evolução dos operadores</h2>
         <p className="text-xs text-slate-600 mt-1">
           Apontamentos da API Iniflex. O dia de produção fecha às 06h de São Paulo. Semanas de segunda a domingo.
         </p>
@@ -95,10 +100,11 @@ export default function ExtruderHistory({ catalog }: { catalog: CatalogData }) {
             Operador
             <select
               className={field}
-              value={names.includes(name) ? name : ''}
+              value={name === '__all__' || names.includes(name) ? name : ''}
               onChange={(e) => setName(e.target.value)}
             >
               <option value="">Escolha o operador</option>
+              <option value="__all__">Todos</option>
               {names.map((n) => (
                 <option key={n}>{n}</option>
               ))}
@@ -124,8 +130,23 @@ export default function ExtruderHistory({ catalog }: { catalog: CatalogData }) {
         <p role="status">Consultando a extrusora 101…</p>
       ) : !names.length ? (
         <p>Nenhum operador identificado na API para as datas escolhidas.</p>
+      ) : name === '__all__' ? (
+        <Comparison
+          series={series}
+          names={names}
+          index={index}
+          onSelect={(i) => setSelection({ key, index: i })}
+          onOpen={setName}
+        />
       ) : names.includes(name) ? (
-        <HistoryResults key={key + name} source={source} series={series} name={name} id={id} />
+        <HistoryResults
+          initialIndex={index}
+          key={key + name}
+          source={source}
+          series={series}
+          name={name}
+          id={id}
+        />
       ) : (
         <p>Selecione um operador para ver as datas com apontamentos.</p>
       )}
@@ -134,11 +155,13 @@ export default function ExtruderHistory({ catalog }: { catalog: CatalogData }) {
 }
 
 export function HistoryResults({
+  initialIndex,
   source,
   series,
   name,
   id,
 }: {
+  initialIndex?: number;
   source: IrogSourceData;
   series: ReturnType<typeof series101>;
   name: string;
@@ -148,7 +171,11 @@ export function HistoryResults({
     () => series.map(({ span, result }) => ({ span, detail: result.detail(name) })),
     [series, name],
   );
-  const [index, setIndex] = useState(() => rows.map((r) => !!r.detail).lastIndexOf(true));
+  const [index, setIndex] = useState(() =>
+    initialIndex != null && rows[initialIndex]?.detail
+      ? initialIndex
+      : rows.map((r) => !!r.detail).lastIndexOf(true),
+  );
   const [memory, setMemory] = useState(false);
   const { span, detail } = rows[index];
   const previous = rows[index - 1];
@@ -549,5 +576,159 @@ function OrderRow({ order: o }: { order: ReturnType<typeof orderRates>[number] }
         </tr>
       )}
     </>
+  );
+}
+
+function Comparison({
+  series,
+  names,
+  index,
+  onSelect,
+  onOpen,
+}: {
+  series: ReturnType<typeof series101>;
+  names: string[];
+  index: number;
+  onSelect: (i: number) => void;
+  onOpen: (name: string) => void;
+}) {
+  const rows = useMemo(() => compare101(series, index, names), [series, index, names]);
+  const span = series[index].span;
+  const before = series[index - 1]?.span;
+  const peak = Math.max(100, ...rows.map((r) => r.ieo ?? 0));
+  return (
+    <section className="min-w-0 rounded-xl border border-slate-200 bg-white p-4 sm:p-5 space-y-4">
+      <div className="flex flex-wrap gap-2 justify-between items-center">
+        <h3 className="text-lg font-bold">Comparativo dos operadores</h3>
+        <span className="rounded-lg bg-teal-50 text-teal-900 px-3 py-2 text-sm font-semibold">
+          {label(span)}
+          {span.partial ? ' · parcial' : ''} · {series[index].result.ranking.length} com apontamentos
+        </span>
+      </div>
+      <div className="flex flex-wrap gap-2" aria-label="Períodos do comparativo">
+        {series.map(({ span: p, result }, i) => (
+          <button
+            type="button"
+            key={p.startDate}
+            disabled={!result.ranking.length}
+            aria-pressed={i === index}
+            onClick={() => onSelect(i)}
+            className={
+              'rounded-lg border px-3 py-2 text-xs font-semibold disabled:opacity-40 ' +
+              (i === index ? 'bg-teal-700 text-white border-teal-700' : 'border-slate-200 hover:bg-slate-50')
+            }
+          >
+            {label(p)}
+            {p.partial ? ' · parcial' : ''}
+          </button>
+        ))}
+      </div>
+      <p className="text-xs text-slate-600">
+        Selecione um nome para abrir a ficha. A variação do IEO compara cada pessoa com o próprio resultado{' '}
+        {before ? 'de ' + label(before) : 'do período anterior'}, em pontos percentuais. Exige dois períodos
+        completos e comparáveis.
+      </p>
+      <div className="overflow-x-auto">
+        <table aria-label="Resultados por operador" className="w-full text-sm text-right whitespace-nowrap">
+          <thead>
+            <tr className="bg-slate-50 text-slate-600">
+              {[
+                'Operador',
+                'IEO',
+                'Variação',
+                'Produção (kg)',
+                'Horas apontadas',
+                'Real (kg/h)',
+                'Meta (kg/h)',
+                'Desempenho',
+                'Aproveitamento',
+                'Qualidade',
+                'Perdas vinculadas (kg)',
+              ].map((h, i) => (
+                <th scope="col" key={h} className={'p-3 ' + (!i ? 'text-left sticky left-0 bg-slate-50' : '')}>
+                  {h}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map(({ name, summary: s, ieo, delta, issues, ambiguous }) => (
+              <tr key={name} className="border-t border-slate-200">
+                <th
+                  scope="row"
+                  className="p-3 text-left sticky left-0 bg-white max-w-[10rem] whitespace-normal break-words"
+                >
+                  <button
+                    type="button"
+                    disabled={!s}
+                    onClick={() => onOpen(name)}
+                    className="text-left text-blue-700 underline disabled:no-underline disabled:text-slate-500"
+                  >
+                    {name}
+                  </button>
+                </th>
+                {!s ? (
+                  <td colSpan={10} className="text-left p-3 text-slate-500">
+                    {ambiguous ? 'Conferir cadastros' : 'Sem apontamentos'}
+                  </td>
+                ) : (
+                  <>
+                    <td className="p-3 font-bold min-w-28">
+                      {ieo == null ? 'Pendente' : number(ieo, '%')}
+                      {ieo != null && (
+                        <div className="mt-1 rounded bg-slate-100 h-1.5">
+                          <div
+                            className="bg-teal-600 rounded h-full"
+                            style={{ width: (100 * ieo) / peak + '%' }}
+                          />
+                        </div>
+                      )}
+                    </td>
+                    <td
+                      className={
+                        'p-3 ' + (delta == null || !delta ? '' : delta > 0 ? 'text-teal-700' : 'text-amber-800')
+                      }
+                    >
+                      {delta != null && delta > 0 ? '+' : ''}
+                      {number(delta, ' p.p.')}
+                    </td>
+                    {[
+                      number(s.producedKg),
+                      number(s.workedMinutes / 60),
+                      number(s.kgPerHour),
+                      number(s.targetKgPerHour),
+                      number(s.performancePercent, '%'),
+                      number(s.utilizationPercent, '%'),
+                      number(s.qualityPercent, '%'),
+                      number(s.lossKg),
+                    ].map((v, i) => (
+                      <td key={i} className="p-3">
+                        {v}
+                      </td>
+                    ))}
+                  </>
+                )}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="text-xs text-slate-600">
+        O traço indica dado indisponível. As perdas sem vínculo ficam fora dos totais individuais. Produtos, metas
+        e tempo de turno podem variar entre operadores.
+      </p>
+      {rows.some((r) => r.issues.length > 0) && (
+        <div className="rounded-lg bg-amber-50 p-3 text-xs text-amber-950 space-y-1">
+          <b>Pendências para conferência</b>
+          {rows
+            .filter((r) => r.issues.length)
+            .map((r) => (
+              <p key={r.name}>
+                <strong>{r.name}</strong> · {r.issues.join(' · ')}
+              </p>
+            ))}
+        </div>
+      )}
+    </section>
   );
 }

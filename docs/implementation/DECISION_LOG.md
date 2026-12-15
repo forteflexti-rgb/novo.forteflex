@@ -60,3 +60,6 @@ Contar nomes distintos na mesma OP e dia industrial da 101 serve para triagem. A
 
 ## Sincronização e perdas
 Manter falha do catálogo em aviso separado após 24 horas somente se produção, perda e parada tiveram sucesso posterior. Na 101 preencher apenas vínculo vazio com coincidência de máquina, OP, dia industrial, horário bruto e operador único. Considerar conflitos na troca de turno. Não usar volume produzido para inferir operador.
+
+## Comparativo de operadores
+Iniciar no intervalo mais recente com produção, manter nomes sem apontamento explícitos e ordenar alfabeticamente. A variação em pontos percentuais exige períodos completos consecutivos e comparáveis. Omitir índice pendente e separar nomes com mais de um cadastro.

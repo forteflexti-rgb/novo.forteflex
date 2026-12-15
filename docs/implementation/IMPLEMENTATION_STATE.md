@@ -103,3 +103,6 @@ Histórico da 101 mostra cada pendência por data, OP e peso. Testes automatizad
 
 ## Sincronização da 101
 Alerta antigo do catálogo opcional separado do estado dos apontamentos. Rotina instalada de REGISTROS_DIARIOS preservada com chamada restrita à 101. Reversão da rotina em rollback_sync_101.sql. Testes locais (129), TypeScript e build.
+
+## Comparativo da 101
+A opção Todos mostra os operadores no mesmo intervalo e abre a ficha individual pelo nome. Passaram 130 testes, TypeScript, build e simulação em Chromium nas três escalas em 360 e 1280 px.

@@ -372,3 +372,14 @@ test('triagem da 101 distingue nomes por OP e data sem atribuir perdas',()=>{
  assert.equal(read()[0].count,2);
  assert.equal(loss.machine_operator_name,null);
 });
+
+import {compare101} from './extruderHistory';
+test('comparativo 101 usa o mesmo período, respeita ausência, pendências e cadastro',()=>{
+ const period=(value:number,partial=false,issues:string[]=[],id='1')=>({span:{partial},result:{detail:(name:string)=>name==='A'?{operatorIds:[id],resourceIds:['101'],issues,summary:{name,efficiencyIndexPercent:value,standardCoveragePercent:100}}:null}});
+ const read=(next:ReturnType<typeof period>)=>compare101([period(65),next] as any,1,['A','B']);
+ assert.equal(read(period(70))[0].delta,5);
+ assert.equal(read(period(70))[1].summary,undefined);
+ assert.equal(read(period(70,true))[0].delta,null);
+ assert.equal(read(period(70,false,['sem meta']))[0].ieo,null);
+ assert.equal(read(period(70,false,[],'2'))[0].summary,null);
+});

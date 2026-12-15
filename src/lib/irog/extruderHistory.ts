@@ -1,3 +1,4 @@
+import { comparable } from './progress';
 import type { IrogSourceData } from './overview';
 import { analyzeOperators } from './operators';
 import { allocateConcurrentMinutes } from './engine';
@@ -176,4 +177,27 @@ export function reviewLosses101(data: IrogSourceData, period: Pick<IrogSourceDat
       };
     })
     .sort((a, b) => b.date.localeCompare(a.date) || (b.kg ?? 0) - (a.kg ?? 0));
+}
+
+export function compare101(series: ReturnType<typeof series101>, index: number, names: string[]) {
+  const current = series[index];
+  const previous = series[index - 1];
+  return names.map((name) => {
+    const detail = current.result.detail(name);
+    const before = previous?.result.detail(name);
+    const ambiguous = new Set(series.flatMap((s) => s.result.detail(name)?.operatorIds ?? [])).size > 1;
+    const summary = ambiguous ? null : detail?.summary;
+    const issues = ambiguous ? ['Mais de um cadastro para o mesmo nome'] : (detail?.issues ?? []);
+    const ieo = issues.length || summary?.standardCoveragePercent !== 100 ? null : summary.efficiencyIndexPercent;
+    const delta =
+      ieo != null &&
+      !current.span.partial &&
+      !previous?.span.partial &&
+      detail &&
+      before &&
+      comparable(detail, before)
+        ? Number((ieo - before.summary.efficiencyIndexPercent!).toFixed(2))
+        : null;
+    return { name, summary, issues, ieo, delta, ambiguous };
+  });
 }
