@@ -45,3 +45,6 @@ Exigir dois períodos completos com ocorrência até o período selecionado, sem
 
 ## 2026-12-15 — Conferência do IEO na 101
 Quando a OP possui várias operações na 101, a ficha e o cálculo individual deixam a meta indefinida. A prioridade é revisar dados incompletos, depois ritmo por produto, perdas e paradas no turno. O plano é uma sugestão para a liderança. O rateio exibe a parcela usada pelo cálculo sem expor colegas.
+
+## Comparação por OP na 101
+Preservar os minutos alocados, omitindo o ritmo e a diferença da ordem quando houver rateio igual estimado ou peso total zerado. Registros sem número ficam em um único grupo pendente. O filtro é local e não altera o IEO.

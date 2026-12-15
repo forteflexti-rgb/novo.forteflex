@@ -110,7 +110,20 @@ export function orderRates(data: IrogSourceData, events: IrogSourceData['events'
       const minutes = parts.every((p) => p && p.allocatedMinutes > 0)
         ? parts.reduce((n, p) => n + p!.allocatedMinutes, 0)
         : null;
-      const rate = minutes && kg !== null ? (kg * 60) / minutes : null;
+      const estimated = parts.some((p) => (p?.estimatedMinutes ?? 0) > 0);
+      const checks: string[] = [];
+      if (!number) checks.push('Ordem sem identificação');
+      else if (!target)
+        checks.push(
+          ops.filter((o) => o.order_number === number).length > 1
+            ? 'Mais de uma operação para esta OP na 101'
+            : 'Meta ausente ou inválida',
+        );
+      if (kg === null) checks.push('Peso ausente ou inválido');
+      else if (kg === 0) checks.push('Peso total zerado');
+      if (!minutes) checks.push('Conferir horários e duração de até 24 horas');
+      if (estimated) checks.push('Tempo estimado por divisão igual entre apontamentos simultâneos');
+      const rate = minutes && kg !== null && kg > 0 && !estimated ? (kg * 60) / minutes : null;
       return {
         number,
         kg,
@@ -118,7 +131,8 @@ export function orderRates(data: IrogSourceData, events: IrogSourceData['events'
         rate,
         target,
         entries,
-        difference: target && minutes && kg !== null && kg > 0 ? minutes - (kg * 60) / target : null,
+        checks,
+        difference: target && minutes && kg !== null && !checks.length ? minutes - (kg * 60) / target : null,
         shared: parts.some((p) => p && p.allocationMethod !== 'exclusive'),
         count: rows.length,
       };

@@ -326,3 +326,22 @@ test('101 mantém peso individual e reparte turno sem duplicar ordens simultâne
  assert.equal(ambiguous.summary.standardCoveragePercent,0);
  assert.equal(action101(ambiguous,false).focus[0],'Conferir a base');
 });
+
+test('101 exclui rateio igual estimado da comparação e explica pendências',()=>{
+ const base={resource_id:'res-101',source:'iniflex_api',operator_name:'A',started_at:iso('2026-12-01T06:00:00'),ended_at:iso('2026-12-01T08:00:00')};
+ const data={resources:RESOURCES,products:[],orders:[{id:'o',order_number:'OP1'}],orderOperations:[{resource_id:'res-101',order_number:'OP1',planned_weight_kg:100,planned_minutes:60}]} as any;
+ const own={...base,id:'1',order_id:'o',net_weight_kg:40};
+ const rows=orderRates(data,[own,{...base,id:'2',net_weight_kg:null}] as any,'A');
+ const op=rows.find(r=>r.number==='OP1')!;
+ assert.equal(op.minutes,60);
+ assert.equal(op.rate,null);
+ assert.equal(op.difference,null);
+ assert.match(op.checks.join(' '),/Tempo estimado/);
+ assert.match(rows.find(r=>!r.number)!.checks.join(' '),/sem identificação.*Peso ausente/);
+ const [clean]=orderRates(data,[own] as any,'A');
+ assert.deepEqual(clean.checks,[]);
+ assert.equal(clean.difference,96);
+ const [invalid]=orderRates(data,[{...own,ended_at:null,net_weight_kg:0}] as any,'A');
+ assert.equal(invalid.rate,null);
+ assert.match(invalid.checks.join(' '),/zerado.*horários/);
+});

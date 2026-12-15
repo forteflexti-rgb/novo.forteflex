@@ -161,6 +161,10 @@ export function HistoryResults({
     [span, source, id],
   );
   const orders = useMemo(() => orderRates(source, series[index].events, name), [source, index, name, series]);
+  const [pendingKey, setPendingKey] = useState('');
+  const periodKey = JSON.stringify([name, span.startDate, span.endDate]);
+  const pending = orders.filter((o) => o.checks.length);
+  const showPending = pending.length > 0 && pendingKey === periodKey;
   const priority = orders.filter((o) => (o.difference ?? 0) >= 1).sort((a, b) => b.difference! - a.difference!)[0];
   if (!detail) return null;
   const max = Math.max(100, ...rows.map((r) => r.detail?.summary.efficiencyIndexPercent ?? 0));
@@ -243,6 +247,19 @@ export function HistoryResults({
         }}
       >
         {chart}
+        <section className="rounded-lg border p-3 text-sm break-inside-avoid">
+          <h3 className="font-bold">Conferência das ordens</h3>
+          <p>
+            {orders.length - pending.length} de {orders.length} grupos com ritmo comparável à meta. Registros sem
+            OP formam um único grupo.
+          </p>
+          {pending.length > 0 && (
+            <p className="text-amber-900 mt-1">
+              {pending.length} grupo(s) fora da comparação. Confira peso, horários, rateio e meta em Ritmo por
+              ordem.
+            </p>
+          )}
+        </section>
         <section className="rounded-xl border border-teal-200 bg-teal-50 p-4 text-sm break-inside-avoid">
           <h3 className="font-bold text-teal-900">Plano de acompanhamento · {label(span)}</h3>
           <p className="my-2">
@@ -368,6 +385,17 @@ export function HistoryResults({
             equipe. A diferença sozinha não indica erro do operador.
           </p>
         )}
+        {pending.length > 0 && (
+          <button
+            type="button"
+            className="mb-3 px-3 py-2 rounded-lg border border-amber-300 bg-amber-50 text-amber-950 text-sm font-semibold"
+            role="switch"
+            aria-checked={showPending}
+            onClick={() => setPendingKey(showPending ? '' : periodKey)}
+          >
+            Somente pendências ({pending.length}) · {showPending ? 'ativado' : 'desativado'}
+          </button>
+        )}
         <p className="text-xs mb-2">Selecione uma OP para conferir seus apontamentos.</p>
         <div className="overflow-x-auto">
           <table className="w-full text-sm text-right whitespace-nowrap">
@@ -381,7 +409,7 @@ export function HistoryResults({
               </tr>
             </thead>
             <tbody>
-              {orders.map((o) => (
+              {(showPending ? pending : orders).map((o) => (
                 <OrderRow key={JSON.stringify([name, index, o.number])} order={o} />
               ))}
             </tbody>
@@ -423,6 +451,7 @@ function OrderRow({ order: o }: { order: ReturnType<typeof orderRates>[number] }
             {o.number || 'Sem OP'}
           </button>
           {o.shared ? ' · rateio' : ''}
+          {o.checks.length > 0 && <span className="block text-xs text-amber-800">Conferir</span>}
         </td>
         <td>{number(o.kg)}</td>
         <td>{number(o.minutes)}</td>
@@ -437,7 +466,7 @@ function OrderRow({ order: o }: { order: ReturnType<typeof orderRates>[number] }
               <h4 className="font-bold">Apontamentos da ordem · {o.count}</h4>
               <p className="my-2">
                 {o.difference === null ? (
-                  'Confira se há peso positivo, horários válidos e uma meta única para a OP.'
+                  o.checks.join(' · ')
                 ) : (
                   <>
                     Para {number(o.kg, ' kg')}, a meta prevê {number((o.kg! * 60) / o.target!, ' min')}. Tempo

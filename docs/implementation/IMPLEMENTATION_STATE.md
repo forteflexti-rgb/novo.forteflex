@@ -88,3 +88,6 @@ Sobre 9c37dda, a evolução agora apresenta frequência e total de perdas, parad
 
 ## 2026-12-15 — Acompanhamento e rateio da 101
 Sobre b467390, ficha imprimível com prioridade de acompanhamento e recorrências. Detalhe do rateio por dia e turno. Passaram 125 testes, TypeScript, build e Chromium simulado nas três escalas em 360 e 1280 px. Sem sessão autenticada de leitura para validar os apontamentos da fábrica.
+
+## Conferência das ordens da 101
+Sobre 2b6468d, a ficha impressa mostra cobertura das comparações por grupo de OP. A tabela permite filtrar pendências e abrir as causas. Passaram 126 testes, TypeScript, build e Chromium com dados simulados nas três escalas e em duas larguras. Conferência real pendente.
