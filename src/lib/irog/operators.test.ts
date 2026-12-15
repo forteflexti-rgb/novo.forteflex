@@ -384,7 +384,7 @@ test('comparativo 101 usa o mesmo período, respeita ausência, pendências e ca
  assert.equal(read(period(70,false,[],'2'))[0].summary,null);
 });
 
-import { executive101 } from './management101';
+import { executive101, operatingIndicators } from './management101';
 test('janela móvel termina no dia escolhido e não sobrepõe a anterior',()=>{
  for(const k of ['30','60','90'] as const){
  const [a,b]=periods('2026-12-14',k);
@@ -405,6 +405,10 @@ test('painel compara o mesmo produto, preserva déficit e restringe perda à dat
  assert.equal(d.minutes,60);
  assert.equal(d.expected,200);
  assert.equal(d.shortfall,20);
+ assert.equal(operatingIndicators(d).attainment,95);
+ assert.equal(operatingIndicators(d).coverage,100);
+ assert.equal(operatingIndicators({...d,expected:0}).attainment,null);
+ assert.equal(operatingIndicators({...d,missingWeight:true}).lossPerTon,null);
  assert.equal(d.items[0].people,2);
  assert.equal(d.items[0].attainment,80);
  assert.notEqual(d.rows[0].ieo,null);

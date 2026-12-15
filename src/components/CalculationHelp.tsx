@@ -90,7 +90,7 @@ const guides: Record<AppRoute, Guide> = {
   'irog-history101': [
     [
       'Painel executivo · Todos',
-      'Para cada OP comparável, multiplicamos a meta em kg/h pelas horas atribuídas. O déficit soma apenas diferenças positivas entre o previsto e o produzido. Perdas por tonelada = kg perdidos × 1.000 ÷ kg produzidos. Custos e margem são simulações independentes.',
+      'Para cada OP comparável, multiplicamos a meta em kg/h pelas horas atribuídas. O déficit soma apenas diferenças positivas entre o previsto e o produzido. Perdas por tonelada = kg perdidos × 1.000 ÷ kg produzidos. Atingimento = produção das ordens comparáveis ÷ meta dessas ordens × 100. Cobertura = peso comparável ÷ peso total × 100.',
     ],
     [
       'Mesmo produto',

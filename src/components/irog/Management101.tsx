@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { LineChart, Line, ResponsiveContainer, XAxis, YAxis, Tooltip, Legend } from 'recharts';
 import { compare101, series101, reviewLosses101 } from '../../lib/irog/extruderHistory';
-import { executive101 } from '../../lib/irog/management101';
+import { executive101, operatingIndicators } from '../../lib/irog/management101';
 import type { IrogSourceData } from '../../lib/irog/overview';
 import { supabase } from '../../lib/supabase';
 const box = 'bg-white border border-slate-200 rounded-xl p-4 space-y-3 text-sm min-w-0';
@@ -25,31 +25,47 @@ export function Management101(props: Props) {
     span = current.span;
   const d = useMemo(() => executive101(source, series, index, names), [source, series, index, names]);
   const [product, setProduct] = useState(d.items[0]?.id ?? '');
-  const [cost, setCost] = useState(['', '', '']);
+  const prior = useMemo(
+    () =>
+      index > 0 && !span.partial && !series[index - 1].span.partial && series[index - 1].events.length
+        ? executive101(source, series, index - 1, names)
+        : null,
+    [source, series, index, names, span],
+  );
+  const measures = operatingIndicators(d);
+  const old = prior ? operatingIndicators(prior) : null;
+  const priorLabel = prior
+    ? 'Anterior · ' + date(series[index - 1].span.startDate) + ' a ' + date(series[index - 1].span.endDate)
+    : 'Sem período anterior completo para comparar';
+  const labelChange = (a: number | null, b: number | null | undefined, unit: string) =>
+    a == null || b == null ? '—' : (a > b ? '+' : '') + fmt(a - b, unit);
+  const changes = old
+    ? [
+        ['Atingimento da meta', labelChange(measures.attainment, old.attainment, ' p.p.')],
+        ['Perdas por tonelada', labelChange(measures.lossPerTon, old.lossPerTon, ' kg/t')],
+        ['Paradas não planejadas', labelChange(d.minutes, prior?.minutes, ' min')],
+      ]
+    : [];
+  const outcome =
+    measures.attainment == null
+      ? 'Sem ordens comparáveis para medir o ritmo.'
+      : 'Nas ordens comparáveis, a produção atingiu ' +
+        fmt(measures.attainment, '%') +
+        ' da meta de ritmo. ' +
+        (measures.coverage == null
+          ? 'Cobertura indisponível.'
+          : 'Essas ordens representam ' + fmt(measures.coverage, '%') + ' do peso produzido.');
   const [metric, setMetric] = useState('Ritmo');
   const [error, setError] = useState('');
   const period = date(span.startDate) + ' a ' + date(span.endDate) + (span.partial ? ' · parcial' : '');
   const cards = [
     ['Produção', fmt(d.kg, ' kg')],
-    ['Meta no tempo comparável', fmt(d.expected, ' kg')],
-    ['Real com meta válida e tempo confirmado', fmt(d.covered, ' kg')],
+    ['Meta no tempo comparável', fmt(d.expected || null, ' kg')],
+    ['Real com meta válida e tempo confirmado', fmt(d.expected ? d.covered : null, ' kg')],
     ['Perdas', fmt(d.waste, ' kg')],
-    ['Perda por tonelada', fmt(d.kg > 0 ? (1000 * d.waste) / d.kg : null, ' kg/t')],
+    ['Perda por tonelada', fmt(measures.lossPerTon, ' kg/t')],
     ['Parada não planejada', fmt(d.minutes, ' min')],
   ];
-  const costs = ['Custo por kg perdido', 'Custo por hora parada', 'Margem por kg abaixo da meta'].map(
-    (label, i) => {
-      const value = Number(cost[i].replace(',', '.'));
-      const base = [d.waste, d.minutes / 60, d.shortfall][i];
-      return {
-        label,
-        total:
-          value > 0 && Number.isFinite(value)
-            ? (value * base).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
-            : 'Sem valor informado',
-      };
-    },
-  );
   const trend = useMemo(() => {
     let history = series;
     if (series.length === 2) {
@@ -108,8 +124,10 @@ export function Management101(props: Props) {
           ['Indicador', 'Resultado'],
           [
             ...cards,
-            ['Déficit bruto por OP', fmt(d.shortfall, ' kg')],
-            ...costs.map((c) => [c.label + ' (estimativa)', c.total]),
+            ['Déficit bruto por OP', fmt(measures.below, ' kg')],
+            ['Ritmo', outcome],
+            ['Comparação', priorLabel],
+            ...changes,
           ],
         ],
         [
@@ -151,9 +169,7 @@ export function Management101(props: Props) {
         [
           ['Critérios'],
           [
-            [
-              'Custos independentes. Não somar. Déficit = soma das diferenças positivas entre meta e produção de cada OP comparável.',
-            ],
+            ['Déficit = soma das diferenças positivas entre meta e produção de cada OP comparável.'],
             [
               'IEO = desempenho x aproveitamento x qualidade. Traço indica dado indisponível. O contexto do turno deve ser confirmado.',
             ],
@@ -200,6 +216,7 @@ export function Management101(props: Props) {
             Baixar relatório em PDF
           </button>
         </div>
+        <p className="rounded-xl bg-teal-50 text-teal-950 p-3 font-semibold">{outcome}</p>
         {error && <p role="alert">{error}</p>}
         <div className="grid grid-cols-2 lg:grid-cols-3 gap-3">
           {cards.map(([title, value]) => (
@@ -210,32 +227,27 @@ export function Management101(props: Props) {
           ))}
         </div>
         <p>
-          Déficit bruto de <b>{fmt(d.shortfall, ' kg')}</b> nas OPs abaixo da meta, sem compensar ordens acima do
-          previsto. Base de tempo apontado. {d.missingWeight ? 'Há registros sem peso. Totais parciais.' : ''}
+          Déficit bruto de <b>{fmt(measures.below, ' kg')}</b> nas OPs abaixo da meta, sem compensar ordens acima
+          do previsto. Base de tempo apontado. {d.missingWeight ? 'Há registros sem peso. Totais parciais.' : ''}
         </p>
-        <details>
-          <summary className="font-semibold cursor-pointer">Custos e margem · simulação em reais</summary>
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-3 mt-3">
-            {costs.map(({ label, total }, i) => (
-              <label key={label} className="grid grid-cols-1 gap-1">
-                {label}
-                <input
-                  className={field}
-                  inputMode="decimal"
-                  placeholder="R$"
-                  value={cost[i]}
-                  onChange={(e) => setCost(cost.map((v, j) => (i === j ? e.target.value : v)))}
-                />
-                <b>{total}</b>
-              </label>
-            ))}
-          </div>
-          <p className="text-xs mt-2">
-            Multiplicamos cada valor pelos kg perdidos, horas paradas ou kg de déficit, respectivamente. Não some
-            as parcelas. Podem se sobrepor. {d.unclassified} parada(s) sem classificação fora do custo. Valores
-            informados apenas nesta simulação.
+        <div className="border-t pt-3 space-y-2">
+          <h4 className="font-bold">O que mudou na 101?</h4>
+          <p className="text-xs">{priorLabel}</p>
+          {changes.length > 0 && (
+            <div className="grid gap-2 sm:grid-cols-3">
+              {changes.map(([name, value]) => (
+                <div key={name} className="border rounded-lg p-3">
+                  <p>{name}</p>
+                  <b>{value}</b>
+                </div>
+              ))}
+            </div>
+          )}
+          <p className="text-xs">
+            Menos kg/t indica redução da perda proporcional. Os minutos são totais e podem variar com os dias de
+            operação. {d.unclassified} parada(s) sem classificação ficaram fora da soma.
           </p>
-        </details>
+        </div>
       </section>
       <section className={box}>
         <h3 className="font-bold text-lg">Evolução comparada</h3>

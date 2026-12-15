@@ -125,3 +125,13 @@ export function executive101(
     missingWeight: events.some((e) => e.net_weight_kg == null) || losses.some((l) => l.weight_kg == null),
   };
 }
+
+export function operatingIndicators(d: ReturnType<typeof executive101>) {
+  const hasWeight = !d.missingWeight && d.kg > 0;
+  return {
+    attainment: d.expected > 0 ? (100 * d.covered) / d.expected : null,
+    coverage: hasWeight ? (100 * d.covered) / d.kg : null,
+    lossPerTon: hasWeight ? (1000 * d.waste) / d.kg : null,
+    below: d.expected > 0 ? d.shortfall : null,
+  };
+}

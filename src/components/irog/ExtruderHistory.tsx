@@ -73,9 +73,13 @@ export default function ExtruderHistory({ catalog, admin = false }: { catalog: C
   return (
     <div className="space-y-4 text-slate-800">
       <section className="bg-white border border-slate-200 rounded-xl p-5">
-        <h2 className="font-bold text-xl text-navy-900">Extrusora 101 · Evolução dos operadores</h2>
+        <h2 className="font-bold text-xl text-navy-900">Extrusora 101 · Desempenho da operação</h2>
         <p className="text-xs text-slate-600 mt-1">
           Apontamentos da API Iniflex. O dia de produção fecha às 06h de São Paulo. Semanas de segunda a domingo.
+        </p>
+        <p className="mt-3 text-sm">
+          Escolha um nome para ver a evolução individual ou <b>Todos</b> para acompanhar os resultados da máquina.
+          Os indicadores vêm dos apontamentos do Iniflex.
         </p>
         <div className="flex flex-wrap gap-4 items-end mt-4 text-xs">
           <label>
@@ -222,6 +226,8 @@ export function HistoryResults({
       </p>
     );
   const { shared, focus } = action101(detail, span.partial);
+  const { ieo, delta } = compare101(series, index, [name])[0];
+  const s = detail.summary;
   const { samples, signals } = recurringSignals(rows.slice(0, index + 1));
   const losses = opportunities(detail).losses;
   const unidentified = reviewLosses101(source, series[index]);
@@ -294,6 +300,36 @@ export function HistoryResults({
           partial: span.partial,
         }}
       >
+        <section className="rounded-xl p-4 bg-teal-50 text-teal-950 space-y-2 break-inside-avoid">
+          <h3 className="text-lg font-bold">Seu resultado na Extrusora 101</h3>
+          <p>
+            {ieo == null
+              ? 'Sua eficiência está pendente de conferência.'
+              : (span.partial ? 'Sua eficiência parcial foi de ' : 'Sua eficiência foi de ') +
+                number(ieo, '%') +
+                '.'}{' '}
+            {delta != null &&
+              (delta === 0
+                ? 'O índice ficou estável.'
+                : (delta > 0 ? 'Subiu ' : 'Caiu ') +
+                  number(Math.abs(delta), ' pontos percentuais em relação ao período anterior.'))}
+          </p>
+          <p>
+            Você produziu <b>{number(s.producedKg, ' kg')}</b> em{' '}
+            {number(s.workedMinutes / 60, ' horas apontadas')}. Ritmo médio de{' '}
+            <b>{number(s.kgPerHour, ' kg/h')}</b>.{' '}
+            {s.standardCoveragePercent === 100 && s.targetKgPerHour != null && (
+              <>Meta média das ordens · {number(s.targetKgPerHour, ' kg/h')}.</>
+            )}
+          </p>
+          <p>
+            <b>Próximo passo</b> · {focus[2]}
+          </p>
+          <p className="text-xs">
+            Este resultado mede o trabalho na máquina no período selecionado. Considere o produto, as paradas e as
+            condições do turno na conversa com a liderança.
+          </p>
+        </section>
         {chart}
         {unidentified.length > 0 && (
           <p className="rounded-lg bg-amber-50 text-amber-950 p-3 text-sm">

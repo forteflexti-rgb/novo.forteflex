@@ -66,3 +66,6 @@ Iniciar no intervalo mais recente com produção, manter nomes sem apontamento e
 
 ## Gestão 101
 Janela móvel comparada com janela anterior de igual duração. IEO pendente para apontamentos fora da vigência de turnos específicos. Pendências de perda por dia trabalhado. Grupos por ID do produto com metas ponderadas. Déficit bruto por ordem sem compensação. Parcelas de custos separadas e locais. Histórico restrito a admin ativo. Aprovação explícita, transacional e registrada, sem substituir vínculo existente. Para desativar escrita revogar EXECUTE de authenticated na função manage_101 e reverter interface, preservando o histórico.
+
+## Escopo operacional
+A diretoria acompanha atingimento e cobertura da meta, perda por tonelada e variação de paradas na extrusora 101. Comparar apenas períodos completos com produção anterior. O piloto não representa a fábrica inteira. Removida simulação financeira da 101.

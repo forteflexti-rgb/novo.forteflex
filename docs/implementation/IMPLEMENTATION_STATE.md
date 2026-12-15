@@ -109,3 +109,6 @@ A opção Todos mostra os operadores no mesmo intervalo e abre a ficha individua
 
 ## Painel executivo e gestão da 101
 Operador Todos abre resultado executivo, curvas de ritmo, IEO e kg/t, produto, diagnóstico, custos simulados, download de PDF e conferência. Administrador registra planos, avaliações, classificação e aprovação individual. Migração gestao_101 aplicada. Conferência de privilégios em produção sem lançamentos. Testados 132 casos, TypeScript, build, Chromium com API simulada e PDF, transação PostgreSQL isolada de aprovação, plano, restrição e rollback.
+
+## Acompanhamento operacional da 101
+Resumo individual com evolução e próxima ação. Painel Todos e PDF usam indicadores operacionais automáticos, sem entrada de custos. Testes 132, TypeScript, build e Chromium com dados simulados, PDF e larguras 360 e 1280.
