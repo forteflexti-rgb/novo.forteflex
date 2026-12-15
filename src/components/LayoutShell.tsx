@@ -1,3 +1,4 @@
+import { CalculationHelp } from './CalculationHelp';
 import React, { useState } from 'react';
 import {
   BarChart3,
@@ -367,7 +368,7 @@ export function LayoutShell({ activeRoute, onNavigate, children }: LayoutShellPr
         </header>
 
         <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-[1440px] w-full mx-auto">
-          {children}
+          <CalculationHelp route={activeRoute} title={meta.title}><div className="mt-3">{children}</div></CalculationHelp>
         </main>
       </div>
     </div>

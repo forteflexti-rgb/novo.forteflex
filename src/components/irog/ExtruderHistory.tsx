@@ -1,3 +1,4 @@
+import { OperatorCalculation } from '../CalculationHelp';
 import React, { useState, useEffect, useMemo } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { loadExtruderHistory } from '../../lib/irog/supabaseApi';
@@ -227,6 +228,7 @@ export function HistoryResults({
   );
   return (
     <>
+      <OperatorCalculation detail={detail} title={name + ' · Extrusora 101 · ' + label(span)} />
       <div className="rounded-xl bg-white p-4 border border-slate-200 flex flex-wrap justify-between gap-3 items-center text-sm">
         <span>Máquina 101 · {label(span)} · IROG da máquina, todas as fontes válidas</span>
         <button disabled={!metric} className="font-bold text-blue-700" onClick={() => setMemory(true)}>

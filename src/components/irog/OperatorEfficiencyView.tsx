@@ -1,3 +1,4 @@
+import { OperatorCalculation } from '../CalculationHelp';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { AlertCircle, ChevronRight, Info, Loader2, RefreshCw, UserCheck, X } from 'lucide-react';
@@ -322,6 +323,7 @@ const OperatorDetailPanel = React.forwardRef<HTMLDivElement, { detail: OperatorD
   const rateMax = Math.max(10, Math.ceil((Math.max(s.kgPerHour ?? 0, s.avgKgPerShiftHour ?? 0, s.targetKgPerHour ?? 0) * 1.25) / 10) * 10);
   return (
     <div ref={ref} className="bg-white border border-slate-200 rounded-xl p-5 space-y-6 scroll-mt-4">
+      <OperatorCalculation detail={detail} title={s.name} />
       {/* Cabeçalho da ficha */}
       <div className="flex items-start justify-between gap-4">
         <div>

@@ -91,3 +91,6 @@ Sobre b467390, ficha imprimível com prioridade de acompanhamento e recorrência
 
 ## Conferência das ordens da 101
 Sobre 2b6468d, a ficha impressa mostra cobertura das comparações por grupo de OP. A tabela permite filtrar pendências e abrir as causas. Passaram 126 testes, TypeScript, build e Chromium com dados simulados nas três escalas e em duas larguras. Conferência real pendente.
+
+## Ajuda dos cálculos
+Botão Como é calculado? nas 35 rotas internas, incluindo TV. A ficha de operador e a evolução da 101 exibem números do resumo selecionado. As demais explicações trazem regras e exemplos. Testes do componente em Chromium para 35 rotas, três escalas da 101 com dados simulados, 126 testes automatizados, TypeScript e build.

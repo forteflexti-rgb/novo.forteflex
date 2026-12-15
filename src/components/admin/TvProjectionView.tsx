@@ -1,3 +1,4 @@
+import { CalculationHelp } from '../CalculationHelp';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ResponsiveContainer,
@@ -217,6 +218,7 @@ export function TvProjectionView({ catalog, onExit }: TvProjectionViewProps) {
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
+          <CalculationHelp route="admin-tv" title="Modo TV" />
           <select
             aria-label="Filtrar setor na TV"
             value={sectorId}

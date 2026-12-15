@@ -48,3 +48,6 @@ Quando a OP possui várias operações na 101, a ficha e o cálculo individual d
 
 ## Comparação por OP na 101
 Preservar os minutos alocados, omitindo o ritmo e a diferença da ordem quando houver rateio igual estimado ou peso total zerado. Registros sem número ficam em um único grupo pendente. O filtro é local e não altera o IEO.
+
+## Explicação por página
+Mapa obrigatório por AppRoute, janela nativa com fechamento por Escape e botão. Os valores das fichas usam o resumo existente, sem nova leitura do banco e sem recalcular índices a partir de números arredondados. Telas administrativas explicam a origem dos dados.
