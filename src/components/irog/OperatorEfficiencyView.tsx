@@ -249,7 +249,7 @@ export function OperatorEfficiencyView({ catalog, initialOperator, initialMachin
               <div className="h-24 flex items-center justify-center rounded-lg bg-slate-50 text-xs text-slate-500 text-center px-4">
                 {ranking.length === 0
                   ? 'Nenhum apontamento com operador no período.'
-                  : 'Sem perdas por operador no período (dados da planilha) — o índice começa em nov/2026. Veja abaixo os operadores sem índice.'}
+                  : 'Índice indisponível. Abra uma ficha abaixo e confira as pendências de perdas, turnos e metas.'}
               </div>
             ) : (
               <ol className="divide-y divide-slate-100">
@@ -300,7 +300,7 @@ export function OperatorEfficiencyView({ catalog, initialOperator, initialMachin
                     </button>
                   </React.Fragment>
                 ))}
-                <span> — {withoutIndex.some((r) => r.qualityPercent === null) ? 'sem perda por operador (planilha) ou ' : ''}sem turno com 60 min apontados.</span>
+                <span> — Abra a ficha para conferir turnos, metas e perdas atribuídas ao operador.</span>
               </div>
             )}
           </div>

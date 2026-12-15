@@ -51,3 +51,6 @@ Preservar os minutos alocados, omitindo o ritmo e a diferença da ordem quando h
 
 ## Explicação por página
 Mapa obrigatório por AppRoute, janela nativa com fechamento por Escape e botão. Os valores das fichas usam o resumo existente, sem nova leitura do banco e sem recalcular índices a partir de números arredondados. Telas administrativas explicam a origem dos dados.
+
+## Perdas sem vínculo na 101
+A qualidade e o IEO individual ficam indisponíveis se o operador trabalhou na 101 em dia com perda da API sem peso ou com peso positivo sem operador confirmado nos apontamentos daquele dia. Preservar os dias conferidos, peso e minutos. A autoria do lançamento não comprova operação da máquina.

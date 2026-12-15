@@ -94,3 +94,6 @@ Sobre 2b6468d, a ficha impressa mostra cobertura das comparações por grupo de 
 
 ## Ajuda dos cálculos
 Botão Como é calculado? nas 35 rotas internas, incluindo TV. A ficha de operador e a evolução da 101 exibem números do resumo selecionado. As demais explicações trazem regras e exemplos. Testes do componente em Chromium para 35 rotas, três escalas da 101 com dados simulados, 126 testes automatizados, TypeScript e build.
+
+## Conferência da 101 com dados da API
+Consulta somente leitura de 01 a 14/12/2026. Produção e soma dos minutos individuais sem sobreposição conferidas com SQL independente e reprodução anonimizada. Qualidade individual não validável nos dias com perda sem vínculo. Testes automatizados (127), TypeScript, build e simulação Chromium com perda sem operador.

@@ -179,6 +179,7 @@ export function HistoryResults({
   const { shared, focus } = action101(detail, span.partial);
   const { samples, signals } = recurringSignals(rows.slice(0, index + 1));
   const losses = opportunities(detail).losses;
+  const unidentified = series[index].losses.filter(l => !l.machine_operator_name?.trim());
   const lossTotal = losses.reduce((n, [, kg]) => n + kg, 0);
   const chart = (
     <div className="space-y-2">
@@ -249,6 +250,9 @@ export function HistoryResults({
         }}
       >
         {chart}
+        {unidentified.length > 0 && <p className="rounded-lg bg-amber-50 text-amber-950 p-3 text-sm">
+          <b>Perdas sem operador identificado na 101</b> · {unidentified.length} registro(s) · {number(unidentified.reduce((s,l)=>s+Number(l.weight_kg??0),0),' kg')} com peso informado. Total da máquina no período, sem atribuição individual. Confira o vínculo no Iniflex antes de avaliar a qualidade.
+        </p>}
         <section className="rounded-lg border p-3 text-sm break-inside-avoid">
           <h3 className="font-bold">Conferência das ordens</h3>
           <p>

@@ -345,3 +345,18 @@ test('101 exclui rateio igual estimado da comparação e explica pendências',()
  assert.equal(invalid.rate,null);
  assert.match(invalid.checks.join(' '),/zerado.*horários/);
 });
+
+test('101 não exibe qualidade perfeita com perda sem vínculo e preserva dias conferidos',()=>{
+ const base={resource_id:'res-101',source:'iniflex_api',operator_name:'A',net_weight_kg:100,order_id:'o'};
+ const events=['2026-12-01','2026-12-02'].map(d=>({...base,id:d,production_date:d,started_at:iso(d+'T06:00:00'),ended_at:iso(d+'T07:00:00')}));
+ const data={standards:[],shifts:[],products:[],resources:RESOURCES,lossReasons:[],operatorShifts:SCHED,orders:[{id:'o',order_number:'1'}],orderOperations:[{resource_id:'res-101',order_number:'1',planned_weight_kg:100,planned_minutes:60}]} as any;
+ const read=(name:string|null)=>analyzeOperators(events as any,[{...base,id:'l',production_date:'2026-12-02',weight_kg:10,machine_operator_name:name}] as any,data).detail('A')!;
+ for(const n of [null,'B',' ']){
+  const d=read(n);
+  assert.equal(d.summary.qualityPercent,null);
+  assert.equal(d.summary.efficiencyIndexPercent,null);
+  assert.deepEqual(d.daily.map(x=>x.qualityPercent),[100,null]);
+  assert.equal(d.summary.producedKg,200);
+ }
+ assert.equal(read('A').summary.qualityPercent,95);
+});

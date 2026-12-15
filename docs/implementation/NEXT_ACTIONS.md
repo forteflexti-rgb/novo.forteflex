@@ -27,3 +27,5 @@ Piloto restrito à extrusora 101. Validar dias fechados, OPs simultâneas e turn
 - Validar na 101 uma OP exclusiva e duas simultâneas no Iniflex. Conferir horários, produtos, quilos, rateio e tempo previsto com a liderança.
 
 - Na ficha da 101, conferir com o Iniflex um turno compartilhado fechado e uma OP com mais de uma operação. Comparar os minutos atribuídos e a cobertura de metas antes de usar o resultado na avaliação.
+
+- Conferir com a origem Iniflex os vínculos de perdas da 101 em dezembro antes de homologar qualidade e IEO. Não distribuir por estimativa.

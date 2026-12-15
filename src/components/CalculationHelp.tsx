@@ -29,7 +29,7 @@ const operator: Guide = [
   ],
   [
     'Qualidade do operador',
-    '(Kg da API − perdas atribuídas) ÷ kg da API × 100, com mínimo de zero. Inclui processo, manutenção e preparação (setup). A parada do turno, por si só, não identifica o responsável.',
+    '(Kg da API − perdas atribuídas) ÷ kg da API × 100, com mínimo de zero. Inclui processo, manutenção e preparação (setup). Na 101, perdas sem peso ou sem vínculo confirmado no dia deixam a qualidade e o IEO pendentes para quem trabalhou nesse dia. A parada do turno, por si só, não identifica o responsável.',
   ],
   ...rhythm,
   [
