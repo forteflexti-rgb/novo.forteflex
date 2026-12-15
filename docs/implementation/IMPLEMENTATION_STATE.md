@@ -106,3 +106,6 @@ Alerta antigo do catálogo opcional separado do estado dos apontamentos. Rotina 
 
 ## Comparativo da 101
 A opção Todos mostra os operadores no mesmo intervalo e abre a ficha individual pelo nome. Passaram 130 testes, TypeScript, build e simulação em Chromium nas três escalas em 360 e 1280 px.
+
+## Painel executivo e gestão da 101
+Operador Todos abre resultado executivo, curvas de ritmo, IEO e kg/t, produto, diagnóstico, custos simulados, download de PDF e conferência. Administrador registra planos, avaliações, classificação e aprovação individual. Migração gestao_101 aplicada. Conferência de privilégios em produção sem lançamentos. Testados 132 casos, TypeScript, build, Chromium com API simulada e PDF, transação PostgreSQL isolada de aprovação, plano, restrição e rollback.

@@ -155,7 +155,7 @@ function Workspace() {
             />
           )}
 
-          {irog && safeRoute === 'irog-history101' && <ExtruderHistory key={user.id} catalog={catalog} />}
+          {irog && safeRoute === 'irog-history101' && <ExtruderHistory admin={user.role === 'admin'} key={user.id} catalog={catalog} />}
           {irog && safeRoute === 'irog-operators' && <OperatorEfficiencyView catalog={catalog} />}
 
           {irog && safeRoute === 'irog-efficiency' && <ProductionEfficiencyView catalog={catalog} />}

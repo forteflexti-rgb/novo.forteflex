@@ -88,6 +88,14 @@ const loss: Guide = [
 ];
 const guides: Record<AppRoute, Guide> = {
   'irog-history101': [
+    [
+      'Painel executivo · Todos',
+      'Para cada OP comparável, multiplicamos a meta em kg/h pelas horas atribuídas. O déficit soma apenas diferenças positivas entre o previsto e o produzido. Perdas por tonelada = kg perdidos × 1.000 ÷ kg produzidos. Custos e margem são simulações independentes.',
+    ],
+    [
+      'Mesmo produto',
+      'Somamos o peso e os minutos atribuídos ao mesmo produto por pessoa. Meta ponderada = kg × 60 ÷ soma dos minutos padrão. Atingimento = minutos padrão ÷ minutos atribuídos × 100. A recomendação destaca a maior diferença em minutos entre produtos abaixo da meta.',
+    ],
     ...operator,
     [
       'Evolução e recorrência',
@@ -336,7 +344,9 @@ export function OperatorCalculation({
   return (
     <CalculationValues>
       <h3 className="font-bold">{title}</h3>
-      {detail.issues?.length ? <p className="font-semibold">Conferir antes de avaliar · {detail.issues.join(" · ")}</p> : null}
+      {detail.issues?.length ? (
+        <p className="font-semibold">Conferir antes de avaliar · {detail.issues.join(' · ')}</p>
+      ) : null}
       <p>
         Ritmo · {number(detail.summary.producedKg, ' kg')} ÷ ({number(detail.summary.workedMinutes, ' min')} ÷ 60)
         ≈ {number(detail.summary.kgPerHour, ' kg/h')}

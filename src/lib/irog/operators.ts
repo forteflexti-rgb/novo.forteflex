@@ -388,6 +388,9 @@ export function analyzeOperators(
   /** Janela contada para o operador; `src` = de onde vêm os intervalos dela (GLOBAL_SRC ou id da máquina). */
   type Counted = Window & { worked: number; src: string };
   const counted = new Map<string, Counted[]>();
+  const missingSchedule101 = (a: Analyzed) => a.events.some(e =>
+    resourceCode.get(e.resource_id)?.trim()==='101' && scheduled.has(e.resource_id) && !data.operatorShifts?.some(w=>
+      w.resource_id===e.resource_id && w.valid_from<=e.production_date && (!w.valid_to||w.valid_to>=e.production_date)));
   const summaryOf = (a: Analyzed): OperatorRankingRow => {
     const lo = a.iv.length ? Math.min(...a.iv.map((x) => x[0])) : 0;
     const hi = a.iv.length ? Math.max(...a.iv.map((x) => x[1])) : 0;
@@ -422,7 +425,7 @@ export function analyzeOperators(
     const kgWithMeta = a.events.filter((e) => e.stdMinutes !== null).reduce((s, e) => s + Number(e.net_weight_kg ?? 0), 0);
     const targetKgPerHour = allKg && ideal > 0 ? r1(kgWithMeta / (ideal / 60)) : null;
     const performance = perfMinutes > 0 ? ideal / perfMinutes : null;
-    const utilization = shiftMinutes > 0 ? minutes / shiftMinutes : null;
+    const utilization = shiftMinutes > 0 && !missingSchedule101(a) ? minutes / shiftMinutes : null;
     // Qualidade sobre a parte do período em que a perda tem operador (API); aplicada ao índice
     const quality = a.apiKg > 0 && !pendingDays(a).size ? Math.max(0, (a.apiKg - lossKg) / a.apiKg) : null;
     return {
@@ -644,6 +647,7 @@ export function analyzeOperators(
     const resourceIds = [...new Set(a.events.map(e => e.resource_id))];
     const shiftStops = resourceIds.length === 1 ? shiftContext(data.downtime ?? [], resourceIds[0], ws) : [];
     const issues: string[] = [];
+    if (missingSchedule101(a)) issues.push('Há produção fora da vigência dos turnos da 101');
     if (unresolved.size) issues.push('Qualidade e IEO pendentes em ' + unresolved.size + ' dia(s) com perda sem peso ou sem vínculo confirmado na 101');
     const missing = a.events.filter(e => e.stdMinutes === null).length;
     if (missing) issues.push(missing + ' apontamento(s) sem meta válida');
@@ -651,7 +655,7 @@ export function analyzeOperators(
     if (a.events.some(e => e.startMs === null || e.endMs === null || e.endMs <= e.startMs)) issues.push('horário incompleto');
     if (a.events.some(e => e.source !== 'iniflex_api')) issues.push('produção fora da API');
     if (a.events.some(e => !e.kgBasis)) issues.push('turnos específicos da máquina não confirmados');
-    if (losses.some(l => resourceIds.includes(l.resource_id) && (!l.machine_operator_name?.trim() ||
+    if (losses.some(l => resourceCode.get(l.resource_id)?.trim() !== '101' && resourceIds.includes(l.resource_id) && (!l.machine_operator_name?.trim() ||
       (l.machine_operator_name.trim() === name && l.weight_kg == null)))) issues.push('perdas sem operador ou peso na máquina');
     const operatorIds = [...new Set(a.events.flatMap(e => e.operator_id ? [e.operator_id] : []))];
     if (operatorIds.length > 1) issues.push('mais de um cadastro para o mesmo nome');

@@ -63,3 +63,6 @@ Manter falha do catálogo em aviso separado após 24 horas somente se produção
 
 ## Comparativo de operadores
 Iniciar no intervalo mais recente com produção, manter nomes sem apontamento explícitos e ordenar alfabeticamente. A variação em pontos percentuais exige períodos completos consecutivos e comparáveis. Omitir índice pendente e separar nomes com mais de um cadastro.
+
+## Gestão 101
+Janela móvel comparada com janela anterior de igual duração. IEO pendente para apontamentos fora da vigência de turnos específicos. Pendências de perda por dia trabalhado. Grupos por ID do produto com metas ponderadas. Déficit bruto por ordem sem compensação. Parcelas de custos separadas e locais. Histórico restrito a admin ativo. Aprovação explícita, transacional e registrada, sem substituir vínculo existente. Para desativar escrita revogar EXECUTE de authenticated na função manage_101 e reverter interface, preservando o histórico.

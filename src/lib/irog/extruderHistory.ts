@@ -4,7 +4,7 @@ import { analyzeOperators } from './operators';
 import { allocateConcurrentMinutes } from './engine';
 import { opRateKgPerHour } from './extrusion';
 
-export type Scale = 'dia' | 'semana' | 'mês';
+export type Scale = 'dia' | 'semana' | 'mês' | '30' | '60' | '90';
 export type Slice = { startDate: string; endDate: string; partial: boolean };
 const DAY = 86400000;
 const iso = (n: number) => new Date(n).toISOString().slice(0, 10);
@@ -14,6 +14,12 @@ export function lastClosed(now = Date.now()) {
 export function periods(end: string, scale: Scale): Slice[] {
   let cursor = Date.parse(end);
   if (!Number.isFinite(cursor) || iso(cursor) !== end) return [];
+  if (+scale > 0)
+    return [1, 0].map((i) => ({
+      startDate: iso(cursor - ((i + 1) * Number(scale) - 1) * DAY),
+      endDate: iso(cursor - i * Number(scale) * DAY),
+      partial: false,
+    }));
   const ranges: Slice[] = [];
   const count = scale === 'dia' ? 14 : scale === 'semana' ? 8 : 6;
   for (let i = 0; i < count; i++) {

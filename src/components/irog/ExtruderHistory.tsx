@@ -1,3 +1,4 @@
+import { Management101 } from './Management101';
 import { OperatorCalculation } from '../CalculationHelp';
 import React, { useState, useEffect, useMemo } from 'react';
 import { RefreshCw } from 'lucide-react';
@@ -26,7 +27,7 @@ const label = (span: Slice) =>
   span.startDate === span.endDate ? fmt(span.startDate) : fmt(span.startDate) + ' – ' + fmt(span.endDate);
 const field = 'block rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm mt-1 text-slate-900 max-w-full';
 
-export default function ExtruderHistory({ catalog }: { catalog: CatalogData }) {
+export default function ExtruderHistory({ catalog, admin = false }: { catalog: CatalogData; admin?: boolean }) {
   const id = only101(catalog.machines);
   const [scale, setScale] = useState<Scale>('semana');
   const [end, setEnd] = useState(() => lastClosed());
@@ -83,6 +84,11 @@ export default function ExtruderHistory({ catalog }: { catalog: CatalogData }) {
               <option value="dia">14 dias</option>
               <option value="semana">8 semanas</option>
               <option value="mês">6 meses</option>
+              {['30', '60', '90'].map((n) => (
+                <option key={n} value={n}>
+                  Últimos {n} dias
+                </option>
+              ))}
             </select>
           </label>
           <label>
@@ -131,13 +137,24 @@ export default function ExtruderHistory({ catalog }: { catalog: CatalogData }) {
       ) : !names.length ? (
         <p>Nenhum operador identificado na API para as datas escolhidas.</p>
       ) : name === '__all__' ? (
-        <Comparison
-          series={series}
-          names={names}
-          index={index}
-          onSelect={(i) => setSelection({ key, index: i })}
-          onOpen={setName}
-        />
+        <>
+          <Comparison
+            series={series}
+            names={names}
+            index={index}
+            onSelect={(i) => setSelection({ key, index: i })}
+            onOpen={setName}
+          />
+          <Management101
+            key={key + ':' + index}
+            source={source}
+            series={series}
+            index={index}
+            names={names}
+            admin={admin}
+            refresh={() => setRefresh((x) => x + 1)}
+          />
+        </>
       ) : names.includes(name) ? (
         <HistoryResults
           initialIndex={index}
@@ -148,7 +165,7 @@ export default function ExtruderHistory({ catalog }: { catalog: CatalogData }) {
           id={id}
         />
       ) : (
-        <p>Selecione um operador para ver as datas com apontamentos.</p>
+        <p>Selecione Todos para o painel executivo ou um operador para abrir a ficha.</p>
       )}
     </div>
   );

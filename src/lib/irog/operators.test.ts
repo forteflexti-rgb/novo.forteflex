@@ -383,3 +383,30 @@ test('comparativo 101 usa o mesmo período, respeita ausência, pendências e ca
  assert.equal(read(period(70,false,['sem meta']))[0].ieo,null);
  assert.equal(read(period(70,false,[],'2'))[0].summary,null);
 });
+
+import { executive101 } from './management101';
+test('janela móvel termina no dia escolhido e não sobrepõe a anterior',()=>{
+ for(const k of ['30','60','90'] as const){
+ const [a,b]=periods('2026-12-14',k);
+ assert.equal((Date.parse(b.endDate)-Date.parse(b.startDate))/86400000+1,Number(k));
+ assert.equal(Date.parse(b.startDate)-Date.parse(a.endDate),86400000);
+ }
+});
+test('painel compara o mesmo produto, preserva déficit e restringe perda à data correta',()=>{
+ const base={source:'iniflex_api',resource_id:'res-101',product_id:'p',order_id:'o',unit:'kg'};
+ const events=['A','B'].map((operator_name,i)=>{
+ const production_date='2026-12-0'+(i+1);
+ return {...base,id:operator_name,production_date,operator_name,net_weight_kg:i?110:80,quantity:i?110:80,started_at:iso(production_date+'T06:00:00'),ended_at:iso(production_date+'T07:00:00')};
+ });
+ const stop={resource_id:'res-101',source:'iniflex_api',status:'closed',reason_id:'x',started_at:iso('2026-12-01T09:00:00'),ended_at:iso('2026-12-01T10:00:00')};
+ const data={events,losses:[{...base,id:'l',production_date:'2026-12-02',weight_kg:10}],standards:[],shifts:[],products:[{id:'p',name:'Produto'}],resources:RESOURCES,lossReasons:[],operatorShifts:SCHED,orders:[{id:'o',order_number:'1'}],orderOperations:[{resource_id:'res-101',order_number:'1',planned_weight_kg:100,planned_minutes:60}],downtime:[stop,{...stop,started_at:iso('2026-12-01T09:30:00')}],downtimeReasons:[{id:'x',is_planned:false}]} as any;
+ const periods=series101(data,[{startDate:'2026-12-01',endDate:'2026-12-02',partial:false}]);
+ const d=executive101(data,periods,0,['A','B']);
+ assert.equal(d.minutes,60);
+ assert.equal(d.expected,200);
+ assert.equal(d.shortfall,20);
+ assert.equal(d.items[0].people,2);
+ assert.equal(d.items[0].attainment,80);
+ assert.notEqual(d.rows[0].ieo,null);
+ assert.equal(d.rows[1].ieo,null);
+});
