@@ -1,3 +1,4 @@
+import { previewText, previewNote } from '../../lib/irog/preview';
 import React, { useEffect, useMemo, useState } from 'react';
 import { LineChart, Line, ResponsiveContainer, XAxis, YAxis, Tooltip, Legend } from 'recharts';
 import { compare101, series101, reviewLosses101, only101 } from '../../lib/irog/extruderHistory';
@@ -155,13 +156,14 @@ export function Management101(props: Props) {
           ],
         ],
         [
-          ['Operador', 'Kg', 'Kg/h', 'Meta kg/h', 'IEO', 'Variação', 'Pendências'],
+          ['Operador', 'Kg', 'Kg/h', 'Meta kg/h', 'Qualidade', 'IEO', 'Variação', 'Pendências'],
           d.rows.map((r) => [
             r.name,
             fmt(r.summary?.producedKg),
             fmt(r.summary?.kgPerHour),
             fmt(r.summary?.targetKgPerHour),
-            fmt(r.ieo, '%'),
+            r.summary?.qualityPercent == null ? previewText(r.summary,'qualityPercent') : fmt(r.summary.qualityPercent,'%'),
+            r.ieo == null ? previewText(r.summary,'efficiencyIndexPercent') : fmt(r.ieo, '%'),
             fmt(r.delta, ' p.p.'),
             r.issues.join(', ') || (!r.summary ? 'Sem apontamento' : '-'),
           ]),
@@ -194,6 +196,7 @@ export function Management101(props: Props) {
         [
           ['Critérios'],
           [
+            [previewNote],
             ['Déficit = soma das diferenças positivas entre meta e produção de cada OP comparável.'],
             [
               'IEO = desempenho x aproveitamento x qualidade. Traço indica dado indisponível. O contexto do turno deve ser confirmado.',

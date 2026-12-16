@@ -1,3 +1,4 @@
+import { previewText } from '../../lib/irog/preview';
 import React, { useEffect, useMemo, useState } from 'react';
 import { FileSpreadsheet, FileText, Download } from 'lucide-react';
 import { api } from '../../lib/api';
@@ -262,8 +263,8 @@ export function AdminReportsView({ catalog }: AdminReportsViewProps) {
             Math.round(o.producedKg),
             o.performancePercent === null ? '—' : fmtPct(o.performancePercent),
             o.utilizationPercent === null ? '—' : fmtPct(o.utilizationPercent),
-            o.qualityPercent === null ? '—' : fmtPct(o.qualityPercent),
-            o.efficiencyIndexPercent === null ? '—' : fmtPct(o.efficiencyIndexPercent),
+            o.qualityPercent === null ? previewText(o,'qualityPercent') : fmtPct(o.qualityPercent),
+            o.efficiencyIndexPercent === null ? previewText(o,'efficiencyIndexPercent') : fmtPct(o.efficiencyIndexPercent),
           ]),
         };
       case 'r13_by_product_op': {

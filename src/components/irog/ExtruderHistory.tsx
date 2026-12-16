@@ -1,3 +1,4 @@
+import { previewText, previewNote } from '../../lib/irog/preview';
 import { Management101 } from './Management101';
 import { OperatorCalculation } from '../CalculationHelp';
 import React, { useState, useEffect, useMemo } from 'react';
@@ -268,7 +269,7 @@ export function HistoryResults({
               <span className="hidden sm:block flex-1 h-2 bg-slate-100 rounded-full overflow-hidden">
                 <span className="block h-full bg-teal-600" style={{ width: ((ieo ?? 0) / max) * 100 + '%' }} />
               </span>
-              {ieo == null ? (d ? 'Conferir' : 'Sem dados') : number(ieo, '%')}
+              {ieo == null ? (d ? previewText(s,'efficiencyIndexPercent') : 'Sem dados') : number(ieo, '%')}
             </span>
             <span>{number(s?.kgPerHour)}</span>
             <span>{number(d?.issues?.length ? null : loss, '%')}</span>
@@ -285,7 +286,7 @@ export function HistoryResults({
     <>
       <OperatorCalculation detail={detail} title={name + ' · Extrusora 101 · ' + label(span)} />
       <div className="rounded-xl bg-white p-4 border border-slate-200 flex flex-wrap justify-between gap-3 items-center text-sm">
-        <span>Máquina 101 · {label(span)} · IROG da máquina, todas as fontes válidas</span>
+        <span>Máquina 101 · {label(span)} · IROG da máquina · API Iniflex</span>
         <button disabled={!metric} className="font-bold text-blue-700" onClick={() => setMemory(true)}>
           IROG {number(metric?.irogPercent, '%')} {metric?.incompleteCount ? '· parcial' : ''} · Ver cálculo
         </button>
@@ -307,7 +308,7 @@ export function HistoryResults({
           <h3 className="text-lg font-bold">Seu resultado na Extrusora 101</h3>
           <p>
             {ieo == null
-              ? 'Sua eficiência está pendente de conferência.'
+              ? s.preview?.efficiencyIndexPercent != null ? 'Sua eficiência estimada é ' + previewText(s,'efficiencyIndexPercent') + '.' : 'Sua eficiência está pendente de conferência.'
               : (span.partial ? 'Sua eficiência parcial foi de ' : 'Sua eficiência foi de ') +
                 number(ieo, '%') +
                 '.'}{' '}
@@ -730,7 +731,7 @@ function Comparison({
                 ) : (
                   <>
                     <td className="p-3 font-bold min-w-28">
-                      {ieo == null ? 'Pendente' : number(ieo, '%')}
+                      {ieo == null ? previewText(s,'efficiencyIndexPercent') : number(ieo, '%')}
                       {ieo != null && (
                         <div className="mt-1 rounded bg-slate-100 h-1.5">
                           <div
@@ -755,7 +756,7 @@ function Comparison({
                       number(s.targetKgPerHour),
                       number(s.performancePercent, '%'),
                       number(s.utilizationPercent, '%'),
-                      number(s.qualityPercent, '%'),
+                      s.qualityPercent == null ? previewText(s,'qualityPercent') : number(s.qualityPercent, '%'),
                       number(s.lossKg),
                     ].map((v, i) => (
                       <td key={i} className="p-3">
@@ -770,7 +771,7 @@ function Comparison({
         </table>
       </div>
       <p className="text-xs text-slate-600">
-        O traço indica dado indisponível. As perdas sem vínculo ficam fora dos totais individuais. Produtos, metas
+        {previewNote} O traço indica dado indisponível. Produtos, metas
         e tempo de turno podem variar entre operadores.
       </p>
       {rows.some((r) => r.issues.length > 0) && (

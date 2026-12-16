@@ -161,9 +161,10 @@ export interface OperatorRankingRow {
   standardCoveragePercent: number;
   /** null quando as perdas do período não têm operador (planilha de outubro). */
   lossKg: number | null;
-  /** Perda de setup (fora da qualidade do IEO; mostrada à parte). */
+  /** Perda de setup incluída na qualidade e exibida separadamente. */
   setupLossKg?: number | null;
   qualityPercent: number | null;
+  preview?: {qualityPercent: number; efficiencyIndexPercent: number | null; days: number};
   /** Índice de Eficiência do Operador = Desempenho × Aproveitamento × Qualidade. */
   efficiencyIndexPercent: number | null;
 }

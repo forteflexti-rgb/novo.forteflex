@@ -1,3 +1,4 @@
+import { previewText } from '../lib/irog/preview';
 import React, { createContext, useContext, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Calculator, X } from 'lucide-react';
@@ -29,7 +30,7 @@ const operator: Guide = [
   ],
   [
     'Qualidade do operador',
-    '(Kg da API − perdas atribuídas) ÷ kg da API × 100, com mínimo de zero. Inclui processo, manutenção e preparação (setup). Na 101, perdas sem peso ou sem vínculo confirmado no dia deixam a qualidade e o IEO pendentes para quem trabalhou nesse dia. A parada do turno, por si só, não identifica o responsável.',
+    '(Kg da API − perdas atribuídas) ÷ kg da API × 100, com mínimo de zero. Inclui processo, manutenção e preparação (setup). Na 101, perdas sem peso ou sem vínculo confirmado no dia permitem uma prévia com as perdas vinculadas, se houver base suficiente. A prévia pode cair após a conferência. A parada do turno, por si só, não identifica o responsável.',
   ],
   ...rhythm,
   [
@@ -356,7 +357,7 @@ export function OperatorCalculation({
       </p>
       <p>
         IEO · {number(detail.summary.performancePercent, '%')} × {number(detail.summary.utilizationPercent, '%')} ×{' '}
-        {number(detail.summary.qualityPercent, '%')} ≈ <b>{number(detail.summary.efficiencyIndexPercent, '%')}</b>
+        {detail.summary.preview ? previewText(detail.summary,'qualityPercent') : number(detail.summary.qualityPercent, '%')} ≈ <b>{detail.summary.preview ? previewText(detail.summary,'efficiencyIndexPercent') : number(detail.summary.efficiencyIndexPercent, '%')}</b>
       </p>
       <p className="text-xs">
         Valores exibidos arredondados. O cálculo usa a precisão original. O traço indica dado indisponível.

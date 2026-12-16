@@ -1,3 +1,4 @@
+import { previewText, previewNote } from '../../lib/irog/preview';
 import { OperatorCalculation } from '../CalculationHelp';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
@@ -155,7 +156,10 @@ export function OperatorEfficiencyView({ catalog, initialOperator, initialMachin
 
   const ranking = result?.ranking ?? [];
   const withIndex = ranking.filter((r) => r.efficiencyIndexPercent !== null);
-  const withoutIndex = ranking.filter((r) => r.efficiencyIndexPercent === null);
+  const previews = ranking.filter((r) => r.preview).sort((a,b) => a.name.localeCompare(b.name,'pt-BR'));
+  const withoutIndex = ranking.filter((r) => r.efficiencyIndexPercent === null && !r.preview);
+  const fallback = withIndex.length ? undefined : result?.teamPreview;
+  const teamRate = result?.teamAvgKgPerShiftHour ?? fallback?.rate;
   const maxIdx = Math.max(100, ...withIndex.map((r) => r.efficiencyIndexPercent ?? 0));
 
   return (
@@ -211,28 +215,43 @@ export function OperatorEfficiencyView({ catalog, initialOperator, initialMachin
         </div>
       ) : result ? (
         <>
+          {fallback && <p className="text-sm font-semibold text-amber-900">Prévia da equipe · {fallback.count} de {ranking.length} operadores com dados suficientes</p>}
           {/* Cartões da equipe */}
           <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
             <Card
-              label="IEO da equipe"
-              value={fmtPct(result.teamIndexPercent)}
-              sub={`${withIndex.length} operadores · ${result.totalShifts} turnos`}
+              label={fallback ? 'IEO da equipe · Parcial' : 'IEO da equipe'}
+              value={fmtPct(result.teamIndexPercent ?? fallback?.efficiencyIndexPercent ?? null)}
+              sub={fallback ? `${fallback.count} operadores · perdas em conferência` : `${withIndex.length} operadores · ${result.totalShifts} turnos`}
             />
-            <Card label="Desempenho" value={fmtPct(result.teamPerformancePercent)} sub="ritmo contra a meta dos itens" />
-            <Card label="Aproveitamento do turno" value={fmtPct(result.teamUtilizationPercent)} sub="horas apontadas ÷ horas de turno" />
-            <Card label="Qualidade" value={fmtPct(result.teamQualityPercent)} sub="kg sem perda ÷ kg produzido" />
+            <Card label="Desempenho" value={fmtPct(result.teamPerformancePercent ?? fallback?.performance ?? null)} sub="ritmo contra a meta dos itens" />
+            <Card label="Aproveitamento do turno" value={fmtPct(result.teamUtilizationPercent ?? fallback?.utilization ?? null)} sub="horas apontadas ÷ horas de turno" />
+            <Card label={fallback ? "Qualidade · Parcial" : "Qualidade"} value={fmtPct(result.teamQualityPercent ?? fallback?.qualityPercent ?? null)} sub="kg sem perda ÷ kg produzido" />
             <Card
               label="Média real kg/h"
-              value={result.teamAvgKgPerShiftHour == null ? '—' : `${fmt1(result.teamAvgKgPerShiftHour)} kg/h`}
+              value={teamRate == null ? '—' : `${fmt1(teamRate)} kg/h`}
               sub="kg produzido ÷ horas de turno"
             />
           </div>
 
+          {previews.length > 0 && (
+            <section className="space-y-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
+              <h3 className="font-bold">Resultados parciais · perdas em conferência</h3>
+              {!fallback && result.teamPreview && <p>Prévia da equipe · {result.teamPreview.count} de {ranking.length} operadores com base calculável · IEO <b>{fmtPct(result.teamPreview.efficiencyIndexPercent)}</b> · Qualidade <b>{fmtPct(result.teamPreview.qualityPercent)}</b></p>}
+              <p className="text-xs">{previewNote} {!fallback && 'Os cartões acima usam apenas operadores com IEO confirmado.'}</p>
+              {previews.map(r => (
+                <button type="button" key={r.name} onClick={() => setSelected(r.name)} className="grid w-full gap-1 rounded-lg border border-amber-200 bg-white px-3 py-2 text-left hover:bg-amber-100 sm:grid-cols-3">
+                  <b>{titleCase(r.name)}</b>
+                  <span>IEO · {previewText(r,'efficiencyIndexPercent')}</span>
+                  <span>Qualidade · {previewText(r,'qualityPercent')}</span>
+                </button>
+              ))}
+            </section>
+          )}
           {/* Ranking */}
           <div className="bg-white border border-slate-200 rounded-xl p-5">
             <div className="mb-4 flex flex-col sm:flex-row sm:items-end justify-between gap-2">
               <div>
-                <h3 className="text-sm font-display font-bold text-[#0f2544]">Ranking por Índice de Eficiência</h3>
+                <h3 className="text-sm font-display font-bold text-[#0f2544]">Ranking por IEO confirmado</h3>
                 <p className="text-xs text-slate-500">
                   Clique no operador para ver sua evolução na máquina. <span className="px-1 rounded bg-amber-100 text-amber-900">▼</span> marca o fator mais
                   baixo para investigação.
@@ -249,7 +268,7 @@ export function OperatorEfficiencyView({ catalog, initialOperator, initialMachin
               <div className="h-24 flex items-center justify-center rounded-lg bg-slate-50 text-xs text-slate-500 text-center px-4">
                 {ranking.length === 0
                   ? 'Nenhum apontamento com operador no período.'
-                  : 'Índice indisponível. Abra uma ficha abaixo e confira as pendências de perdas, turnos e metas.'}
+                  : 'Sem IEO confirmado para o ranking no período.'}
               </div>
             ) : (
               <ol className="divide-y divide-slate-100">
@@ -342,10 +361,10 @@ const OperatorDetailPanel = React.forwardRef<HTMLDivElement, { detail: OperatorD
       {/* Índice e fatores */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6 gap-3">
         <Gauge
-          label="Índice de Eficiência (IEO)"
-          value={s.efficiencyIndexPercent}
+          label={s.preview?.efficiencyIndexPercent != null ? "IEO · Parcial" : "Índice de Eficiência (IEO)"}
+          value={s.efficiencyIndexPercent ?? s.preview?.efficiencyIndexPercent ?? null}
           max={100}
-          display={fmtPct(s.efficiencyIndexPercent)}
+          display={fmtPct(s.efficiencyIndexPercent ?? s.preview?.efficiencyIndexPercent ?? null)}
           sub={`${fmt0(s.standardMinutes)} min-meta em ${fmt0(s.shiftMinutes)} min de turno`}
           strong
           size="lg"
@@ -353,10 +372,10 @@ const OperatorDetailPanel = React.forwardRef<HTMLDivElement, { detail: OperatorD
         {FACTORS.map((f) => (
           <div key={f.key} className={`rounded-xl ${weak === f.key ? 'ring-2 ring-amber-400' : ''}`}>
             <Gauge
-              label={weak === f.key ? `${f.label} ▼ conferir` : f.label}
-              value={s[f.key]}
+              label={f.key === 'qualityPercent' && s.preview ? 'Qualidade · Parcial' : weak === f.key ? `${f.label} ▼ conferir` : f.label}
+              value={f.key === 'qualityPercent' && s.preview ? s.preview.qualityPercent : s[f.key]}
               max={100}
-              display={fmtPct(s[f.key])}
+              display={fmtPct(f.key === 'qualityPercent' && s.preview ? s.preview.qualityPercent : s[f.key])}
               sub={
                 f.key === 'performancePercent'
                   ? `${fmt0(s.standardMinutes)} min-meta ÷ ${fmt0(s.workedMinutes)} min apontados`
@@ -402,6 +421,7 @@ const OperatorDetailPanel = React.forwardRef<HTMLDivElement, { detail: OperatorD
                 <YAxis unit="%" width={44} tick={{ fontSize: 11, fill: '#64748b' }} domain={[0, (max: number) => Math.max(100, Math.ceil(max / 25) * 25)]} />
                 <Tooltip formatter={(v: any) => (v === null || v === undefined ? '—' : `${Number(v).toFixed(1)}%`)} labelFormatter={(l: any) => fmtDay(String(l))} />
                 <Legend wrapperStyle={{ fontSize: 11 }} />
+                {s.preview && <Line dataKey="previewIEO" name="IEO parcial" stroke="#b45309" strokeWidth={0} dot={{ r: 4, fill: '#b45309' }} connectNulls={false} isAnimationActive={false} />}
                 <Line type="monotone" dataKey="efficiencyIndexPercent" name="Índice" stroke="#0f2544" strokeWidth={2.5} dot={{ r: 2 }} connectNulls={false} isAnimationActive={false} />
                 <Line type="monotone" dataKey="performancePercent" name="Desempenho" stroke="#3b82f6" strokeWidth={1.2} dot={false} connectNulls={false} isAnimationActive={false} />
                 <Line type="monotone" dataKey="utilizationPercent" name="Aproveitamento" stroke="#f59e0b" strokeWidth={1.2} dot={false} connectNulls={false} isAnimationActive={false} />

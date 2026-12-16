@@ -293,7 +293,7 @@ export function IrogFactoryDashboard({ catalog, onOpenTvMode, onDrilldown, onOpe
           </div>
           <div className="flex flex-wrap items-center gap-2.5">
             <button type="button" onClick={onOpenPerformance} className="rounded-lg bg-blue-700 px-3 py-2 text-xs font-semibold text-white hover:bg-blue-800">Desempenho por máquina</button>
-            <button type="button" onClick={onOpenOperators} className="rounded-lg bg-blue-50 px-3 py-2 text-xs font-semibold text-blue-900 hover:bg-blue-100">{operators.length ? `IEO calculado · ${ready} de ${operators.length} na lista` : 'Eficiência dos operadores'}</button>
+            <button type="button" onClick={onOpenOperators} className="rounded-lg bg-blue-50 px-3 py-2 text-xs font-semibold text-blue-900 hover:bg-blue-100">{operators.length ? `IEO confirmado · ${ready} de ${operators.length} na lista` : 'Eficiência dos operadores'}</button>
             {factory && (
               <button
                 type="button"
@@ -996,7 +996,7 @@ function OperatorRankingCard({ rows, onOpen }: { rows: OperatorRankingRow[]; onO
     <div className="lg:col-span-2 bg-white border border-slate-200 rounded-xl p-5">
       <div className="mb-3 flex items-start justify-between gap-3">
         <div>
-          <h3 className="text-sm font-display font-bold text-[#0f2544]">10. Índice de Eficiência do Operador — Top 5</h3>
+          <h3 className="text-sm font-display font-bold text-[#0f2544]">10. IEO confirmado — Top 5</h3>
           <p className="text-xs text-slate-500">Produção contra a meta de cada item × aproveitamento do turno × qualidade</p>
         </div>
         {onOpen && (
@@ -1007,7 +1007,7 @@ function OperatorRankingCard({ rows, onOpen }: { rows: OperatorRankingRow[]; onO
       </div>
       {top.length === 0 ? (
         <div className="h-24 flex items-center justify-center rounded-lg bg-slate-50 text-xs text-slate-500">
-          {rows.length === 0 ? 'Nenhum apontamento com operador no período.' : 'Índice disponível a partir de nov/2026 (perda por operador).'}
+          {rows.length === 0 ? 'Nenhum apontamento com operador no período.' : 'Sem IEO confirmado. Abra a lista de operadores para consultar as prévias e pendências.'}
         </div>
       ) : (
         <ol className="space-y-2.5">

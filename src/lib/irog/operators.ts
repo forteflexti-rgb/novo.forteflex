@@ -135,6 +135,7 @@ export interface OperatorDailyRow {
   performancePercent: number | null;
   utilizationPercent: number | null;
   qualityPercent: number | null;
+  previewIEO?: number | null;
   efficiencyIndexPercent: number | null;
 }
 
@@ -167,6 +168,7 @@ export interface OperatorDetail {
 export interface OperatorEfficiencyResult {
   ranking: OperatorRankingRow[];
   /** IEO da equipe = Σ(minutos-meta × qualidade) ÷ Σ horas de turno, só de quem tem índice. */
+  teamPreview?: {qualityPercent:number|null; efficiencyIndexPercent:number|null; count:number; performance:number|null; utilization:number|null; rate:number|null};
   teamIndexPercent: number | null;
   teamPerformancePercent: number | null;
   teamUtilizationPercent: number | null;
@@ -341,6 +343,8 @@ export function analyzeOperators(
   for (const l of losses) {
     const a = l.machine_operator_name ? ops.get(l.machine_operator_name.trim()) : undefined;
     if (!a) continue;
+    if (resourceCode.get(l.resource_id)?.trim() === '101' &&
+        !worked101.has(JSON.stringify([l.production_date, a.name]))) continue;
     // todas contam na qualidade; o setup é separado só para ser mostrado à parte
     if (isSetupLoss(l.reason_id, data.lossReasons)) a.setupLosses.push(l);
     else a.losses.push(l);
@@ -394,6 +398,8 @@ export function analyzeOperators(
   const missingSchedule101 = (a: Analyzed) => a.events.some(e =>
     resourceCode.get(e.resource_id)?.trim()==='101' && scheduled.has(e.resource_id) && !data.operatorShifts?.some(w=>
       w.resource_id===e.resource_id && w.valid_from<=e.production_date && (!w.valid_to||w.valid_to>=e.production_date)));
+  // Não misturar a prévia com os campos usados pelo ranking e pela evolução.
+  const provisional = {kg:0,loss:0,shift:0,idealQuality:0,count:0,worked:0,standard:0};
   const summaryOf = (a: Analyzed): OperatorRankingRow => {
     const lo = a.iv.length ? Math.min(...a.iv.map((x) => x[0])) : 0;
     const hi = a.iv.length ? Math.max(...a.iv.map((x) => x[1])) : 0;
@@ -430,7 +436,26 @@ export function analyzeOperators(
     const performance = perfMinutes > 0 ? ideal / perfMinutes : null;
     const utilization = shiftMinutes > 0 && !missingSchedule101(a) ? minutes / shiftMinutes : null;
     // Qualidade sobre a parte do período em que a perda tem operador (API); aplicada ao índice
-    const quality = a.apiKg > 0 && !pendingDays(a).size ? Math.max(0, (a.apiKg - lossKg) / a.apiKg) : null;
+    const days = pendingDays(a).size;
+    const q = a.apiKg > 0 ? Math.max(0, (a.apiKg - lossKg) / a.apiKg) : null;
+    const reliableWeight = a.events.every(e => e.source === 'iniflex_api' && e.net_weight_kg != null && Number(e.net_weight_kg) >= 0);
+    const validQuality = reliableWeight && lossKg >= 0 && lossKg <= a.apiKg &&
+      new Set(a.events.flatMap(e => e.operator_id ? [e.operator_id] : [])).size <= 1;
+    const quality = days || !validQuality ? null : q;
+    const previewQuality = days && validQuality ? pct(q) : null;
+    const complete = withStd === a.events.length && a.events.every(e => e.startMs != null && e.endMs != null && e.endMs > e.startMs);
+    const calculated = complete && q != null && performance != null && utilization != null
+      ? pct(performance * utilization * q) : null;
+    const previewIEO = previewQuality != null && a.events.every(e => e.kgBasis) ? calculated : null;
+    if (previewIEO != null && q != null) {
+      provisional.kg += a.apiKg;
+      provisional.loss += lossKg;
+      provisional.shift += shiftMinutes;
+      provisional.idealQuality += ideal * q;
+      provisional.worked += minutes;
+      provisional.standard += ideal;
+      provisional.count++;
+    }
     return {
       name: a.name,
       machines: [...new Set(a.events.map((e) => resourceCode.get(e.resource_id) ?? e.resource_id))].sort(),
@@ -448,8 +473,9 @@ export function analyzeOperators(
       standardCoveragePercent: a.events.length ? Math.round((withStd / a.events.length) * 100) : 0,
       lossKg: a.apiKg > 0 ? r1(lossKg) : null,
       setupLossKg: a.apiKg > 0 ? r1(setupLossKg) : null,
+      ...(previewQuality == null ? {} : {preview:{qualityPercent:previewQuality,efficiencyIndexPercent:previewIEO,days}}),
       qualityPercent: pct(quality),
-      efficiencyIndexPercent: performance !== null && utilization !== null && quality !== null ? pct(performance * utilization * quality) : null,
+      efficiencyIndexPercent: quality == null ? null : calculated,
     };
   };
 
@@ -631,6 +657,8 @@ export function analyzeOperators(
       return {
         date, shiftMinutes: dShift[i], workedMinutes: dWorked[i], standardMinutes: dStd[i], producedKg: dKg[i],
         lossKg: apiKg > 0 ? r1(d.loss) : null,
+        ...(summary.preview?.efficiencyIndexPercent != null && unresolved.has(date) && perf != null && util != null && apiKg > 0 && d.loss >= 0 && d.loss <= apiKg
+          ? { previewIEO: pct(perf * util * (1 - d.loss / apiKg)) } : {}),
         performancePercent: pct(perf), utilizationPercent: pct(util), qualityPercent: pct(q),
         efficiencyIndexPercent: perf !== null && util !== null && q !== null ? pct(perf * util * q) : null,
       };
@@ -651,7 +679,7 @@ export function analyzeOperators(
     const shiftStops = resourceIds.length === 1 ? shiftContext(data.downtime ?? [], resourceIds[0], ws) : [];
     const issues: string[] = [];
     if (missingSchedule101(a)) issues.push('Há produção fora da vigência dos turnos da 101');
-    if (unresolved.size) issues.push('Qualidade e IEO pendentes em ' + unresolved.size + ' dia(s) com perda sem peso ou sem vínculo confirmado na 101');
+    if (unresolved.size) issues.push('Conferir perdas em ' + unresolved.size + ' dia(s) com perda sem peso ou sem vínculo confirmado na 101');
     const missing = a.events.filter(e => e.stdMinutes === null).length;
     if (missing) issues.push(missing + ' apontamento(s) sem meta válida');
     if (a.events.some(e => e.net_weight_kg == null || Number(e.net_weight_kg) < 0)) issues.push('peso ausente ou inválido');
@@ -662,12 +690,20 @@ export function analyzeOperators(
       (l.machine_operator_name.trim() === name && l.weight_kg == null)))) issues.push('perdas sem operador ou peso na máquina');
     const operatorIds = [...new Set(a.events.flatMap(e => e.operator_id ? [e.operator_id] : []))];
     if (operatorIds.length > 1) issues.push('mais de um cadastro para o mesmo nome');
-    if (summary.efficiencyIndexPercent === null) issues.push('IEO indisponível');
+    if (summary.efficiencyIndexPercent === null && summary.preview?.efficiencyIndexPercent == null) issues.push('IEO indisponível');
     return { summary, items, operatorIds, resourceIds, shiftStops, shiftCredits: credited.get(name) ?? [], issues, itemsSpentMinutes: totalSpent, itemsSpentMinutesDisplay, shifts: shiftRows, daily, losses: lossRows };
   };
 
   return {
     ranking,
+    ...(provisional.count ? {teamPreview:{
+      count: withIndex.length + provisional.count,
+      performance: pct((tStd + provisional.standard)/(tWorked + provisional.worked)),
+      utilization: pct((tWorked + provisional.worked)/(tShift + provisional.shift)),
+      rate: r1(60 * (tKg + provisional.kg)/(tShift + provisional.shift)),
+      qualityPercent: pct(1 - (tLoss + provisional.loss) / (tKg + provisional.kg)),
+      efficiencyIndexPercent: pct((tStdQ + provisional.idealQuality) / (tShift + provisional.shift))
+    }} : {}),
     teamIndexPercent: tShift > 0 ? pct(tStdQ / tShift) : null,
     teamPerformancePercent: tWorked > 0 ? pct(tStd / tWorked) : null,
     teamUtilizationPercent: tShift > 0 ? pct(tWorked / tShift) : null,

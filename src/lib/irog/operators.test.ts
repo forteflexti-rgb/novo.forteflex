@@ -415,3 +415,39 @@ test('painel compara o mesmo produto, preserva déficit e restringe perda à dat
  assert.notEqual(d.rows[0].ieo,null);
  assert.equal(d.rows[1].ieo,null);
 });
+
+test('prévia usa só perda vinculada e não entra no IEO confirmado ou na classificação',()=>{
+ const date='2026-12-02';
+ const base={resource_id:'res-101',source:'iniflex_api',operator_name:'A',net_weight_kg:100,order_id:'o',production_date:date};
+ const events=[{...base,id:'a',started_at:iso(date+'T06:00:00'),ended_at:iso(date+'T07:00:00')}];
+ const data={standards:[],shifts:[],products:[],resources:RESOURCES,lossReasons:[],operatorShifts:SCHED,orders:[{id:'o',order_number:'1'}],orderOperations:[{resource_id:'res-101',order_number:'1',planned_weight_kg:100,planned_minutes:60}]} as any;
+ const losses=[{...base,id:'l',weight_kg:10,machine_operator_name:'A'},{...base,id:'m',weight_kg:30,machine_operator_name:null}];
+ const read=()=>analyzeOperators(events as any,losses as any,data);
+ const r=read(),d=r.detail('A')!;
+ assert.equal(d.summary.lossKg,10);
+ assert.equal(d.summary.qualityPercent,null);
+ assert.equal(d.summary.efficiencyIndexPercent,null);
+ assert.equal(d.summary.preview?.qualityPercent,90);
+ assert.equal(d.summary.preview?.efficiencyIndexPercent,10.78);
+ assert.equal(d.daily[0].previewIEO,10.78);
+ assert.equal(r.teamIndexPercent,null);
+ assert.equal(r.teamPreview?.qualityPercent,90);
+ assert.equal(r.teamPreview?.efficiencyIndexPercent,10.78);
+ losses[1].machine_operator_name='A';
+ const resolved=read();
+ assert.equal(resolved.ranking[0].qualityPercent,60);
+ assert.equal(resolved.ranking[0].preview,undefined);
+ assert.equal(resolved.teamPreview,undefined);
+});
+
+test('qualidade parcial continua disponível sem meta, mas IEO exige tempo e produção válida',()=>{
+ const day='2026-12-02';
+ const event={resource_id:'res-101',source:'iniflex_api',operator_name:'A',production_date:day,id:'a',started_at:iso(day+'T06:00:00'),ended_at:iso(day+'T07:00:00'),net_weight_kg:100};
+ const data={standards:[],shifts:[],products:[],resources:RESOURCES,lossReasons:[],operatorShifts:SCHED,orders:[],orderOperations:[]} as any;
+ const read=()=>analyzeOperators([event] as any,[{...event,id:'x',weight_kg:12,machine_operator_name:null}] as any,data).ranking[0];
+ assert.equal(read().preview?.qualityPercent,100);
+ assert.equal(read().preview?.efficiencyIndexPercent,null);
+ event.net_weight_kg=0;
+ assert.equal(read().preview,undefined);
+ assert.equal(read().qualityPercent,null);
+});

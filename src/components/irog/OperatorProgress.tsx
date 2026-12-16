@@ -1,3 +1,4 @@
+import { previewText, previewNote } from '../../lib/irog/preview';
 import React, { useEffect, useState } from 'react';
 import { Printer } from 'lucide-react';
 import { api } from '../../lib/api';
@@ -203,14 +204,15 @@ export function OperatorProgress({
                   <th className="text-left py-2 font-medium">
                     {label} <span className="text-xs text-slate-500">({unit})</span>
                   </th>
-                  <td>{num(a)}</td>
-                  <td className="font-semibold">{num(b)}</td>
+                  <td>{prior?.preview && (key==='qualityPercent' || key==='efficiencyIndexPercent') ? previewText(prior,key) : num(a)}</td>
+                  <td className="font-semibold">{s.preview && (key==='qualityPercent' || key==='efficiencyIndexPercent') ? previewText(s,key) : num(b)}</td>
                   <td>{d === null ? '—' : (d > 0 ? '+' : '') + num(d) + (unit === '%' ? ' p.p.' : '')}</td>
                 </tr>
               );
             })}
           </tbody>
         </table>
+        {(s.preview || prior?.preview) && <p className="rounded-lg bg-amber-50 p-3 text-xs text-amber-950">{previewNote}</p>}
         {children}
         <h5 className="font-bold text-base">Pontos para a conversa com o operador</h5>
         <div className="grid gap-3 lg:grid-cols-3 text-xs leading-relaxed">
