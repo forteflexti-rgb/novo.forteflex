@@ -74,6 +74,7 @@ export const DataStatusBar: React.FC<Props> = ({ startDate, endDate, loadedAt, o
   const stops = recent.filter(r => r.command === 'EXP_AP_PARADA_V1');
   const emptyStops = stops.length > 0 && stops.every(r => r.fetched_count === 0) &&
     recent.some(r => r.command === 'EXP_AP_PRODUCAO_V1' && Number(r.fetched_count) > 0);
+  const count = Number(emptyStops) + Number(!!s.optionalWarning) + s.activeFailures.length;
   return (
     <div className={`rounded-lg border text-xs ${h.cls}`}>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 px-3 py-2">
@@ -105,7 +106,7 @@ export const DataStatusBar: React.FC<Props> = ({ startDate, endDate, loadedAt, o
             </button>
           )}
           <button aria-expanded={open} onClick={() => setOpen((o) => !o)} className="inline-flex items-center gap-0.5 underline-offset-2 hover:underline">
-            {open ? 'Recolher detalhes' : 'Detalhes'}{emptyStops || s.optionalWarning || s.activeFailures.length ? ' · há avisos' : ''} <ChevronDown className={`w-3 h-3 transition-transform ${open ? 'rotate-180' : ''}`} />
+            {open ? 'Recolher detalhes' : count ? `Ver avisos da sincronização (${count})` : 'Detalhes'} <ChevronDown className={`w-3 h-3 transition-transform ${open ? 'rotate-180' : ''}`} />
           </button>
         </span>
       </div>
