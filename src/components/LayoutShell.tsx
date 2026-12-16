@@ -1,3 +1,4 @@
+import { portal } from '../lib/tickets';
 import { CalculationHelp } from './CalculationHelp';
 import React, { useState } from 'react';
 import {
@@ -110,7 +111,7 @@ const ROUTE_TITLES: Record<AppRoute, { section: string; title: string }> = {
   'mes-session': { section: 'MES Industrial', title: 'Diário de execução' },
   'production-entry': { section: 'Produção', title: 'Registro de Produção' },
   'my-records': { section: 'Produção', title: 'Meus Registros' },
-  'service-orders': { section: 'Tecnologia & Suporte', title: 'Ordens de Serviço (OS)' },
+  'service-orders': { section: 'Tecnologia & Suporte', title: 'Central de TI' },
   'admin-dashboard': { section: 'Visão Geral', title: 'Resumo da Produção' },
   'admin-records': { section: 'Operações', title: 'Todos os Registros' },
   'admin-reports': { section: 'Análises', title: 'Relatórios e Exportação' },
@@ -153,6 +154,16 @@ export function LayoutShell({ activeRoute, onNavigate, children }: LayoutShellPr
   const [search, setSearch] = useState('');
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   React.useEffect(() => setExpanded({}), [activeRoute]);
+  const [unread,setUnread]=useState(0);
+  React.useEffect(()=>{
+    setUnread(0);
+    if(!user)return;
+    let alive=true;
+    const update=()=>{if(!document.hidden)portal<{count:number}>('badge').then(v=>{if(alive)setUnread(v.count)}).catch(()=>{})};
+    update();const timer=setInterval(update,60000);
+    window.addEventListener('tickets:change',update);window.addEventListener('focus',update);
+    return ()=>{alive=false;clearInterval(timer);window.removeEventListener('tickets:change',update);window.removeEventListener('focus',update)};
+  },[user?.id]);
   if (!user) return null;
 
   const isAdmin = isAdminUser(user);
@@ -168,31 +179,34 @@ export function LayoutShell({ activeRoute, onNavigate, children }: LayoutShellPr
     };
   }
   const sections = [
-    section('Visão geral', [
-      ['irog-factory', 'Fábrica', Gauge, irog],
+    section('IROG e eficiência', [
+      ['irog-factory', 'IROG da fábrica', Gauge, irog],
+      ['irog-balance','Desempenho por máquina',BarChart3,irog],
+      ['irog-operators','Eficiência individual (IEO)',UserCheck,irog],
       ['board', 'Diretoria', Briefcase, irog],
       ['admin-dashboard', 'Resumo da produção', BarChart3, isAdmin],
+      ['irog-iniflex', 'Apontamentos Iniflex', ClipboardList, irog],
+      ['admin-records', 'Todos os registros', ClipboardList, isAdmin],
       ['irog-drilldown', 'Setores e linhas', Network, irog],
       ['admin-tv', 'Modo TV', Tv, isAdmin],
     ]),
-    section('Chão de fábrica', [
+    section('Suporte de TI', [['service-orders',isAdmin?'Fila de chamados':'Meus chamados',LifeBuoy]]),
+    section('Contingência', [
       ['mes-session', 'Diário de execução', CalendarClock],
       ['production-entry', 'Registrar produção', ClipboardPlus],
       ['downtimes', 'Apontar parada', PauseCircle],
       ['losses', 'Registrar perda', PackageX],
       ['my-records', 'Meus registros', ClipboardList, !isAdmin && ownRecords],
-      ['irog-iniflex', 'Apontamentos Iniflex', ClipboardList, irog],
-      ['admin-records', 'Todos os registros', ClipboardList, isAdmin],
     ]),
     section('Máquinas', [
-      ['irog-balance', 'Desempenho por máquina', BarChart3, irog],
+
       ['irog-resource-panel', 'Painel do turno', MonitorPlay, irog],
       ['irog-machines', 'Indicadores industriais', Factory, irog],
       ['irog-efficiency', 'Eficiência da 101', Activity, irog],
     ]),
     section('Operadores', [
       ['irog-history101', 'Evolução da 101', CalendarClock, irog],
-      ['irog-operators', 'Eficiência individual (IEO)', UserCheck, irog],
+
     ]),
     section('Qualidade e manutenção', [
       ['quality-log', 'Inspeções e lotes', ShieldCheck],
@@ -223,7 +237,7 @@ export function LayoutShell({ activeRoute, onNavigate, children }: LayoutShellPr
       ['admin-users', 'Usuários e permissões', Users, isAdmin],
       ['admin-settings', 'Configurações', SlidersHorizontal, isAdmin],
     ]),
-    section('Suporte', [['service-orders', isAdmin ? 'Ordens de serviço' : 'Chamados de TI', LifeBuoy]]),
+
   ].filter((g) => g.items.length);
   const normalize = (v: string) =>
     v
@@ -325,6 +339,7 @@ export function LayoutShell({ activeRoute, onNavigate, children }: LayoutShellPr
                 >
                   <Icon className="w-4 h-4 text-teal-300" />
                   <span>{g.title}</span>
+                  {g.title==='Suporte de TI' && unread>0 && <span className="bg-amber-300 text-slate-950 px-2 rounded-full text-xs" aria-label={unread+' chamados com novidades'}>{unread}</span>}
                   <ChevronDown
                     className={'ml-auto w-4 h-4 transition-transform ' + (open ? 'rotate-180' : '')}
                   />
@@ -357,7 +372,7 @@ export function LayoutShell({ activeRoute, onNavigate, children }: LayoutShellPr
         <div className="p-4 border-t border-teal-500/15 bg-[#082e29]/50 text-xs text-teal-100/80 space-y-1">
           <div className="font-medium text-white truncate">{user.full_name}</div>
           <div className="text-teal-300/80 truncate">
-            {isAdmin ? 'Administrador da Empresa' : 'Operador de Produção'}
+            {{admin:'Administração',ti:'Tecnologia',operator:'Operador',director:'Diretoria',sector_manager:'Gestão de setor',industrial_manager:'Gestão industrial'}[user.role]}
             {user.sector_name ? ` · ${user.sector_name}` : ''}
           </div>
         </div>

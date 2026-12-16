@@ -235,7 +235,7 @@ export function AdminRecordsView({ catalog }: AdminRecordsViewProps) {
                       </button>
                       <button
                         type="button"
-                        disabled={deletingId === r.id}
+                        hidden={r.source!=='manual'} disabled={deletingId === r.id}
                         onClick={() => handleDelete(r.id)}
                         className="p-1.5 text-slate-400 hover:text-red-600 rounded-md cursor-pointer ml-1"
                         title="Excluir registro"

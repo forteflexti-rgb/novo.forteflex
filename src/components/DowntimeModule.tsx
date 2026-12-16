@@ -41,7 +41,7 @@ export function DowntimeModule({ catalog, onCatalogUpdated }: DowntimeModuleProp
   const loadDowntimes = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await api.getDowntimes(filterMachineId ? { machineId: filterMachineId } : undefined);
+      const res = await api.getDowntimes({contingency:true,machineId:filterMachineId||undefined});
       setDowntimes(res.downtimes);
     } catch (err: any) {
       setError(err.message || 'Erro ao carregar paradas.');

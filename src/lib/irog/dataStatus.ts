@@ -148,8 +148,8 @@ export function describeSources(c: SourceCounts | null): string[] {
   if (!c) return [];
   const out: string[] = [];
   if (c.iniflexApi > 0) out.push('Iniflex — integração automática (API)');
-  if (c.iniflexReport > 0) out.push('Iniflex — relatório importado (planilha de outubro)');
-  if (c.other > 0) out.push('Lançamentos feitos no app');
+  if (c.iniflexReport > 0) out.push('Histórico de relatório excluído da API · período parcial');
+  if (c.other > 0) out.push('Contingência excluída');
   return out;
 }
 

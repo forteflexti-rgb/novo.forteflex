@@ -46,6 +46,7 @@ interface IrogFactoryDashboardProps {
   catalog: CatalogData;
   onOpenTvMode?: () => void;
   onDrilldown?: (target: { level: 'sector' | 'line' | 'machine'; id: string }) => void;
+  onOpenPerformance?: () => void;
   onOpenOperators?: () => void;
 }
 
@@ -173,11 +174,10 @@ function pendingHint(reasons: string[]): string {
   return reasons.length ? 'Dados incompletos — ver memória de cálculo' : 'Sem dados no período';
 }
 
-export function IrogFactoryDashboard({ catalog, onOpenTvMode, onDrilldown, onOpenOperators }: IrogFactoryDashboardProps) {
-  // Filtros globais (barra no topo); aqui só a opção de incluir dados demonstrativos
+export function IrogFactoryDashboard({ catalog, onOpenTvMode, onDrilldown, onOpenPerformance, onOpenOperators }: IrogFactoryDashboardProps) {
   const { filters: global } = useGlobalFilters();
-  const [includeDemo, setIncludeDemo] = useState(true);
-  const filters: DashboardFilters = useMemo(() => ({ ...scopedQueryFilters('irog-factory', global), includeDemo }), [global, includeDemo]);
+  const request = React.useRef(0);
+  const filters: DashboardFilters = useMemo(() => ({ ...scopedQueryFilters('irog-factory', global), includeDemo: false }), [global]);
   const [overview, setOverview] = useState<IrogFactoryOverview | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -186,16 +186,21 @@ export function IrogFactoryDashboard({ catalog, onOpenTvMode, onDrilldown, onOpe
   const [loadedAt, setLoadedAt] = useState<number | null>(null);
 
   const loadData = useCallback(async (activeFilters: DashboardFilters) => {
+    const seq = ++request.current;
     setLoading(true);
+    setOverview(null);
+    setLoadedAt(null);
     setError(null);
     try {
       const data = await api.getIrogOverview(activeFilters);
+      if (seq !== request.current) return;
       setOverview(data);
       setLoadedAt(Date.now());
     } catch (err: any) {
+      if (seq !== request.current) return;
       setError(err.message || 'Erro ao calcular indicadores IROG.');
     } finally {
-      setLoading(false);
+      if (seq === request.current) setLoading(false);
     }
   }, []);
 
@@ -203,9 +208,9 @@ export function IrogFactoryDashboard({ catalog, onOpenTvMode, onDrilldown, onOpe
     loadData(filters);
   }, [filters, loadData]);
 
-  const updateFilter = <K extends keyof DashboardFilters>(key: K, value: DashboardFilters[K]) => {
-    if (key === 'includeDemo') setIncludeDemo(Boolean(value));
-  };
+  const missing = (overview?.machines ?? []).filter(m => m.producedQuantity > 0 && m.balance?.loss == null).map(shortName);
+  const pending = (overview?.machines ?? []).reduce((n,m) => n + (m.balance?.pending ?? 0), 0);
+
 
   const factory = overview?.factory;
   const mc = overview?.machineCounts;
@@ -259,24 +264,10 @@ export function IrogFactoryDashboard({ catalog, onOpenTvMode, onDrilldown, onOpe
     <div className="space-y-6">
       <DataStatusBar startDate={filters.startDate} endDate={filters.endDate} loadedAt={loadedAt} onRefresh={() => loadData(filters)} />
 
-      {/* Demo Data Notice */}
-      {overview && overview.demoRecordsCount > 0 && (
-        <div className="bg-blue-50/80 border border-blue-200 rounded-xl px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-blue-900">
-          <div className="flex items-start sm:items-center gap-2.5">
-            <Info className="w-4 h-4 text-blue-600 shrink-0 mt-0.5 sm:mt-0" />
-            <span>
-              Indicadores consolidados com{' '}
-              <strong className="font-mono tabular-nums">{overview.demoRecordsCount}</strong> registros demonstrativos
-              (consolidação ponderada por tempo padrão, sem média aritmética simples).
-            </span>
-          </div>
-          <button
-            type="button"
-            onClick={() => updateFilter('includeDemo', !filters.includeDemo)}
-            className="px-3 py-1.5 rounded-lg bg-white border border-blue-200 hover:bg-blue-100 text-blue-800 font-medium whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            {filters.includeDemo ? 'Ver somente dados reais' : 'Incluir demonstrativos'}
-          </button>
+      {(missing.length > 0 || pending > 0) && (
+        <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
+          {missing.length > 0 && <p><strong>IROG e qualidade provisórios.</strong> Há produção sem peso de perdas informado em {missing.join(', ')}. Confirme no Iniflex antes de comparar as máquinas.</p>}
+          {pending > 0 && <p>Registros de perda sem operador identificado no Iniflex — {pending}. A análise individual pode estar incompleta.</p>}
         </div>
       )}
 
@@ -285,24 +276,15 @@ export function IrogFactoryDashboard({ catalog, onOpenTvMode, onDrilldown, onOpe
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
           <div>
             <h2 className="text-sm font-display font-bold text-[#0f2544]">
-              Filtros IROG ForteFlex — Visão Geral da Fábrica
+              IROG e eficiência industrial
             </h2>
             <p className="text-xs text-slate-500">
-              Acompanhe IROG, Disponibilidade, Desempenho, Qualidade e gargalos do parque fabril.
+              Produção da API do Iniflex. Apontamentos de contingência ficam fora dos indicadores.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2.5">
-            {overview && overview.demoRecordsCount > 0 && (
-              <label className="inline-flex items-center gap-2 text-xs text-slate-600 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={filters.includeDemo}
-                  onChange={(e) => updateFilter('includeDemo', e.target.checked)}
-                  className="rounded border-slate-300 text-blue-600"
-                />
-                <span>Incluir demo</span>
-              </label>
-            )}
+            <button type="button" onClick={onOpenPerformance} className="rounded-lg bg-blue-700 px-3 py-2 text-xs font-semibold text-white hover:bg-blue-800">Desempenho por máquina</button>
+            <button type="button" onClick={onOpenOperators} className="rounded-lg bg-blue-50 px-3 py-2 text-xs font-semibold text-blue-900 hover:bg-blue-100">Eficiência dos operadores</button>
             {factory && (
               <button
                 type="button"
@@ -575,7 +557,7 @@ export function IrogFactoryDashboard({ catalog, onOpenTvMode, onDrilldown, onOpe
               {fmtNum(factory.lossQuantity)} <span className="text-sm font-normal text-slate-500">kg</span>
             </div>
             <div className="mt-1 text-xs font-mono tabular-nums text-slate-500">
-              Índice: {lossPercent.toFixed(2)}%
+              {missing.length ? 'Cobertura parcial' : factory.producedQuantity > 0 ? lossPercent.toFixed(2) + '%' : 'Sem produção'}
             </div>
           </div>
 

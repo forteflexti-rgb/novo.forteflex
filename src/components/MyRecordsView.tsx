@@ -28,7 +28,7 @@ export function MyRecordsView({ catalog, onGoToEntry }: MyRecordsViewProps) {
     setLoading(true);
     setError(null);
     try {
-      const res = await api.getProductionRecords();
+      const res = await api.getProductionRecords(undefined,true);
       setRecords(res.records);
     } catch (err: any) {
       setError(err.message || 'Erro ao carregar registros.');

@@ -56,7 +56,7 @@ const FormulasView = lazy(() => import('./components/ai/FormulasView').then((m) 
 
 function Workspace() {
   const { user, loading: authLoading } = useAuth();
-  const [route, setRoute] = useState<AppRoute>('production-entry');
+  const [route, setRoute] = useState<AppRoute>('service-orders');
   const [catalog, setCatalog] = useState<CatalogData | null>(null);
   const [catalogError, setCatalogError] = useState<string | null>(null);
   const [drilldownTarget, setDrilldownTarget] = useState<{ level: 'sector' | 'line' | 'machine'; id: string } | null>(null);
@@ -74,7 +74,7 @@ function Workspace() {
 
   useEffect(() => {
     if (user) {
-      setRoute(canViewIrog(user) ? 'irog-factory' : 'production-entry');
+      setRoute(user.role==='ti'?'service-orders':canViewIrog(user)?'irog-factory':'service-orders');
       loadCatalog();
     } else {
       setCatalog(null);
@@ -111,7 +111,7 @@ function Workspace() {
       route.endsWith('-analytics')) &&
       !irog) ||
     (route.startsWith('admin-') && route !== 'admin-alerts' && !isAdmin);
-  const safeRoute: AppRoute = blocked ? 'production-entry' : route;
+  const safeRoute: AppRoute = blocked ? 'service-orders' : route;
 
   const handleDrilldown = (target: { level: 'sector' | 'line' | 'machine'; id: string }) => {
     setDrilldownTarget(target);
@@ -131,20 +131,22 @@ function Workspace() {
 
   return (
     <LayoutShell activeRoute={safeRoute} onNavigate={(r) => { setDrilldownTarget(null); setRoute(r); }}>
-      {catalogError && (
+      {catalogError && safeRoute!=='service-orders' && (
         <div className="mb-6 p-4 rounded-xl bg-red-50 border border-red-200 flex items-center gap-2.5 text-sm text-red-800">
           <AlertCircle className="w-4 h-4 text-red-600 shrink-0" />
           <span>{catalogError}</span>
         </div>
       )}
 
-      {!catalog ? (
+      {safeRoute==='service-orders' ? <ServiceOrdersView key={user.id}/> : !catalog ? (
         <div className="space-y-4">
           <div className="h-24 bg-white border border-slate-200 rounded-xl animate-pulse" />
           <div className="h-64 bg-white border border-slate-200 rounded-xl animate-pulse" />
         </div>
       ) : (
         <>
+          {['production-entry','mes-session','downtimes','losses','my-records'].includes(safeRoute) &&
+            <p className="mb-4 rounded-xl bg-amber-50 p-4 text-sm text-amber-950"><b>Contingência.</b> Use somente se necessário. A produção oficial é registrada no Iniflex. Estes lançamentos não entram no IROG nem na eficiência.</p>}
           <GlobalFilterBar route={safeRoute} catalog={catalog} />
 
           <Suspense fallback={<div className="h-64 bg-white border border-slate-200 rounded-xl animate-pulse" />}>
@@ -153,6 +155,7 @@ function Workspace() {
               catalog={catalog}
               onOpenTvMode={isAdmin ? () => setRoute('admin-tv') : undefined}
               onDrilldown={handleDrilldown}
+              onOpenPerformance={() => setRoute('irog-balance')}
               onOpenOperators={() => setRoute('irog-operators')}
             />
           )}
@@ -192,10 +195,6 @@ function Workspace() {
 
           {ai && safeRoute === 'ai-reports' && <AiReportsView catalog={catalog} />}
           {ai && safeRoute === 'ai-formulas' && <FormulasView />}
-
-          {safeRoute === 'service-orders' && (
-            <ServiceOrdersView catalog={catalog} />
-          )}
 
           {irog && safeRoute === 'irog-iniflex' && <MesIniflex key={user.id} catalog={catalog} />}
           {(safeRoute === 'quality-log' || safeRoute === 'maintenance-log') &&

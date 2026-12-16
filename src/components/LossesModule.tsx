@@ -61,7 +61,7 @@ export function LossesModule({ catalog }: LossesModuleProps) {
   const loadLosses = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await api.getLosses({ includeDemo: false });
+      const res = await api.getLosses({ includeDemo: false,contingency:true });
       setLosses(res.losses);
     } catch (err: any) {
       setError(err.message || 'Erro ao carregar perdas.');

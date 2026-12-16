@@ -38,11 +38,11 @@ function db() {
 }
 
 /** Lê todas as linhas (o Supabase devolve no máximo 1000 por consulta). */
-async function fetchAll<T = any>(table: string, select = '*', apply?: (q: any) => any): Promise<T[]> {
+async function fetchAll<T = any>(table: string, select = '*', apply?: (q: any) => any, scope:'api'|'manual'|'history'='api'): Promise<T[]> {
   const out: T[] = [];
   for (let from = 0; ; from += 1000) {
     let q = db().from(table).select(select).range(from, from + 999);
-    if (SOURCED_TABLES.has(table)) q = activeSource(q);
+    if (SOURCED_TABLES.has(table)) q = scope==='manual'?q.eq('source','manual'):scope==='history'?q.in('source',['iniflex_api','iniflex_report']):activeSource(q);
     if (apply) q = apply(q);
     if (SOURCED_TABLES.has(table)) q = q.order('id');
     const { data, error } = await q;
@@ -154,8 +154,8 @@ async function loadIrogSourceData(filters: Partial<DashboardFilters> = {}, pilot
         if (filters.startDate) q = q.gte('production_date', new Date(Date.parse(`${filters.startDate}T12:00:00Z`) - 86400000).toISOString().slice(0, 10));
         if (filters.endDate) q = q.lte('production_date', filters.endDate);
         return q;
-      }),
-      fetchAll('loss_events', 'id,resource_id,order_id,production_date,quantity,unit,weight_kg,reason_id,reason_text,source,created_at,operator_name,machine_operator_name', dateFilter),
+      },pilotId?'history':'api'),
+      fetchAll('loss_events', 'id,resource_id,order_id,production_date,quantity,unit,weight_kg,reason_id,reason_text,source,created_at,operator_name,machine_operator_name', dateFilter,pilotId?'history':'api'),
       // paradas: começa 15 dias antes, porque uma parada longa iniciada antes do período também ocupa dias dele
       fetchAll('downtime_records', 'id,resource_id,production_date,duration_minutes,reason,reason_id,status,started_at,ended_at,created_at,source', (q: any) => {
         if (pilotId) q = q.eq('resource_id', pilotId);
@@ -194,7 +194,7 @@ export async function getDataStatus(period: { startDate?: string; endDate?: stri
   let sources: SourceCounts | null = null;
   if (period.startDate && period.endDate) {
     const count = async (apply: (q: any) => any) => {
-      const q = apply(activeSource(db().from('production_events').select('id', { count: 'exact', head: true }))
+      const q = apply(db().from('production_events').select('id', { count: 'exact', head: true })
         .gte('production_date', period.startDate).lte('production_date', period.endDate));
       const { count: n, error: e } = await q;
       if (e) throw new Error(`production_events: ${e.message}`);
@@ -203,7 +203,7 @@ export async function getDataStatus(period: { startDate?: string; endDate?: stri
     const [iniflexApi, iniflexReport, other] = await Promise.all([
       count((q) => q.eq('source', 'iniflex_api')),
       count((q) => q.eq('source', 'iniflex_report')),
-      count((q) => q.or('source.is.null,source.not.in.(iniflex_api,iniflex_report)')),
+      count((q) => q.eq('source','manual')),
     ]);
     sources = { iniflexApi, iniflexReport, other };
   }
@@ -483,7 +483,7 @@ export async function getMachineCards(): Promise<{ panels: ResourcePanel[] }> {
 // ---------------------------------------------------------------------------
 // Paradas
 // ---------------------------------------------------------------------------
-export async function getDowntimes(filters?: { machineId?: string; status?: 'open' | 'closed' }): Promise<{ downtimes: DowntimeEvent[] }> {
+export async function getDowntimes(filters?: { contingency?:boolean; machineId?: string; status?: 'open' | 'closed' }): Promise<{ downtimes: DowntimeEvent[] }> {
   const rows = await fetchAll(
     'downtime_records',
     '*, resource:resources(code,name,sector_id,line_id), shift:shifts(name), reason_ref:downtime_reasons(name,category,is_planned), recorder:profiles!downtime_records_recorded_by_fkey(full_name)',
@@ -492,7 +492,7 @@ export async function getDowntimes(filters?: { machineId?: string; status?: 'ope
       if (filters?.machineId) q = q.eq('resource_id', filters.machineId);
       if (filters?.status) q = q.eq('status', filters.status);
       return q;
-    },
+    },filters?.contingency?'manual':'api',
   );
   const [sectors, lines] = await Promise.all([fetchAll('sectors', 'id,name'), fetchAll('production_lines', 'id,name')]);
   const sName = new Map(sectors.map((s: any) => [s.id, s.name]));
@@ -543,14 +543,14 @@ export async function createDowntime(payload: {
 }
 
 export async function closeDowntime(id: string, payload?: { end_at?: string; duration_minutes?: number; description?: string }) {
-  const { data: cur, error: e1 } = await db().from('downtime_records').select('started_at,description').eq('id', id).single();
+  const { data: cur, error: e1 } = await db().from('downtime_records').select('started_at,description').eq('source','manual').eq('id', id).single();
   if (e1 || !cur) throw new Error(e1?.message ?? 'Parada não encontrada.');
   const end = payload?.end_at ?? new Date().toISOString();
   const minutes = payload?.duration_minutes ?? Math.max(1, Math.round((Date.parse(end) - Date.parse(cur.started_at)) / 60000));
   const { error } = await db()
     .from('downtime_records')
     .update({ status: 'closed', ended_at: end, duration_minutes: minutes, description: payload?.description ?? cur.description })
-    .eq('id', id);
+    .eq('id', id).eq('source','manual').eq('status','open').select('id').single();
   if (error) throw new Error(error.message);
   return { closed: true, duration_minutes: minutes };
 }
@@ -565,7 +565,7 @@ function iniflexOrigin(source: string | null | undefined, report: string): strin
 // ---------------------------------------------------------------------------
 // Perdas
 // ---------------------------------------------------------------------------
-export async function getLosses(filters?: { includeDemo?: boolean }): Promise<{ losses: LossRecord[] }> {
+export async function getLosses(filters?: { contingency?:boolean; includeDemo?: boolean }): Promise<{ losses: LossRecord[] }> {
   const rows = await fetchAll(
     'loss_events',
     '*, resource:resources(code,name,sector_id,line_id), shift:shifts(name), product:products(name,sku), reason:loss_reasons(name,category), order:production_orders(order_number), recorder:profiles!loss_events_recorded_by_fkey(full_name)',
@@ -573,7 +573,7 @@ export async function getLosses(filters?: { includeDemo?: boolean }): Promise<{ 
       q = q.order('production_date', { ascending: false });
       if (filters?.includeDemo === false) q = q.neq('source', 'demo');
       return q;
-    },
+    },filters?.contingency?'manual':'api',
   );
   const [sectors, lines] = await Promise.all([fetchAll('sectors', 'id,name'), fetchAll('production_lines', 'id,name')]);
   const sName = new Map(sectors.map((s: any) => [s.id, s.name]));

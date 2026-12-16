@@ -110,7 +110,7 @@ export function buildIrogOverview(data: IrogSourceData, filters: Partial<Dashboa
   );
   const resourceIds = new Set(resources.map((r) => r.id));
   const onDemandIds = new Set(resources.filter((r) => r.schedule_mode === 'on_demand').map((r) => r.id));
-  const keep = (src: string | null | undefined) => src !== 'demo' && !src?.endsWith('_substituido');
+  const keep = (src: string | null | undefined) => src === 'iniflex_api';
 
   const sameFilters = (e: IrogSourceData['events'][number]) =>
     resourceIds.has(e.resource_id) && keep(e.source) &&

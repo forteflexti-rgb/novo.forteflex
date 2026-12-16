@@ -130,7 +130,7 @@ export default function ExtruderHistory({ catalog, admin = false }: { catalog: C
         </div>
       </section>
       {series.some(p => p.reportOnly) && <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-950">
-        Há dias cobertos por relatório Iniflex. Consulte os totais no painel geral. O histórico individual usa apenas a API e marca esses períodos como parciais.
+        Há dias cobertos por relatório Iniflex. O relatório histórico está preservado fora dos indicadores da API. O histórico individual usa apenas a API e marca esses períodos como parciais.
       </p>}
       {!valid ? (
         <p>Escolha uma data já encerrada.</p>
