@@ -98,7 +98,7 @@ interface LayoutShellProps {
 
 const ROUTE_TITLES: Record<AppRoute, { section: string; title: string }> = {
   'irog-iniflex': { section: 'MES Industrial', title: 'Apontamentos Iniflex' },
-  'mes-session': { section: 'MES Industrial', title: 'Apontamento por OP' },
+  'mes-session': { section: 'MES Industrial', title: 'Diário de execução' },
   'production-entry': { section: 'Produção', title: 'Registro de Produção' },
   'my-records': { section: 'Produção', title: 'Meus Registros' },
   'service-orders': { section: 'Tecnologia & Suporte', title: 'Ordens de Serviço (OS)' },
@@ -216,7 +216,7 @@ export function LayoutShell({ activeRoute, onNavigate, children }: LayoutShellPr
               { id: 'admin-catalog', label: 'Cadastros Industriais', icon: Settings2 },
               { id: 'admin-users', label: 'Usuários e Permissões', icon: Users },
               { id: 'admin-settings', label: 'Configurações Gerais', icon: SlidersHorizontal },
-              { id: 'mes-session', label: 'Apontamento MES · Piloto', icon: CalendarClock, isNew: true },
+              { id: 'mes-session', label: 'Diário de execução', icon: CalendarClock, isNew: true },
               { id: 'production-entry', label: 'Lançamento Manual', icon: ClipboardPlus },
               { id: 'service-orders', label: 'Ordens de Serviço (OS)', icon: LifeBuoy },
             ],
@@ -224,7 +224,7 @@ export function LayoutShell({ activeRoute, onNavigate, children }: LayoutShellPr
         : {
             title: 'Lançamentos e suporte',
             items: [
-              { id: 'mes-session', label: 'Apontamento MES · Piloto', icon: CalendarClock, isNew: true },
+              { id: 'mes-session', label: 'Diário de execução', icon: CalendarClock, isNew: true },
               { id: 'production-entry', label: 'Registrar Produção', icon: ClipboardPlus },
               ...(ownRecords ? [{ id: 'my-records' as AppRoute, label: 'Meus Registros', icon: ClipboardList }] : []),
               { id: 'service-orders', label: 'Chamados TI / Abrir OS', icon: LifeBuoy },

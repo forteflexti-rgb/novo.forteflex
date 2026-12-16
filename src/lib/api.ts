@@ -324,7 +324,7 @@ export const api = {
   closeDowntime: irogApi.closeDowntime,
   getLosses: (filters?: { includeDemo?: boolean }) => irogApi.getLosses(filters),
   createLoss: irogApi.createLoss,
-  getAlerts: (includeDemo = true) => irogApi.getAlerts(includeDemo),
+  getAlerts: (includeDemo = false) => irogApi.getAlerts(includeDemo),
   createAlertRule: irogApi.createAlertRule,
   updateAlertRule: irogApi.updateAlertRule,
   getAuditLogs: () => irogApi.getAuditLogs(),
@@ -355,7 +355,7 @@ export const api = {
           .order('id', { ascending: true })
           .range(from, from + PAGE - 1);
 
-        query = activeSource(query); // fora os dados substituídos (ver lib/sources.ts)
+        query = activeSource(query).or('is_demo.is.null,is_demo.eq.false'); // fora os dados substituídos (ver lib/sources.ts)
         if (filters?.startDate) query = query.gte('production_date', filters.startDate);
         if (filters?.endDate) query = query.lte('production_date', filters.endDate);
         if (filters?.shiftId) query = query.eq('shift_id', filters.shiftId);
@@ -925,22 +925,6 @@ export const api = {
       return { deleted: true };
     }
     return request<{ deleted: boolean }>(`/api/admin/goals/${id}`, { method: 'DELETE' });
-  },
-
-  clearDemoData: async () => {
-    if (isSupabaseConfigured && supabase) {
-      const { data, error } = await supabase.from('production_records').delete().eq('is_demo', true).select('id');
-      if (error) throw new Error(error.message);
-      return { removed: data?.length || 0 };
-    }
-    return request<{ removed: number }>('/api/admin/demo-data', { method: 'DELETE' });
-  },
-
-  restoreDemoData: async () => {
-    if (isSupabaseConfigured && supabase) {
-      return { created: 0 };
-    }
-    return request<{ created: number }>('/api/admin/demo-data', { method: 'POST' });
   },
 
   // Imports

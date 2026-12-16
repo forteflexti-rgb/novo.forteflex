@@ -60,7 +60,9 @@ export function series101(data: IrogSourceData, ranges: Slice[]) {
     const events = data.events.filter(within);
     const losses = data.losses.filter(within);
     const result = analyzeOperators(events, losses, { ...data, operatorShifts: shifts });
-    return { span, events, result, losses };
+    const reportOnly = [...data.events, ...data.losses].some(r => r.resource_id === id &&
+      r.production_date >= span.startDate && r.production_date <= span.endDate && r.source === 'iniflex_report');
+    return { span: reportOnly ? { ...span, partial: true } : span, events, result, losses, reportOnly };
   });
 }
 

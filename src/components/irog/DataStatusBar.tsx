@@ -23,7 +23,7 @@ const fmtDateTime = (iso: string | null) =>
 const fmtDay = (d?: string) => (d ? `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}` : '');
 
 const HEALTH = {
-  ok: { label: 'Dados em dia', cls: 'bg-emerald-50 border-emerald-200 text-emerald-800', Icon: CheckCircle2 },
+  ok: { label: 'Sincronização em dia', cls: 'bg-emerald-50 border-emerald-200 text-emerald-800', Icon: CheckCircle2 },
   atrasada: { label: 'Sincronização atrasada', cls: 'bg-amber-50 border-amber-200 text-amber-800', Icon: Clock },
   falha: { label: 'Falha na sincronização', cls: 'bg-red-50 border-red-200 text-red-800', Icon: XCircle },
   parada: { label: 'Sincronização parada', cls: 'bg-red-50 border-red-200 text-red-800', Icon: AlertTriangle },
@@ -69,13 +69,20 @@ export const DataStatusBar: React.FC<Props> = ({ startDate, endDate, loadedAt, o
   if (!s) return <div className="h-9 rounded-lg border border-slate-200 bg-slate-50 animate-pulse" />;
 
   const h = HEALTH[s.health];
+  const recent = (runs ?? []).filter(r => r.status === 'success' && Date.parse(r.started_at) >= now - 86400000);
+  const stops = recent.filter(r => r.command === 'EXP_AP_PARADA_V1');
+  const emptyStops = stops.length > 0 && stops.every(r => r.fetched_count === 0) &&
+    recent.some(r => r.command === 'EXP_AP_PRODUCAO_V1' && Number(r.fetched_count) > 0);
   return (
     <div className={`rounded-lg border text-xs ${h.cls}`}>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 px-3 py-2">
         <span className="inline-flex items-center gap-1.5 font-semibold">
           <h.Icon className="w-3.5 h-3.5" /> {h.label}
         </span>
-        <span title="Momento até o qual produção, perdas e paradas já chegaram do Iniflex">
+        {emptyStops && <span className="w-full bg-amber-50 text-amber-950 px-2 py-1 rounded" role="status">
+          Nas últimas 24 h, {stops.length} consulta(s) de paradas retornaram vazias apesar da produção. Confira o Iniflex antes de avaliar a disponibilidade.
+        </span>}
+        <span title="Última sincronização dos comandos industriais">
           Atualizado {formatAge(s.minutesSinceUpdate)} ({fmtDateTime(s.dataUpToDateAt)})
         </span>
         {startDate && endDate && (

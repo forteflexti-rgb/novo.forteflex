@@ -16,7 +16,7 @@ const DEFAULT_FILTERS: DashboardFilters = {
   lineId: '',
   productId: '',
   operatorId: '',
-  includeDemo: true,
+  includeDemo: false,
 };
 
 export function AdminRecordsView({ catalog }: AdminRecordsViewProps) {

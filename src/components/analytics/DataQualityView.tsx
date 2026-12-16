@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, CheckCircle2, Database, ShieldAlert } from 'lucide-react';
 import type { CatalogData } from '../../types';
-import { api } from '../../lib/api';
+import { auditPeriod } from '../../lib/irog/supabaseApi';
 import { analyzeDataQuality, type DataIssueSeverity } from '../../lib/analytics/dataQuality';
 import { useGlobalFilters } from '../../context/GlobalFiltersContext';
 import { KpiCard, SectionCard, StatusBadge } from '../ui/EnterprisePrimitives';
@@ -11,6 +11,7 @@ export function DataQualityView({ catalog }: { catalog: CatalogData }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [severityFilter, setSeverityFilter] = useState<'all' | DataIssueSeverity>('all');
+  const [coverage, setCoverage] = useState<string[]>([]);
   const [events, setEvents] = useState<any[]>([]);
   const [downtimes, setDowntimes] = useState<any[]>([]);
 
@@ -18,35 +19,31 @@ export function DataQualityView({ catalog }: { catalog: CatalogData }) {
     let active = true;
     setLoading(true);
     setError(null);
-    Promise.all([
-      api.getProductionRecords({ startDate: filters.startDate, endDate: filters.endDate, includeDemo: false }),
-      api.getDowntimes(),
-    ])
-      .then(([recs, dts]) => {
+    auditPeriod(filters.startDate, filters.endDate)
+      .then(({ events, stops, losses }) => {
         if (!active) return;
-        const mappedEvents = (recs.records ?? []).map((r: any) => ({
-          id: r.id,
-          resource_id: r.resource_id || r.line_id,
-          product_id: r.product_id,
-          production_date: r.production_date,
-          started_at: r.started_at ?? null,
-          ended_at: r.ended_at ?? null,
-          net_weight_kg: r.produced_quantity,
-          operator_name: r.operator_names || r.operator_name || null,
-          source: r.source || 'manual',
-        }));
-        const reasonMap = new Map((catalog.downtimeReasons ?? []).map((dr) => [dr.id, dr.is_planned]));
-        const mappedDowntimes = (dts.downtimes ?? []).map((d: any) => ({
-          id: d.id,
-          resource_id: d.resource_id ?? d.machine_id ?? null,
-          production_date: d.production_date ?? null,
-          duration_minutes: Number(d.duration_minutes ?? 0),
-          reason_id: d.reason_id ?? null,
-          is_planned: d.reason_id && reasonMap.has(d.reason_id) ? reasonMap.get(d.reason_id)! : null,
-          source: d.source ?? 'manual',
-        }));
-        setEvents(mappedEvents);
-        setDowntimes(mappedDowntimes);
+        const warnings: string[] = [];
+        for (const machine of catalog.machines) {
+          const rows = events.filter(e => e.resource_id === machine.id);
+          const pending = losses.filter(l => l.resource_id === machine.id && l.source === 'iniflex_api' && !l.machine_operator_name?.trim());
+          const messages: string[] = [];
+          if (rows.some(e => e.source === 'iniflex_api') && !stops.some(d =>
+              d.resource_id === machine.id && d.source === 'iniflex_api' && d.status !== 'open' && d.ended_at)) {
+            messages.push('produção sem paradas encerradas na API. Conferir a origem antes de avaliar disponibilidade');
+          }
+          if (pending.length) {
+            const weight = pending.every(l => l.weight_kg != null)
+              ? ' (' + pending.reduce((sum,l) => sum + Number(l.weight_kg), 0).toLocaleString('pt-BR', {maximumFractionDigits: 3}) + ' kg)' : '';
+            messages.push(pending.length + ' perda(s) sem operador da máquina' + weight);
+          }
+          const days = new Set(rows.filter(e => e.source === 'iniflex_report').map(e => e.production_date));
+          if (days.size) messages.push(days.size + ' dia(s) de produção provenientes de relatório Iniflex');
+          if (messages.length) warnings.push(machine.code + ' · ' + messages.join(' • '));
+        }
+        setCoverage(warnings);
+        setEvents(events);
+        const flags = new Map(catalog.downtimeReasons.map(r => [r.id, r.is_planned]));
+        setDowntimes(stops.map(d => ({ ...d, is_planned: flags.get(d.reason_id ?? '') ?? null })));
       })
       .catch((err: any) => {
         if (active) setError(err.message || 'Erro ao carregar auditoria de qualidade de dados.');
@@ -57,7 +54,7 @@ export function DataQualityView({ catalog }: { catalog: CatalogData }) {
     return () => {
       active = false;
     };
-  }, [filters.startDate, filters.endDate, catalog.downtimeReasons]);
+  }, [filters.startDate, filters.endDate, catalog.downtimeReasons, catalog.machines]);
 
   const summary = useMemo(
     () =>
@@ -95,6 +92,11 @@ export function DataQualityView({ catalog }: { catalog: CatalogData }) {
 
   return (
     <div className="space-y-6">
+      {coverage.length > 0 && <section className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950 space-y-2">
+        <h2 className="font-bold">Cobertura das fontes no período · todas as máquinas acessíveis</h2>
+        {coverage.map(row => <p key={row}>{row}</p>)}
+        <p>Estes avisos complementam a pontuação de saúde. Ausência de registro não confirma zero paradas.</p>
+      </section>}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <KpiCard
           label="Saúde dos Registros"

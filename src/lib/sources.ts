@@ -11,5 +11,5 @@ export const SOURCED_TABLES = new Set(['production_events', 'loss_events', 'down
 
 /** Filtro PostgREST: mantém origem vazia ou ativa (não substituída). */
 export function activeSource<Q extends { or: (f: string) => Q }>(q: Q): Q {
-  return q.or(`source.is.null,source.not.like.*${SUPERSEDED_SUFFIX}`);
+  return q.or(`source.is.null,and(source.neq.demo,source.not.like.*${SUPERSEDED_SUFFIX})`);
 }

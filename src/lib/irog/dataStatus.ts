@@ -7,6 +7,7 @@
  */
 
 export interface SyncRunRow {
+  fetched_count?: number | null;
   command: string | null;
   status: string; // running | success | partial | failed
   started_at: string;

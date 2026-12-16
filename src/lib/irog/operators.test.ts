@@ -206,7 +206,7 @@ test('OP 11431: 19:00–20:10 (70 min) + 20:10–06:00 (590 min = 81 no T2 + 509
   assertShiftsMatchDaily(det);
 });
 
-test('escopo do IEO: só máquinas com turnos do operador (extrusora); sem cadastro, todas', () => {
+test('escopo do IEO: só máquinas com turnos do operador (extrusora); sem cadastro, ranking indisponível', () => {
   const evs = [{ resource_id: 'res-101' }, { resource_id: 'res-501' }];
   const ls = [{ resource_id: 'res-501' }, { resource_id: 'res-101' }];
   const only101 = ieoScope(evs, ls, SCHED.filter((s) => s.resource_id === 'res-101'));
@@ -214,8 +214,9 @@ test('escopo do IEO: só máquinas com turnos do operador (extrusora); sem cadas
   assert.deepEqual(only101.losses, [{ resource_id: 'res-101' }]);
   assert.deepEqual(only101.resourceIds, ['res-101']);
   const none = ieoScope(evs, ls, []);
-  assert.equal(none.events.length, 2);
-  assert.equal(none.resourceIds, null);
+  assert.equal(none.events.length, 0);
+  assert.equal(none.losses.length, 0);
+  assert.deepEqual(none.resourceIds, []);
 });
 
 test('roundToTarget mantém a soma e respeita o alvo informado', () => {

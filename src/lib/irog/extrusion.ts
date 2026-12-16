@@ -36,15 +36,16 @@ type Schedules = NonNullable<IrogSourceData['operatorShifts']>;
 /** Meta em kg/h da OP na máquina, ou null (sem OP, sem tempo previsto ou valor incoerente). */
 export function opRateKgPerHour(ops: Ops, orderNumber: string | null | undefined, resourceId: string): number | null {
   if (!orderNumber) return null;
-  const op = ops.find((o) => o.order_number === orderNumber && o.resource_id === resourceId);
+  const matching = ops.filter(o => o.order_number === orderNumber && o.resource_id === resourceId);
+  if (matching.length !== 1) return null;
+  const op = matching[0];
   if (!op) return null;
   const kg = Number(op.planned_weight_kg);
   let min = Number(op.planned_minutes);
-  // O histórico da 101 recebe a programação original. Nunca usar o tempo realizado como meta.
+  // A extrusora 101 recebe a programação original. Nunca usar o tempo realizado como meta.
   if (min === 0 && op.source === 'iniflex_api' && op.resource_code === '101' &&
       op.setup_minutes != null && Number(op.setup_minutes) === 0 &&
-      op.scheduled_start && op.scheduled_end &&
-      ops.filter(o => o.order_number === orderNumber && o.resource_id === resourceId).length === 1) {
+      op.scheduled_start && op.scheduled_end) {
     min = (Date.parse(op.scheduled_end) - Date.parse(op.scheduled_start)) / 60000;
   }
   if (!(kg > 0) || !(min > 0)) return null;

@@ -44,6 +44,7 @@ async function fetchAll<T = any>(table: string, select = '*', apply?: (q: any) =
     let q = db().from(table).select(select).range(from, from + 999);
     if (SOURCED_TABLES.has(table)) q = activeSource(q);
     if (apply) q = apply(q);
+    if (SOURCED_TABLES.has(table)) q = q.order('id');
     const { data, error } = await q;
     if (error) throw new Error(`${table}: ${error.message}`);
     out.push(...((data ?? []) as T[]));
@@ -130,17 +131,15 @@ export async function loadIrogCatalog(names: { sectors: Map<string, string>; lin
 /** Carrega do Supabase tudo o que o cálculo do IROG usa, no período do filtro. */
 async function loadIrogSourceData(filters: Partial<DashboardFilters> = {}, pilotId?: string): Promise<IrogSourceData> {
   const dateFilter = (q: any) => {
-    if (pilotId) q = q.eq('resource_id', pilotId).order('id');
+    if (pilotId) q = q.eq('resource_id', pilotId);
     if (filters.startDate) q = q.gte('production_date', filters.startDate);
     if (filters.endDate) q = q.lte('production_date', filters.endDate);
     return q;
   };
-  // Tabelas da fase 4a (IEO da extrusora): antes da migration ser aplicada elas não existem → lista vazia.
-  const optional = <T,>(p: Promise<T[]>) => pilotId ? p : p.catch(() => [] as T[]);
   const [orders, orderOperations, operatorShifts] = await Promise.all([
-    optional(fetchAll('production_orders', 'id,order_number,customer_name')),
-    optional(fetchAll('production_order_operations', 'order_number,resource_id,resource_code,step_code,step_seq,planned_weight_kg,planned_minutes,planned_quantity,status' + (pilotId ? ',source,scheduled_start,scheduled_end,setup_minutes' : ''))),
-    optional(fetchAll('operator_shift_schedules', 'resource_id,code,start_time,end_time,break_minutes,valid_from,valid_to')),
+    fetchAll('production_orders', 'id,order_number,customer_name', q => q.order('id')),
+    fetchAll('production_order_operations', 'order_number,resource_id,resource_code,step_code,step_seq,planned_weight_kg,planned_minutes,planned_quantity,status,source,scheduled_start,scheduled_end,setup_minutes', q => q.order('id')),
+    fetchAll('operator_shift_schedules', 'resource_id,code,start_time,end_time,break_minutes,valid_from,valid_to'),
   ]);
   const [sectors, lines, shifts, products, resources, events, losses, downtime, calendars, exceptions, standards, downtimeReasons, lossReasons, goals] =
     await Promise.all([
@@ -151,7 +150,7 @@ async function loadIrogSourceData(filters: Partial<DashboardFilters> = {}, pilot
       fetchAll('resources', 'id,code,name,sector_id,line_id,active,schedule_mode'),
       // começa 1 dia antes: o 3º turno do dia anterior que passa da meia-noite ocupa o 1º dia do período
       fetchAll('production_events', 'id,resource_id,step_id,product_id,shift_id,operator_id,order_id,production_date,started_at,ended_at,worked_minutes,quantity,unit,net_weight_kg,source,operator_name', (q: any) => {
-        if (pilotId) q = q.eq('resource_id', pilotId).order('id');
+        if (pilotId) q = q.eq('resource_id', pilotId);
         if (filters.startDate) q = q.gte('production_date', new Date(Date.parse(`${filters.startDate}T12:00:00Z`) - 86400000).toISOString().slice(0, 10));
         if (filters.endDate) q = q.lte('production_date', filters.endDate);
         return q;
@@ -159,7 +158,7 @@ async function loadIrogSourceData(filters: Partial<DashboardFilters> = {}, pilot
       fetchAll('loss_events', 'id,resource_id,order_id,production_date,quantity,unit,weight_kg,reason_id,reason_text,source,created_at,operator_name,machine_operator_name', dateFilter),
       // paradas: começa 15 dias antes, porque uma parada longa iniciada antes do período também ocupa dias dele
       fetchAll('downtime_records', 'id,resource_id,production_date,duration_minutes,reason,reason_id,status,started_at,ended_at,created_at,source', (q: any) => {
-        if (pilotId) q = q.eq('resource_id', pilotId).order('id');
+        if (pilotId) q = q.eq('resource_id', pilotId);
         if (filters.startDate) q = q.gte('production_date', new Date(Date.parse(`${filters.startDate}T12:00:00Z`) - 15 * 86400000).toISOString().slice(0, 10));
         if (filters.endDate) q = q.lte('production_date', filters.endDate);
         return q;
@@ -187,7 +186,7 @@ export async function getDataStatus(period: { startDate?: string; endDate?: stri
   const since = new Date(Date.now() - 7 * 86400000).toISOString();
   const { data, error } = await db()
     .from('sync_runs')
-    .select('command,status,started_at,finished_at,inserted_count,updated_count,removed_count,error_detail')
+    .select('command,status,started_at,finished_at,fetched_count,inserted_count,updated_count,removed_count,error_detail')
     .gte('started_at', since)
     .order('started_at', { ascending: false })
     .limit(2000);
@@ -632,7 +631,7 @@ const ALERT_MAP: Record<string, { metric: string; scope_type: string; comparator
 const typeOf = (r: any) =>
   Object.entries(ALERT_MAP).find(([, v]) => v.metric === r.metric && v.scope_type === r.scope_type)?.[0] ?? `${r.metric}_${r.scope_type}`;
 
-export async function getAlerts(includeDemo = true, filters: Partial<DashboardFilters> = {}): Promise<{ rules: IrogAlertRule[]; activeAlerts: IrogActiveAlert[] }> {
+export async function getAlerts(includeDemo = false, filters: Partial<DashboardFilters> = {}): Promise<{ rules: IrogAlertRule[]; activeAlerts: IrogActiveAlert[] }> {
   const rules = await fetchAll('alert_rules', '*', (q) => q.order('created_at'));
   const mapped: IrogAlertRule[] = rules.map((r: any) => ({
     id: r.id, alert_type: typeOf(r), name: r.name, threshold_value: Number(r.threshold), comparison: r.comparator,
@@ -771,4 +770,18 @@ export async function loadExtruderHistory(id: string,startDate: string,endDate: 
   const matches = data.resources.filter(r => r.active && r.code.trim() === '101');
   if(matches.length!==1||matches[0].id!==id) throw new Error('Extrusora 101 indisponível.');
   return data;
+}
+
+
+export async function auditPeriod(start: string, end: string) {
+  const range = (q: any) => q.gte('production_date', start).lte('production_date', end);
+  const [events, stops, losses] = await Promise.all([
+    fetchAll<IrogSourceData['events'][number]>('production_events',
+      'id,resource_id,product_id,production_date,started_at,ended_at,net_weight_kg,operator_name,source', range),
+    fetchAll<IrogSourceData['downtime'][number]>('downtime_records',
+      'id,resource_id,production_date,duration_minutes,reason_id,source,status,ended_at', range),
+    fetchAll<IrogSourceData['losses'][number]>('loss_events',
+      'id,resource_id,production_date,weight_kg,machine_operator_name,source', range),
+  ]);
+  return { events, stops, losses };
 }

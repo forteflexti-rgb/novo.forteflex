@@ -1,3 +1,4 @@
+import { opRateKgPerHour as rate101 } from './extrusion';
 /**
  * Monta o painel IROG (formato IrogFactoryOverview das telas) a partir das linhas do Supabase,
  * usando o motor puro de ./engine.ts. Sem acesso a banco: recebe os dados já carregados.
@@ -108,7 +109,7 @@ export function buildIrogOverview(data: IrogSourceData, filters: Partial<Dashboa
   );
   const resourceIds = new Set(resources.map((r) => r.id));
   const onDemandIds = new Set(resources.filter((r) => r.schedule_mode === 'on_demand').map((r) => r.id));
-  const keep = (src: string | null | undefined) => filters.includeDemo !== false || src !== 'demo';
+  const keep = (src: string | null | undefined) => src !== 'demo' && !src?.endsWith('_substituido');
 
   const sameFilters = (e: IrogSourceData['events'][number]) =>
     resourceIds.has(e.resource_id) && keep(e.source) &&
@@ -188,6 +189,7 @@ export function buildIrogOverview(data: IrogSourceData, filters: Partial<Dashboa
   }
 
   // Referência do desempenho: meta da OP do Iniflex na máquina (ver ./opMeta.ts)
+  const machine101 = new Set(data.resources.filter(r => r.code.trim() === '101').map(r => r.id));
   const opMeta = buildOpMetaIndex(data.orderOperations ?? []);
   const orderNumberById = new Map((data.orders ?? []).map((o) => [o.id, o.order_number]));
 
@@ -250,7 +252,9 @@ export function buildIrogOverview(data: IrogSourceData, filters: Partial<Dashboa
         quantity: Number(e.quantity),
         unit: e.unit,
         weightKg: e.net_weight_kg === null ? null : Number(e.net_weight_kg),
-        opRateKgPerHour: opMeta.rate(e.order_id ? orderNumberById.get(e.order_id) : null, e.resource_id),
+        opRateKgPerHour: machine101.has(e.resource_id)
+          ? rate101(data.orderOperations ?? [], e.order_id ? orderNumberById.get(e.order_id) : null, e.resource_id)
+          : opMeta.rate(e.order_id ? orderNumberById.get(e.order_id) : null, e.resource_id),
         startMs: e.started_at ? Date.parse(e.started_at) : null,
         endMs: e.ended_at ? Date.parse(e.ended_at) : null,
       })),

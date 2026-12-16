@@ -117,6 +117,7 @@ export function Management101(props: Props) {
   const numbers = new Set(source.orders?.filter(o => activeOrders.has(o.id)).map(o => o.order_number));
   const operations = source.orderOperations ?? [];
   const notices = [
+    current.reportOnly ? 'Período parcial. Os totais desta ficha incluem apenas a API. Dias de relatório ficam no painel geral.' : '',
     ...operations.filter(o => o.resource_id === machineId && numbers.has(o.order_number) &&
       Number(o.planned_minutes) === 0).map(o => {
         const rate = machineId && opRateKgPerHour(operations, o.order_number, machineId);

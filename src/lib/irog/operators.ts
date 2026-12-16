@@ -229,16 +229,19 @@ interface Analyzed {
 /**
  * Escopo do IEO (decisão de 03/12/2026): por enquanto, SÓ as máquinas com turnos do operador
  * cadastrados (operator_shift_schedules) — hoje a extrusora 101. As demais máquinas ficam fora do
- * IEO até terem as regras validadas. Sem nenhum turno de operador cadastrado, vale para todas
- * (comportamento anterior). `resourceIds` = null significa "todas".
+ * IEO até terem as regras validadas. Sem cadastro, o ranking fica vazio
+ * para evitar resultados sem regra de turno.
  */
-export function ieoScope<E extends { resource_id: string }, L extends { resource_id: string }>(
+export function ieoScope<E extends { resource_id: string; source?: string }, L extends { resource_id: string; source?: string }>(
   events: E[],
   losses: L[],
   operatorShifts: IrogSourceData['operatorShifts'],
 ): { events: E[]; losses: L[]; resourceIds: string[] | null } {
   const scope = scheduledResources(operatorShifts);
-  if (scope.size === 0) return { events, losses, resourceIds: null };
+  // Os totais diários dos relatórios não comprovam atividade individual.
+  events = events.filter(e => e.source !== 'iniflex_report' && e.source !== 'demo');
+  losses = losses.filter(l => l.source !== 'iniflex_report' && l.source !== 'demo');
+  if (scope.size === 0) return { events: [], losses: [], resourceIds: [] };
   return {
     events: events.filter((e) => scope.has(e.resource_id)),
     losses: losses.filter((l) => scope.has(l.resource_id)),

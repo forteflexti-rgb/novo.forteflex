@@ -131,13 +131,7 @@ const guides: Record<AppRoute, Guide> = {
     ...rhythm,
   ],
   'irog-iniflex': [...records, ...rhythm, ...stops],
-  'mes-session': [
-    [
-      'Apontamento por ordem',
-      'Confira início, fim, quantidade e unidade da OP. O tempo decorrido é a diferença entre os horários. O peso líquido é a base dos indicadores em kg.',
-    ],
-    ...stops,
-  ],
+  'mes-session': [['Diário de execução', 'Inicie uma etapa aberta no Iniflex. Registre pausas, retomadas e encerramento da sua execução. Os horários são do servidor. O peso, a produção oficial e o encerramento da OP continuam no Iniflex.']],
   'production-entry': [
     [
       'Registro manual',
