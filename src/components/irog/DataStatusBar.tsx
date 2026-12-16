@@ -14,6 +14,7 @@ interface Props {
   endDate?: string;
   /** Quando a tela carregou os dados (ms). */
   loadedAt?: number | null;
+  stopsAlreadyReported?: boolean;
   onRefresh?: () => void;
 }
 
@@ -30,7 +31,7 @@ const HEALTH = {
   sem_dados: { label: 'Sem registro de sincronização', cls: 'bg-slate-50 border-slate-200 text-slate-700', Icon: AlertTriangle },
 } as const;
 
-export const DataStatusBar: React.FC<Props> = ({ startDate, endDate, loadedAt, onRefresh }) => {
+export const DataStatusBar: React.FC<Props> = ({ startDate, endDate, loadedAt, onRefresh, stopsAlreadyReported }) => {
   const [runs, setRuns] = useState<SyncRunRow[] | null>(null);
   const [sources, setSources] = useState<SourceCounts | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -79,9 +80,7 @@ export const DataStatusBar: React.FC<Props> = ({ startDate, endDate, loadedAt, o
         <span className="inline-flex items-center gap-1.5 font-semibold">
           <h.Icon className="w-3.5 h-3.5" /> {h.label}
         </span>
-        {emptyStops && <span className="w-full bg-amber-50 text-amber-950 px-2 py-1 rounded" role="status">
-          Nas últimas 24 h, {stops.length} consulta(s) de paradas retornaram vazias apesar da produção. Confira o Iniflex antes de avaliar a disponibilidade.
-        </span>}
+        {emptyStops && !stopsAlreadyReported && <span className="text-amber-900">Paradas sem retorno em 24 h</span>}
         <span title="Última sincronização dos comandos industriais">
           Atualizado {formatAge(s.minutesSinceUpdate)} ({fmtDateTime(s.dataUpToDateAt)})
         </span>
@@ -93,7 +92,7 @@ export const DataStatusBar: React.FC<Props> = ({ startDate, endDate, loadedAt, o
         <span>
           Origem: {origin.length ? origin.join(' + ') : sources ? 'nenhum apontamento no período' : 'Iniflex'}
         </span>
-        {s.failuresLast24h > 0 && s.activeFailures.length === 0 && (
+        {open && s.failuresLast24h > 0 && s.activeFailures.length === 0 && (
           <span className="opacity-80">{s.failuresLast24h} falha(s) nas últimas 24 h, já superada(s)</span>
         )}
         <span className="ml-auto inline-flex items-center gap-2">
@@ -105,11 +104,15 @@ export const DataStatusBar: React.FC<Props> = ({ startDate, endDate, loadedAt, o
               <RefreshCw className="w-3 h-3" /> Dados novos — atualizar
             </button>
           )}
-          <button onClick={() => setOpen((o) => !o)} className="inline-flex items-center gap-0.5 underline-offset-2 hover:underline">
-            Detalhes <ChevronDown className={`w-3 h-3 transition-transform ${open ? 'rotate-180' : ''}`} />
+          <button aria-expanded={open} onClick={() => setOpen((o) => !o)} className="inline-flex items-center gap-0.5 underline-offset-2 hover:underline">
+            {open ? 'Recolher detalhes' : 'Detalhes'}{emptyStops || s.optionalWarning || s.activeFailures.length ? ' · há avisos' : ''} <ChevronDown className={`w-3 h-3 transition-transform ${open ? 'rotate-180' : ''}`} />
           </button>
         </span>
       </div>
+      {open && <>
+        {emptyStops && <span className="block w-full bg-amber-50 text-amber-950 px-2 py-1 rounded" role="status">
+          Nas últimas 24 h, {stops.length} consulta(s) de paradas retornaram vazias apesar da produção. Confira o Iniflex antes de avaliar a disponibilidade.
+        </span>}
       {s.optionalWarning && (
         <div className="border-t border-amber-200 bg-amber-50 text-amber-900 px-3 py-2">
           <b>Motivos de parada · {fmtDateTime(s.optionalWarning.lastRunAt)}</b> — {s.optionalWarning.lastError} Sem novo sucesso registrado para o cadastro opcional. Confira a classificação das paradas.
@@ -126,6 +129,7 @@ export const DataStatusBar: React.FC<Props> = ({ startDate, endDate, loadedAt, o
           {f.lastSuccessAt ? ` Último sucesso: ${fmtDateTime(f.lastSuccessAt)}.` : ''}
         </div>
       ))}
+      </>}
       {open && (
         <div className="border-t border-black/10 bg-white/60 px-3 py-2 text-slate-700">
           <table className="w-full">

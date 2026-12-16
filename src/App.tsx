@@ -1,3 +1,4 @@
+import {LinkOperators, PersonalProduction} from './components/PersonalProduction';
 /**
  * @license
  * SPDX-License-Identifier: Apache-2.0
@@ -74,7 +75,7 @@ function Workspace() {
 
   useEffect(() => {
     if (user) {
-      setRoute(user.role==='ti'?'service-orders':canViewIrog(user)?'irog-factory':'service-orders');
+      setRoute(user.role==='operator'?'mine':user.role==='ti'?'service-orders':canViewIrog(user)?'irog-factory':'service-orders');
       loadCatalog();
     } else {
       setCatalog(null);
@@ -98,6 +99,8 @@ function Workspace() {
   const irog = canViewIrog(user);
   const ai = canUseAiReports(user);
   const blocked =
+    (route === 'mine' && user.role !== 'operator') ||
+    (route === 'admin-links' && user.role !== 'admin') ||
     ((route === 'ai-reports' || route === 'ai-formulas') && !ai) ||
     (route.startsWith('irog-') && !irog) ||
     ((route === 'admin-alerts' ||
@@ -131,14 +134,14 @@ function Workspace() {
 
   return (
     <LayoutShell activeRoute={safeRoute} onNavigate={(r) => { setDrilldownTarget(null); setRoute(r); }}>
-      {catalogError && safeRoute!=='service-orders' && (
+      {catalogError && !['mine','admin-links','service-orders'].includes(safeRoute) && (
         <div className="mb-6 p-4 rounded-xl bg-red-50 border border-red-200 flex items-center gap-2.5 text-sm text-red-800">
           <AlertCircle className="w-4 h-4 text-red-600 shrink-0" />
           <span>{catalogError}</span>
         </div>
       )}
 
-      {safeRoute==='service-orders' ? <ServiceOrdersView key={user.id}/> : !catalog ? (
+      {safeRoute==='mine'? <PersonalProduction key={user.id}/> : safeRoute==='admin-links'? <LinkOperators key={user.id}/> : safeRoute==='service-orders' ? <ServiceOrdersView key={user.id}/> : !catalog ? (
         <div className="space-y-4">
           <div className="h-24 bg-white border border-slate-200 rounded-xl animate-pulse" />
           <div className="h-64 bg-white border border-slate-200 rounded-xl animate-pulse" />

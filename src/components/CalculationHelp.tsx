@@ -210,6 +210,8 @@ const guides: Record<AppRoute, Guide> = {
     ...machine,
     ...operator,
   ],
+  'mine': [...rhythm, ['Atingimento e cobertura','Atingimento divide os quilos comparáveis pelos quilos previstos para os minutos rateados. Cobertura é o percentual do peso com tempo e meta válidos. A comparação usa duas janelas de sete dias.']],
+  'admin-links': [['Identidade','A administração confirma um código por conta. O vínculo permite consultar a produção pessoal importada do Iniflex.']],
   'service-orders': [
     [
       'Chamados',

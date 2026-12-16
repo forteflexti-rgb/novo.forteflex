@@ -1,13 +1,14 @@
 import { allocateConcurrentMinutes, MAX_EVENT_MINUTES } from '../irog/engine';
 import { opRateKgPerHour } from '../irog/extrusion';
-import { buildOpMetaIndex } from '../irog/opMeta';
+import { buildOpMetaIndex, OP_META_LOW, OP_META_HIGH } from '../irog/opMeta';
 import type { IrogSourceData } from '../irog/overview';
 import { machineBalance } from './machineBalance';
 
-export function machineReview(data: IrogSourceData, id: string, start: string, end: string) {
+export function machineReview(data: Pick<IrogSourceData, "resources" | "events" | "orders" | "orderOperations" | "products" | "losses">, id: string, start: string, end: string, median?: number) {
   const code = data.resources.find((r) => r.id === id)?.code.trim();
   const ops = (data.orderOperations ?? []).filter((o) => o.resource_id === id);
   const index = buildOpMetaIndex(ops);
+  if (median && median > 0) index.bounds.set(id, {median,min:median*OP_META_LOW,max:median*OP_META_HIGH});
   const numbers = new Map(data.orders?.map((o) => [o.id, o.order_number]));
   const products = new Map(data.products.map((p) => [p.id, p.name]));
   const inside = (e: { resource_id: string; source: string; production_date: string }) =>

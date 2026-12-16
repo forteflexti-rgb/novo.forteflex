@@ -253,6 +253,9 @@ export function IrogFactoryDashboard({ catalog, onOpenTvMode, onDrilldown, onOpe
     .filter((m) => m[rankingMetric.key] !== null)
     .sort((a, b) => (b[rankingMetric.key] ?? 0) - (a[rankingMetric.key] ?? 0))
     .map((m) => ({ ...m, label: shortName(m) }));
+  const noStops = !!factory && factory.producedQuantity > 0 && !charts?.downtimeByReason.length;
+  const operators = overview?.operatorRanking ?? [];
+  const ready = operators.filter(o => o.efficiencyIndexPercent != null).length;
   const idleMinutes = factory ? Math.max(0, factory.plannedTimeMinutes - factory.operatingTimeMinutes - factory.downtimeMinutes) : 0;
 
   const lossPercent =
@@ -262,16 +265,19 @@ export function IrogFactoryDashboard({ catalog, onOpenTvMode, onDrilldown, onOpe
 
   return (
     <div className="space-y-6">
-      <DataStatusBar startDate={filters.startDate} endDate={filters.endDate} loadedAt={loadedAt} onRefresh={() => loadData(filters)} />
+      <DataStatusBar stopsAlreadyReported={noStops} startDate={filters.startDate} endDate={filters.endDate} loadedAt={loadedAt} onRefresh={() => loadData(filters)} />
 
-      {factory && factory.producedQuantity > 0 && !overview?.charts.downtimeByReason.length && (
-        <p className="rounded-xl bg-amber-50 p-4 text-sm text-amber-950">Sem registros de parada da API neste período. Confirme a cobertura no Iniflex antes de interpretar a disponibilidade e o IROG. A ausência de registros não comprova operação contínua.</p>
-      )}
-      {(missing.length > 0 || pending > 0) && (
-        <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
-          {missing.length > 0 && <p><strong>IROG e qualidade provisórios.</strong> Há produção sem peso de perdas informado em {missing.join(', ')}. Confirme no Iniflex antes de comparar as máquinas.</p>}
-          {pending > 0 && <p>Registros de perda sem operador identificado no Iniflex — {pending}. A análise individual pode estar incompleta.</p>}
-        </div>
+      {(noStops || missing.length > 0 || pending > 0) && (
+        <details className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950">
+          <summary className="cursor-pointer font-semibold">
+            Indicadores provisórios · {[noStops && 'paradas sem registro', missing.length > 0 && 'perdas incompletas', pending > 0 && 'perdas sem operador'].filter(Boolean).join(' · ')} — ver detalhes
+          </summary>
+          <div className="mt-2 space-y-1">
+            {noStops && <p>Sem paradas registradas no período. Confirme a disponibilidade e o IROG no Iniflex antes de comparar máquinas.</p>}
+            {missing.length > 0 && <p>Produção sem peso de perdas informado em {missing.join(', ')}. A qualidade e o IROG são provisórios.</p>}
+            {pending > 0 && <p>Registros de perda sem operador identificado no Iniflex — {pending}. A análise individual pode estar incompleta.</p>}
+          </div>
+        </details>
       )}
 
       {/* 8 Analytical Filters */}
@@ -287,7 +293,7 @@ export function IrogFactoryDashboard({ catalog, onOpenTvMode, onDrilldown, onOpe
           </div>
           <div className="flex flex-wrap items-center gap-2.5">
             <button type="button" onClick={onOpenPerformance} className="rounded-lg bg-blue-700 px-3 py-2 text-xs font-semibold text-white hover:bg-blue-800">Desempenho por máquina</button>
-            <button type="button" onClick={onOpenOperators} className="rounded-lg bg-blue-50 px-3 py-2 text-xs font-semibold text-blue-900 hover:bg-blue-100">Eficiência dos operadores</button>
+            <button type="button" onClick={onOpenOperators} className="rounded-lg bg-blue-50 px-3 py-2 text-xs font-semibold text-blue-900 hover:bg-blue-100">{operators.length ? `IEO calculado · ${ready} de ${operators.length} na lista` : 'Eficiência dos operadores'}</button>
             {factory && (
               <button
                 type="button"

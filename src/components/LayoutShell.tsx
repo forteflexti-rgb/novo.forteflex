@@ -52,6 +52,7 @@ export type AppRoute =
   | 'mes-session'
   | 'production-entry'
   | 'my-records'
+  | 'mine' | 'admin-links'
   | 'service-orders'
   | 'admin-dashboard'
   | 'admin-records'
@@ -111,6 +112,8 @@ const ROUTE_TITLES: Record<AppRoute, { section: string; title: string }> = {
   'mes-session': { section: 'MES Industrial', title: 'Diário de execução' },
   'production-entry': { section: 'Produção', title: 'Registro de Produção' },
   'my-records': { section: 'Produção', title: 'Meus Registros' },
+  'mine': {section:'IROG e eficiência',title:'Minha produção'},
+  'admin-links': {section:'Administração',title:'Contas dos operadores'},
   'service-orders': { section: 'Tecnologia & Suporte', title: 'Central de TI' },
   'admin-dashboard': { section: 'Visão Geral', title: 'Resumo da Produção' },
   'admin-records': { section: 'Operações', title: 'Todos os Registros' },
@@ -180,6 +183,7 @@ export function LayoutShell({ activeRoute, onNavigate, children }: LayoutShellPr
   }
   const sections = [
     section('IROG e eficiência', [
+      ['mine','Minha produção',Gauge,user.role==='operator'],
       ['irog-factory', 'IROG da fábrica', Gauge, irog],
       ['irog-balance','Desempenho por máquina',BarChart3,irog],
       ['irog-operators','Eficiência individual (IEO)',UserCheck,irog],
@@ -233,6 +237,7 @@ export function LayoutShell({ activeRoute, onNavigate, children }: LayoutShellPr
       ['platform-hub', 'MES, IoT e segurança', Layers, irog],
     ]),
     section('Administração', [
+      ['admin-links','Contas dos operadores',UserCheck,user.role==='admin'],
       ['admin-catalog', 'Cadastros industriais', Settings2, isAdmin],
       ['admin-users', 'Usuários e permissões', Users, isAdmin],
       ['admin-settings', 'Configurações', SlidersHorizontal, isAdmin],

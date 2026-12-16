@@ -154,3 +154,14 @@ test('sem escala da máquina não há ranking individual', () => {
   assert.equal(result.factory.producedQuantity, 240);
   assert.deepEqual(result.operatorRanking, []);
 });
+
+import { machineReview, reviewTotals } from '../analytics/machineReview';
+test('ficha individual valida a meta contra a mediana da máquina, sem carregar as OPs dos colegas', () => {
+  const data = base();
+  data.resources[0].code = '201';
+  const period = (median:number) => reviewTotals(machineReview(data,'r1','2026-10-05','2026-10-11',median).rows);
+  assert.equal(period(60).attainment,100);
+  assert.equal(period(10).attainment,null);
+  assert.equal(period(10).kg,240);
+  assert.equal(period(10).pending,1);
+});
