@@ -93,3 +93,15 @@ test('parada que cobre o turno inteiro desconta o intervalo (fração programada
   );
   assert.deepEqual(out.map((r) => [r.production_date, r.duration_minutes]), [['2026-05-08', 420]]);
 });
+
+test('OP repetida na mesma máquina não escolhe a primeira etapa, mesmo com tempo ausente', () => {
+  const a = { order_number: '1', resource_id: 'a', planned_weight_kg: 60, planned_minutes: 60 };
+  for (const minutes of [0, 30, 60]) {
+    const b = { ...a, planned_minutes: minutes };
+    for (const list of [[a,b],[b,a],[a,b,a]]) {
+      const index = buildOpMetaIndex([...list, {...a,resource_id:'b'}]);
+      assert.equal(index.rate('1','a'), null);
+      assert.equal(index.rate('1','b'), 60);
+    }
+  }
+});

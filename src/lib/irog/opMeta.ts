@@ -40,15 +40,20 @@ export interface OpMetaIndex {
 export function buildOpMetaIndex(ops: OpMetaOperation[]): OpMetaIndex {
   const byRes = new Map<string, number[]>();
   const byKey = new Map<string, number>();
+  const seen = new Set<string>();
   for (const op of ops) {
     if (!op.resource_id) continue;
+    // Sem uma etapa identificada no apontamento, a ordem das linhas não define a meta.
+    const k = `${op.order_number}|${op.resource_id}`;
+    const ambiguous = seen.has(k);
+    seen.add(k);
+    if (ambiguous) byKey.delete(k);
     const r = rawRate(op);
     if (r === null) continue;
     const list = byRes.get(op.resource_id) ?? [];
     list.push(r);
     byRes.set(op.resource_id, list);
-    const k = `${op.order_number}|${op.resource_id}`;
-    if (!byKey.has(k)) byKey.set(k, r); // mesma máquina repetida no roteiro: a primeira etapa
+    if (!ambiguous) byKey.set(k, r);
   }
   const bounds = new Map<string, { median: number; min: number; max: number }>();
   for (const [res, list] of byRes) {

@@ -27,6 +27,14 @@ export function machineReview(data: IrogSourceData, id: string, start: string, e
         : code === '101'
           ? opRateKgPerHour(ops, number, id)
           : index.rate(number, id);
+    const plan = matching.length === 1 ? matching[0] : null;
+    const reason = target ? null
+      : !number ? 'OP não identificada'
+      : !matching.length ? 'Etapa não localizada na máquina'
+      : !plan ? 'Mais de uma etapa na máquina'
+      : !(Number(plan.planned_weight_kg) > 0) ? 'Peso planejado ausente ou inválido'
+      : !(Number(plan.planned_minutes) > 0) ? 'Sem tempo previsto ou programação válida'
+      : 'Ritmo planejado fora da faixa da máquina';
     const a = Date.parse(e.started_at ?? ''),
       b = Date.parse(e.ended_at ?? '');
     const timed = b > a && (b - a) / 60000 <= MAX_EVENT_MINUTES;
@@ -38,6 +46,7 @@ export function machineReview(data: IrogSourceData, id: string, start: string, e
       endMs: timed ? b : null,
       weightKg: kg,
       stdMinutes: target && kg != null ? (60 * kg) / target : null,
+      reason,
       number,
       target,
       e,
@@ -67,6 +76,9 @@ export function machineReview(data: IrogSourceData, id: string, start: string, e
         minutes,
         target: x.target,
         basis: x.basis,
+        issue: x.reason ?? (!minutes ? 'Tempo realizado inválido ou estimado'
+          : !x.weightKg ? 'Peso líquido ausente ou zerado' : null),
+        expected: minutes && x.target && x.weightKg ? minutes * x.target / 60 : null,
         rate: minutes && x.weightKg != null ? (60 * x.weightKg) / minutes : null,
       };
     })
@@ -89,6 +101,9 @@ export function reviewTotals(rows: ReturnType<typeof machineReview>['rows']) {
   return {
     kg,
     rate: kg != null && minutes ? (kg * 60) / minutes : null,
+    covered: planned ? covered : null,
+    planned: planned || null,
+    difference: planned ? covered - planned : null,
     coverage: kg ? (covered * 100) / kg : null,
     attainment: planned ? (100 * covered) / planned : null,
     pending: rows.length - valid.length,
