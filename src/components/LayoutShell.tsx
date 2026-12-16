@@ -52,6 +52,8 @@ export type AppRoute =
   | 'mes-session'
   | 'production-entry'
   | 'my-records'
+  | 'commercial'
+  | 'admin-shifts'
   | 'mine' | 'admin-links'
   | 'service-orders'
   | 'admin-dashboard'
@@ -112,6 +114,8 @@ const ROUTE_TITLES: Record<AppRoute, { section: string; title: string }> = {
   'mes-session': { section: 'MES Industrial', title: 'Diário de execução' },
   'production-entry': { section: 'Produção', title: 'Registro de Produção' },
   'my-records': { section: 'Produção', title: 'Meus Registros' },
+  commercial:{section:'Planejamento e análises',title:'Prazos por cliente'},
+  'admin-shifts': {section:'Administração',title:'Turnos dos operadores'},
   'mine': {section:'IROG e eficiência',title:'Minha produção'},
   'admin-links': {section:'Administração',title:'Contas dos operadores'},
   'service-orders': { section: 'Tecnologia & Suporte', title: 'Central de TI' },
@@ -132,7 +136,7 @@ const ROUTE_TITLES: Record<AppRoute, { section: string; title: string }> = {
   'irog-drilldown': { section: 'Setores e Linhas', title: 'Setores e Linhas' },
   'irog-history101': { section: 'Operadores', title: 'Evolução na Extrusora 101' },
   'irog-operators': { section: 'Operadores', title: 'Índice de Eficiência do Operador' },
-  'irog-efficiency': { section: 'Máquinas', title: 'Eficiência da Extrusora 101' },
+  'irog-efficiency': { section: 'Máquinas', title: 'Eficiência por equipamento' },
   'irog-resource-panel': { section: 'Máquinas', title: 'Painel do Recurso' },
   downtimes: { section: 'Chão de Fábrica', title: 'Gestão de Paradas' },
   losses: { section: 'Chão de Fábrica', title: 'Perdas e Qualidade' },
@@ -206,7 +210,7 @@ export function LayoutShell({ activeRoute, onNavigate, children }: LayoutShellPr
 
       ['irog-resource-panel', 'Painel do turno', MonitorPlay, irog],
       ['irog-machines', 'Indicadores industriais', Factory, irog],
-      ['irog-efficiency', 'Eficiência da 101', Activity, irog],
+      ['irog-efficiency', 'Eficiência por equipamento', Activity, irog],
     ]),
     section('Operadores', [
       ['irog-history101', 'Evolução da 101', CalendarClock, irog],
@@ -217,6 +221,7 @@ export function LayoutShell({ activeRoute, onNavigate, children }: LayoutShellPr
       ['maintenance-log', 'Manutenção industrial', Settings2],
     ]),
     section('Planejamento e análises', [
+      ['commercial','Prazos por cliente',Briefcase,['admin','director','industrial_manager'].includes(user.role)],
       ['aps-planning', 'PCP e Gantt', CalendarClock, irog],
       ['orders-analytics', 'Produção por OP', ClipboardList, irog],
       ['downtime-analytics', 'Análise de paradas', PauseCircle, irog],
@@ -237,6 +242,7 @@ export function LayoutShell({ activeRoute, onNavigate, children }: LayoutShellPr
       ['platform-hub', 'MES, IoT e segurança', Layers, irog],
     ]),
     section('Administração', [
+      ['admin-shifts','Turnos dos operadores',CalendarClock,user.role==='admin'],
       ['admin-links','Contas dos operadores',UserCheck,user.role==='admin'],
       ['admin-catalog', 'Cadastros industriais', Settings2, isAdmin],
       ['admin-users', 'Usuários e permissões', Users, isAdmin],

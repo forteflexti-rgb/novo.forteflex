@@ -229,26 +229,30 @@ export function ProductionEfficiencyView({ catalog, fixedResourceId }: { catalog
   const { filters: global } = useGlobalFilters();
   const period = useMemo(() => ({ startDate: global.startDate, endDate: global.endDate }), [global.startDate, global.endDate]);
   const [tab, setTab] = useState<'equip' | 'oper'>('equip');
-  const resourceId = fixedResourceId ?? only101(catalog.machines) ?? undefined;
+  const [chosen,choose]=useState(only101(catalog.machines)??catalog.machines.find(m=>m.active)?.id);
+  const resourceId = fixedResourceId ?? chosen;
+  const seq=React.useRef(0);
   const [result, setResult] = useState<EquipmentEfficiency | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [loadedAt, setLoadedAt] = useState<number | null>(null);
 
   const load = useCallback(async () => {
+    const request=++seq.current; setResult(null);setLoadedAt(null);
     if (!resourceId) { setLoading(false); setResult(null); return; }
     setLoading(true);
     setError(null);
     try {
       const r = await api.getEquipmentEfficiency({ resourceId, startDate: period.startDate, endDate: period.endDate });
 
+      if(request!==seq.current)return;
       setResult(r.result);
       setLoadedAt(Date.now());
 
     } catch (err: any) {
-      setError(err.message || 'Erro ao calcular a eficiência da produção.');
+      if(request===seq.current)setError(err.message || 'Erro ao calcular a eficiência da produção.');
     } finally {
-      setLoading(false);
+      if(request===seq.current)setLoading(false);
     }
   }, [resourceId, period]);
 
@@ -278,7 +282,7 @@ export function ProductionEfficiencyView({ catalog, fixedResourceId }: { catalog
       </div>)}
 
       {!embedded && (<div className="bg-white border border-slate-200 rounded-xl p-4 flex flex-wrap gap-6 items-center">
-        <span className="text-sm font-semibold">Extrusora 101 · Carnevalli</span>
+        <label className="text-sm font-semibold">Equipamento <select className="rounded-lg border p-2 max-w-full" value={resourceId??''} onChange={e=>{choose(e.target.value);setTab('equip')}}>{catalog.machines.filter(m=>m.active).map(m=><option key={m.id} value={m.id}>{m.code} · {m.name}</option>)}</select></label>
       </div>)}
 
       <div role="tablist" aria-label="Visão" className="flex gap-2 border-b border-slate-200">
@@ -314,7 +318,7 @@ export function ProductionEfficiencyView({ catalog, fixedResourceId }: { catalog
           </div>
         ) : !result ? (
           <div className="p-5 rounded-xl bg-amber-50 border border-amber-200 text-sm text-amber-900">
-            Confira o cadastro e os turnos do equipamento selecionado.
+            Confira a escala em Administração → Turnos dos operadores. Sem escala, use Desempenho por máquina para consultar produção, metas e evolução por produto.
           </div>
         ) : (
           <EquipmentPanel r={result} />

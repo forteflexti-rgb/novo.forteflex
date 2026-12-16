@@ -137,8 +137,8 @@ async function loadIrogSourceData(filters: Partial<DashboardFilters> = {}, pilot
     return q;
   };
   const [orders, orderOperations, operatorShifts] = await Promise.all([
-    fetchAll('production_orders', 'id,order_number,customer_name', q => q.order('id')),
-    fetchAll('production_order_operations', 'order_number,resource_id,resource_code,step_code,step_seq,planned_weight_kg,planned_minutes,planned_quantity,status,source,scheduled_start,scheduled_end,setup_minutes', q => q.order('id')),
+    fetchAll('production_orders', 'id,order_number,customer_name', q => q.eq('source','iniflex_api').order('id')),
+    fetchAll('production_order_operations', 'order_number,resource_id,resource_code,step_code,step_seq,planned_weight_kg,planned_minutes,planned_quantity,status,source,scheduled_start,scheduled_end,setup_minutes', q => q.eq('source','iniflex_api').order('id')),
     fetchAll('operator_shift_schedules', 'resource_id,code,start_time,end_time,break_minutes,valid_from,valid_to'),
   ]);
   const [sectors, lines, shifts, products, resources, events, losses, downtime, calendars, exceptions, standards, downtimeReasons, lossReasons, goals] =
@@ -316,7 +316,7 @@ export async function getDowntimeAnalyticsData(params: Period & { resourceIds?: 
 
 /** Etapas de OP para a Diretoria (aderência ao programado e carga em fila). */
 export async function getBoardOperations(): Promise<import('../analytics/board').BoardOperation[]> {
-  return fetchAll('production_order_operations', 'order_number,resource_id,resource_code,planned_weight_kg,planned_minutes,status,scheduled_end,actual_end');
+  return fetchAll('production_order_operations', 'order_number,resource_id,resource_code,planned_weight_kg,planned_minutes,status,scheduled_end,actual_end',q=>q.eq('source','iniflex_api').order('id'));
 }
 
 /** Máquinas com turnos do operador cadastrados (onde existe IEO / eficiência por OP) — hoje a 101. */
@@ -790,4 +790,11 @@ export async function loadMachineReview(id:string,startDate:string,endDate:strin
   const data=await loadIrogSourceData({startDate,endDate,includeDemo:false},id);
   if(!data.resources.some(r=>r.id===id && r.active)) throw Error('Recurso indisponível');
   return data;
+}
+
+export async function loadPortfolio(){
+ const [orders,operations]=await Promise.all([
+ fetchAll<import('../analytics/board').PortfolioOrder>('production_orders','order_number,customer_name,due_date',q=>q.eq('source','iniflex_api').order('id')),
+ fetchAll<Pick<import('../analytics/board').BoardOperation,'order_number'|'status'|'actual_end'>>('production_order_operations','order_number,status,actual_end',q=>q.eq('source','iniflex_api').order('id'))]);
+ return {orders,operations,today:todayBrt()};
 }

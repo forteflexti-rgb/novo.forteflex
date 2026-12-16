@@ -30,7 +30,7 @@ const operator: Guide = [
   ],
   [
     'Qualidade do operador',
-    '(Kg da API − perdas atribuídas) ÷ kg da API × 100, com mínimo de zero. Inclui processo, manutenção e preparação (setup). Na 101, perdas sem peso ou sem vínculo confirmado no dia permitem uma prévia com as perdas vinculadas, se houver base suficiente. A prévia pode cair após a conferência. A parada do turno, por si só, não identifica o responsável.',
+    '(Kg da API − perdas atribuídas) ÷ kg da API × 100, com mínimo de zero. Inclui processo, manutenção e preparação (setup). Nas máquinas com turnos cadastrados, perdas sem peso ou sem vínculo confirmado no dia permitem uma prévia com as perdas vinculadas, se houver base suficiente. A prévia pode cair após a conferência. A parada do turno, por si só, não identifica o responsável.',
   ],
   ...rhythm,
   [
@@ -148,7 +148,9 @@ const guides: Record<AppRoute, Guide> = {
   'admin-dashboard': dashboard,
   'admin-tv': [...dashboard, ...machine],
   'admin-reports': [...dashboard, ...machine, ...operator],
+  commercial: [['Prazo de produção','Cada OP conta uma vez. Uma etapa em fila ou em produção com prazo da OP anterior a hoje sinaliza atraso. O encerramento considera a última data das etapas finalizadas, no horário de Brasília.']],
   board: [
+    ['Peso comparável','Previsto é a soma das metas de cada OP em kg/h multiplicadas pelas horas rateadas. O saldo é o peso real comparável menos o previsto. Cobertura é a parcela do peso com dados válidos.'],
     [
       'Comparação de períodos',
       'Diferença = atual − anterior. Variação relativa = diferença ÷ valor absoluto anterior × 100, quando a base é diferente de zero. Aderência = conclusões no prazo ÷ programações com término previsto no período × 100.',
@@ -211,6 +213,7 @@ const guides: Record<AppRoute, Guide> = {
     ...machine,
     ...operator,
   ],
+  'admin-shifts': [['Tempo disponível','Duração do turno menos o intervalo em minutos. O crédito de um turno compartilhado é proporcional ao tempo apontado por operador.']],
   'mine': [...rhythm, ['Atingimento e cobertura','Atingimento divide os quilos comparáveis pelos quilos previstos para os minutos rateados. Cobertura é o percentual do peso com tempo e meta válidos. A comparação usa duas janelas de sete dias.']],
   'admin-links': [['Identidade','A administração confirma um código por conta. O vínculo permite consultar a produção pessoal importada do Iniflex.']],
   'service-orders': [

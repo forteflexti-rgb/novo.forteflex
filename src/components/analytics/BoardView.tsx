@@ -1,3 +1,4 @@
+import { ExecutiveReview } from './ExecutiveReview';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowDownRight, ArrowUpRight, Briefcase, Minus } from 'lucide-react';
 import { Bar, BarChart, CartesianGrid, Legend, Line, ComposedChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
@@ -91,7 +92,7 @@ export function BoardView({ catalog }: { catalog: CatalogData }) {
     () =>
       (cur?.machines ?? [])
         .filter((m) => m.irogPercent !== null || m.targetIrogPercent !== null)
-        .map((m) => ({ ...m, gap: m.irogPercent !== null && m.targetIrogPercent !== null ? m.irogPercent - m.targetIrogPercent : null, weak: weakestComponent(m) }))
+        .map((m) => ({ ...m, gap: m.balance?.loss!=null && m.performanceReview?.stops && !m.incompleteCount && m.irogPercent !== null && m.targetIrogPercent !== null ? m.irogPercent - m.targetIrogPercent : null, weak: m.balance?.loss!=null && m.performanceReview?.stops && !m.incompleteCount ? weakestComponent(m) : null }))
         .sort((a, b) => (a.gap ?? 999) - (b.gap ?? 999)),
     [cur],
   );
@@ -137,13 +138,14 @@ export function BoardView({ catalog }: { catalog: CatalogData }) {
 
       {f && (
         <>
+          {cur && <ExecutiveReview current={cur} previous={before} start={q.startDate} end={q.endDate}/>}
           <section>
             <h3 className="text-sm font-semibold text-[#0f2544] mb-2">1. Período atual × anterior</h3>
             <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
               <DeltaCard label="IROG" d={compareMetric(f.irogPercent, pf?.irogPercent)} unit="%" pp />
               <DeltaCard label="Disponibilidade" d={compareMetric(f.availabilityPercent, pf?.availabilityPercent)} unit="%" pp />
               <DeltaCard label="Desempenho" d={compareMetric(f.performancePercent, pf?.performancePercent)} unit="%" pp />
-              <DeltaCard label="Qualidade" d={compareMetric(f.qualityPercent, pf?.qualityPercent)} unit="%" pp />
+              <DeltaCard label="Qualidade" d={compareMetric(lossPct(cur)==null?null:f.qualityPercent,lossPct(before)==null?null:pf?.qualityPercent)} unit="%" pp />
               <DeltaCard label="Produzido" d={compareMetric(f.producedQuantity, pf?.producedQuantity)} unit=" kg" />
               <DeltaCard label="Perda sobre produzido" d={compareMetric(lossPct(cur), lossPct(before))} unit="%" pp higherIsBetter={false} />
             </div>
@@ -174,14 +176,14 @@ export function BoardView({ catalog }: { catalog: CatalogData }) {
                 })}</tbody>
               </table>
             </div>
-            <p className="text-xs text-slate-600 mt-2">A variação usa o período anterior. * Inclui relatório Iniflex. Vínculos pendentes são perdas da API sem operador confirmado.</p>
+            <p className="text-xs text-slate-600 mt-2">A variação usa o período anterior. Somente API Iniflex. Vínculos pendentes são perdas da API sem operador confirmado.</p>
             {cur?.machines.some(m=>m.balance?.days && m.balance.loss==null) &&
               <p className="text-xs bg-amber-50 text-amber-900 p-2 mt-2">Há produção sem peso de perda confirmado. O percentual geral de perdas está indisponível. Confira a origem antes de interpretar a qualidade e o IROG.</p>}
           </section>
 
           <section className="bg-white border border-slate-200 rounded-xl p-4">
             <h3 className="text-sm font-semibold text-[#0f2544] mb-1">2. Meta × realizado do IROG por máquina</h3>
-            <p className="text-[11px] text-slate-500 mb-2">Ordenado pelo maior desvio negativo. “Ponto fraco” = o menor entre disponibilidade, desempenho e qualidade.</p>
+            <p className="text-[11px] text-slate-500 mb-2">Desvio e ponto fraco ficam em aberto se faltarem registros de perdas, paradas ou dados de cálculo. Ordenado pelo maior desvio negativo. “Ponto fraco” = o menor entre disponibilidade, desempenho e qualidade.</p>
             {goals.length === 0 ? (
               <p className="text-sm text-slate-500 py-4 text-center">Dados insuficientes.</p>
             ) : (

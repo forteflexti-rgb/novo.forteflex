@@ -1,3 +1,4 @@
+import { buildOpMetaIndex } from './opMeta';
 /**
  * Painel do Recurso (modelo de tela inspirado no Autoflex, adaptado ao IROG ForteFlex — 09/12/2026).
  * Mostra um TURNO da máquina (o atual ou um anterior) e a OP em andamento nele:
@@ -176,6 +177,8 @@ export function buildResourcePanel(
 ): ResourcePanel | null {
   const now = opts.nowMs ?? Date.now();
   const res = data.resources.find((r) => r.id === resourceId);
+  const index = buildOpMetaIndex(data.orderOperations??[]);
+  const rateFor=(num:string|null|undefined)=>res?.code.trim()==='101'?opRateKgPerHour(data.orderOperations??[],num,resourceId):index.rate(num,resourceId);
   const all = panelShiftWindows(data, resourceId, now - 40 * 86400000, now + 86400000).filter((w) => w.a <= now);
   if (all.length === 0) return null;
   const chosen = (opts.shiftKey && all.find((w) => w.key === opts.shiftKey)) || pickShift(all, now);
@@ -209,7 +212,7 @@ export function buildResourcePanel(
       const share = (b - a) / (f - s);
       const kg = Number(e.net_weight_kg ?? 0) * share;
       const num = e.order_id ? orderNumber.get(e.order_id) ?? null : null;
-      const rate = opRateKgPerHour(ops, num, resourceId);
+      const rate = rateFor(num);
       const minutes = (b - a) / 60000;
       return {
         orderNumber: num, product: (e.product_id && productName.get(e.product_id)) || '—', operator: e.operator_name?.trim() || '—',
@@ -287,7 +290,7 @@ export function buildResourcePanel(
   const lastDetail = lastSlice?.orderNumber ? detail(lastSlice.orderNumber) : null;
   // turno em andamento e a última OP já encerrada no Iniflex: mostra a próxima da fila
   if (liveOp) {
-    order = { role: 'running', detail: liveOp, targetKgPerHour: opRateKgPerHour(ops, liveOp.order_number, resourceId), realKgPerHour: null, lastKgPerHour: null, lastOperator: null };
+    order = { role: 'running', detail: liveOp, targetKgPerHour: rateFor(liveOp.order_number), realKgPerHour: null, lastKgPerHour: null, lastOperator: null };
   } else if (lastSlice && lastDetail && !(running && lastDetail.status === 'E' && orders.some((x) => x.status === 'F' || x.status === 'P'))) {
     const stillRunning = running && lastDetail.status !== 'E';
     order = { role: stillRunning ? 'running' : 'last', detail: lastDetail, targetKgPerHour: lastSlice.targetKgPerHour, realKgPerHour: null, lastKgPerHour: null, lastOperator: null };
@@ -296,7 +299,7 @@ export function buildResourcePanel(
       .filter((o) => o.status === 'F' || o.status === 'P')
       .sort((x, y) => Date.parse(x.scheduled_start ?? '9999') - Date.parse(y.scheduled_start ?? '9999'));
     const next = queue.find((o) => o.scheduled_end && Date.parse(o.scheduled_end) > now) ?? queue[0];
-    if (next) order = { role: 'next', detail: next, targetKgPerHour: opRateKgPerHour(ops, next.order_number, resourceId), realKgPerHour: null, lastKgPerHour: null, lastOperator: null };
+    if (next) order = { role: 'next', detail: next, targetKgPerHour: rateFor(next.order_number), realKgPerHour: null, lastKgPerHour: null, lastOperator: null };
   }
   if (order) {
     const d = order.detail;

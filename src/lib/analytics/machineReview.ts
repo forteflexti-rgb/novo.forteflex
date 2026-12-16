@@ -4,11 +4,18 @@ import { buildOpMetaIndex, OP_META_LOW, OP_META_HIGH } from '../irog/opMeta';
 import type { IrogSourceData } from '../irog/overview';
 import { machineBalance } from './machineBalance';
 
-export function machineReview(data: Pick<IrogSourceData, "resources" | "events" | "orders" | "orderOperations" | "products" | "losses">, id: string, start: string, end: string, median?: number) {
+export function machineReview(
+  data: Pick<IrogSourceData, 'resources' | 'events' | 'orders' | 'orderOperations' | 'products' | 'losses'>,
+  id: string,
+  start: string,
+  end: string,
+  median?: number,
+) {
   const code = data.resources.find((r) => r.id === id)?.code.trim();
   const ops = (data.orderOperations ?? []).filter((o) => o.resource_id === id);
   const index = buildOpMetaIndex(ops);
-  if (median && median > 0) index.bounds.set(id, {median,min:median*OP_META_LOW,max:median*OP_META_HIGH});
+  if (median && median > 0)
+    index.bounds.set(id, { median, min: median * OP_META_LOW, max: median * OP_META_HIGH });
   const numbers = new Map(data.orders?.map((o) => [o.id, o.order_number]));
   const products = new Map(data.products.map((p) => [p.id, p.name]));
   const inside = (e: { resource_id: string; source: string; production_date: string }) =>
@@ -29,13 +36,19 @@ export function machineReview(data: Pick<IrogSourceData, "resources" | "events" 
           ? opRateKgPerHour(ops, number, id)
           : index.rate(number, id);
     const plan = matching.length === 1 ? matching[0] : null;
-    const reason = target ? null
-      : !number ? 'OP não identificada'
-      : !matching.length ? 'Etapa não localizada na máquina'
-      : !plan ? 'Mais de uma etapa na máquina'
-      : !(Number(plan.planned_weight_kg) > 0) ? 'Peso planejado ausente ou inválido'
-      : !(Number(plan.planned_minutes) > 0) ? 'Sem tempo previsto ou programação válida'
-      : 'Ritmo planejado fora da faixa da máquina';
+    const reason = target
+      ? null
+      : !number
+        ? 'OP não identificada'
+        : !matching.length
+          ? 'Etapa não localizada na máquina'
+          : !plan
+            ? 'Mais de uma etapa na máquina'
+            : !(Number(plan.planned_weight_kg) > 0)
+              ? 'Peso planejado ausente ou inválido'
+              : !(Number(plan.planned_minutes) > 0)
+                ? 'Sem tempo previsto ou programação válida'
+                : 'Ritmo planejado fora da faixa da máquina';
     const a = Date.parse(e.started_at ?? ''),
       b = Date.parse(e.ended_at ?? '');
     const timed = b > a && (b - a) / 60000 <= MAX_EVENT_MINUTES;
@@ -77,9 +90,14 @@ export function machineReview(data: Pick<IrogSourceData, "resources" | "events" 
         minutes,
         target: x.target,
         basis: x.basis,
-        issue: x.reason ?? (!minutes ? 'Tempo realizado inválido ou estimado'
-          : !x.weightKg ? 'Peso líquido ausente ou zerado' : null),
-        expected: minutes && x.target && x.weightKg ? minutes * x.target / 60 : null,
+        issue:
+          x.reason ??
+          (!minutes
+            ? 'Tempo realizado inválido ou estimado'
+            : !x.weightKg
+              ? 'Peso líquido ausente ou zerado'
+              : null),
+        expected: minutes && x.target && x.weightKg ? (minutes * x.target) / 60 : null,
         rate: minutes && x.weightKg != null ? (60 * x.weightKg) / minutes : null,
       };
     })
@@ -109,4 +127,51 @@ export function reviewTotals(rows: ReturnType<typeof machineReview>['rows']) {
     attainment: planned ? (100 * covered) / planned : null,
     pending: rows.length - valid.length,
   };
+}
+
+// Compara apenas o mesmo produto na mesma máquina, com minutos e metas válidos.
+export function progression(
+  current: ReturnType<typeof machineReview>['rows'],
+  previous: typeof current,
+  partial: boolean,
+) {
+  const groups = (rows: typeof current) => {
+    const map = new Map<string, typeof current>();
+    for (const row of rows) {
+      if (!row.productId || row.person === 'Sem identificação') continue;
+      const key = JSON.stringify([row.person, row.productId]);
+      const list = map.get(key) ?? [];
+      list.push(row);
+      map.set(key, list);
+    }
+    return map;
+  };
+  const past = groups(previous);
+  return Array.from(groups(current), ([key, list]) => {
+    const before = reviewTotals(past.get(key) ?? []),
+      now = reviewTotals(list);
+    const delta =
+      !partial && !before.pending && !now.pending && before.attainment != null && now.attainment != null
+        ? now.attainment - before.attainment
+        : null;
+    const gap = now.difference == null ? null : Math.max(0, -now.difference);
+    const advice =
+      partial || now.pending
+        ? 'Conferir peso, tempo e meta da OP'
+        : gap == null
+          ? 'Sem base'
+          : gap > 0
+            ? 'Revisar as OPs abaixo da meta, ajustes e condições da máquina'
+            : 'Meta atingida na parcela comparável';
+    return {
+      person: list[0].person,
+      product: list[0].product,
+      productId: list[0].productId,
+      now,
+      before,
+      delta,
+      gap,
+      advice,
+    };
+  }).sort((a, b) => (b.gap ?? -1) - (a.gap ?? -1) || a.person.localeCompare(b.person, 'pt-BR'));
 }

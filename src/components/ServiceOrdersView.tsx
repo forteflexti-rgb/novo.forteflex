@@ -1,3 +1,4 @@
+import TicketTools, {urgent} from './TicketTools';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowLeft, Download, Paperclip, Plus, RefreshCw, Search, LifeBuoy } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
@@ -203,6 +204,7 @@ export function ServiceOrdersView() {
       )
         return false;
       if (
+        (filter === 'attention' && !urgent(t)) ||
         (filter === 'active' && !active(t)) ||
         (filter === 'late' && !late(t)) ||
         (filter === 'mine' && t.requester_id !== user?.id) ||
@@ -222,6 +224,7 @@ export function ServiceOrdersView() {
       (a, b) =>
         Number(active(b)) - Number(active(a)) ||
         Number(late(b)) - Number(late(a)) ||
+        Number(urgent(b)) - Number(urgent(a)) ||
         Number(b.unread) - Number(a.unread) ||
         Object.keys(priority).indexOf(a.priority) - Object.keys(priority).indexOf(b.priority) ||
         Date.parse(b.updated_at) - Date.parse(a.updated_at),
@@ -321,6 +324,8 @@ export function ServiceOrdersView() {
       {loading && !detail && <p>Consultando a central…</p>}
       {cfg && page === 'queue' && (
         <>
+          {staff && <TicketTools tickets={tickets} go={go} attention={()=>reset('attention')} configured={cfg.targets.length}/>}
+          {filter==='attention'&&<button className={plain} onClick={()=>reset()}>Fila de atenção · Limpar filtro</button>}
           <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-2">
             {tabs.map(([key, label, count]) => (
               <button

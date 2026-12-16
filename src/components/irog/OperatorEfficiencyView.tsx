@@ -175,7 +175,7 @@ export function OperatorEfficiencyView({ catalog, initialOperator, initialMachin
               Índice de Eficiência do Operador
             </h2>
             <p className="text-xs text-slate-500 mt-1">
-              Extrusora 101: tudo o que o operador produziu contra a meta de cada OP, sobre as horas dos turnos que ele trabalhou — descontadas as perdas.
+              O IEO usa metas das OPs, turnos da máquina e perdas vinculadas. Máquinas sem escala ficam fora do cálculo.
             </p>
           </div>
           <div className="flex items-center gap-2">

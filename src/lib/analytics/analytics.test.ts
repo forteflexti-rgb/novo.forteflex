@@ -108,3 +108,17 @@ test('Diretoria: aderência ao programado (término no período) e carga em fila
   assert.equal(weakestComponent({ availabilityPercent: 80, performancePercent: 60, qualityPercent: null }), 'Desempenho');
   assert.equal(weakestComponent({ availabilityPercent: null, performancePercent: null, qualityPercent: null }), null);
 });
+
+import {portfolio} from './board';
+test('carteira conta cada OP uma vez e exige encerramento de todas as etapas',()=>{
+ const base={order_number:'1',customer_name:null,due_date:'2026-12-10'};
+ const ops=[{order_number:'1',status:'E',actual_end:'2026-12-11T02:00:00Z'},{order_number:'1',status:'P',actual_end:null}];
+ const check=()=>portfolio([base],ops,'2026-12-11');
+ assert.equal(check().length,1);
+ assert.equal(check()[0].late,true);
+ ops[1].status='E';
+ assert.equal(check()[0].timing,'Conferir encerramento');
+ ops[1].actual_end='2026-12-11T02:30:00Z';
+ assert.equal(check()[0].timing,'Produção no prazo');
+ assert.equal(portfolio([base],[],'2026-12-11')[0].late,false);
+});

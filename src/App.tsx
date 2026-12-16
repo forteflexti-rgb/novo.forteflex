@@ -1,3 +1,4 @@
+import ShiftSetup from './components/ShiftSetup';
 import {LinkOperators, PersonalProduction} from './components/PersonalProduction';
 /**
  * @license
@@ -48,6 +49,7 @@ const MesIniflex = lazy(() => import('./components/MesIniflex'));
 const MesPanel = lazy(() => import('./components/MesPanel'));
 const ApsPlanningView = lazy(() => import('./components/analytics/ApsPlanningView').then((m) => ({ default: m.ApsPlanningView })));
 const EconomicIntelligenceView = lazy(() => import('./components/analytics/EconomicIntelligenceView').then((m) => ({ default: m.EconomicIntelligenceView })));
+const Portfolio = lazy(()=>import('./components/analytics/Portfolio'));
 const DashboardBuilderView = lazy(() => import('./components/analytics/DashboardBuilderView').then((m) => ({ default: m.DashboardBuilderView })));
 const IndustrialCases = lazy(() => import('./components/IndustrialCases'));
 const MachineReview = lazy(() => import('./components/analytics/MachineReview'));
@@ -99,8 +101,9 @@ function Workspace() {
   const irog = canViewIrog(user);
   const ai = canUseAiReports(user);
   const blocked =
+    (route==='commercial' && !['admin','director','industrial_manager'].includes(user.role)) ||
     (route === 'mine' && user.role !== 'operator') ||
-    (route === 'admin-links' && user.role !== 'admin') ||
+    ((route === 'admin-links'||route==='admin-shifts') && user.role !== 'admin') ||
     ((route === 'ai-reports' || route === 'ai-formulas') && !ai) ||
     (route.startsWith('irog-') && !irog) ||
     ((route === 'admin-alerts' ||
@@ -150,6 +153,8 @@ function Workspace() {
         <>
           {['production-entry','mes-session','downtimes','losses','my-records'].includes(safeRoute) &&
             <p className="mb-4 rounded-xl bg-amber-50 p-4 text-sm text-amber-950"><b>Contingência.</b> Use somente se necessário. A produção oficial é registrada no Iniflex. Estes lançamentos não entram no IROG nem na eficiência.</p>}
+          {safeRoute==='commercial'&&<Portfolio key={user.id}/>}
+          {safeRoute==='admin-shifts' && <ShiftSetup catalog={catalog} key={user.id}/>}
           <GlobalFilterBar route={safeRoute} catalog={catalog} />
 
           <Suspense fallback={<div className="h-64 bg-white border border-slate-200 rounded-xl animate-pulse" />}>

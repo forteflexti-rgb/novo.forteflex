@@ -451,3 +451,19 @@ test('qualidade parcial continua disponível sem meta, mas IEO exige tempo e pro
  assert.equal(read().preview,undefined);
  assert.equal(read().qualityPercent,null);
 });
+
+test('escalas independentes usam a referência da máquina e isolam perdas pendentes por recurso',()=>{
+ const date='2026-12-02';
+ const event={resource_id:'res-102',source:'iniflex_api',operator_name:'A',net_weight_kg:400,order_id:'o',id:'a',production_date:date,started_at:iso(date+'T06:00:00'),ended_at:iso(date+'T07:00:00')};
+ const data={standards:[],shifts:[],products:[],resources:RESOURCES,lossReasons:[],operatorShifts:SCHED,orders:[{id:'o',order_number:'1'}],orderOperations:[{resource_id:'res-102',order_number:'1',planned_weight_kg:400,planned_minutes:60}]} as any;
+ const l={...event,id:'l',weight_kg:10,machine_operator_name:'A'};
+ const get=(losses:any[])=>analyzeOperators([event] as any,losses,data).ranking[0];
+ assert.equal(get([]).qualityPercent,null);
+ assert.equal(get([]).preview,undefined);
+ const result=get([l,{...l,id:'x',resource_id:'res-101',machine_operator_name:null}]);
+ assert.equal(result.qualityPercent,97.5);
+ assert.equal(result.performancePercent,100);
+ assert.equal(result.lossKg,10);
+ assert.ok(result.efficiencyIndexPercent);
+ assert.equal(get([l,{...l,id:'x',machine_operator_name:null}]).preview?.qualityPercent,97.5);
+});

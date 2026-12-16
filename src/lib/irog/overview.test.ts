@@ -165,3 +165,15 @@ test('ficha individual valida a meta contra a mediana da máquina, sem carregar 
   assert.equal(period(10).kg,240);
   assert.equal(period(10).pending,1);
 });
+
+import { progression } from '../analytics/machineReview';
+test('evolução exige mesmo produto e operador com bases completas',()=>{
+ const data=base();
+ data.events[0].operator_name='Pessoa';
+ const row=machineReview(data,'r1','2026-10-05','2026-10-05').rows[0];
+ assert.equal(progression([row],[row],false)[0].delta,0);
+ assert.equal(progression([row],[{...row,person:'Outra'}],false)[0].delta,null);
+ assert.equal(progression([row],[{...row,productId:'p2'}],false)[0].delta,null);
+ assert.equal(progression([row],[row],true)[0].delta,null);
+ assert.equal(progression([row],[{...row,target:null}],false)[0].delta,null);
+});

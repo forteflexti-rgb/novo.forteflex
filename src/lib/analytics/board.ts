@@ -9,7 +9,10 @@
  *   (F = em fila, P = em produção), por máquina. É o gargalo de capacidade: onde o trabalho espera.
  */
 
-export function previousPeriod(p: { startDate: string; endDate: string }): { startDate: string; endDate: string } {
+export function previousPeriod(p: { startDate: string; endDate: string }): {
+  startDate: string;
+  endDate: string;
+} {
   const day = 86400000;
   const s = Date.parse(`${p.startDate}T12:00:00Z`);
   const e = Date.parse(`${p.endDate}T12:00:00Z`);
@@ -27,7 +30,10 @@ export interface Delta {
   relPct: number | null;
 }
 
-export function compareMetric(current: number | null | undefined, previous: number | null | undefined): Delta {
+export function compareMetric(
+  current: number | null | undefined,
+  previous: number | null | undefined,
+): Delta {
   const c = current ?? null;
   const p = previous ?? null;
   return {
@@ -49,7 +55,8 @@ export interface BoardOperation {
   actual_end: string | null;
 }
 
-const dateOf = (ts: string | null) => (ts ? new Date(Date.parse(ts) - 3 * 3600000).toISOString().slice(0, 10) : null);
+const dateOf = (ts: string | null) =>
+  ts ? new Date(Date.parse(ts) - 3 * 3600000).toISOString().slice(0, 10) : null;
 
 export interface AdherenceRow {
   resourceId: string | null;
@@ -63,9 +70,21 @@ export interface AdherenceRow {
   onTimePct: number | null;
 }
 
-export function planAdherence(ops: BoardOperation[], period: { startDate: string; endDate: string }): { rows: AdherenceRow[]; total: AdherenceRow } {
+export function planAdherence(
+  ops: BoardOperation[],
+  period: { startDate: string; endDate: string },
+): { rows: AdherenceRow[]; total: AdherenceRow } {
   const by = new Map<string, AdherenceRow>();
-  const blank = (rid: string | null, code: string): AdherenceRow => ({ resourceId: rid, resourceCode: code, scheduled: 0, done: 0, onTime: 0, late: 0, plannedKg: 0, onTimePct: null });
+  const blank = (rid: string | null, code: string): AdherenceRow => ({
+    resourceId: rid,
+    resourceCode: code,
+    scheduled: 0,
+    done: 0,
+    onTime: 0,
+    late: 0,
+    plannedKg: 0,
+    onTimePct: null,
+  });
   const total = blank(null, 'Total');
   for (const op of ops) {
     const due = dateOf(op.scheduled_end);
@@ -85,7 +104,10 @@ export function planAdherence(ops: BoardOperation[], period: { startDate: string
   }
   const rows = [...by.values()];
   for (const r of [...rows, total]) r.onTimePct = r.scheduled > 0 ? (r.onTime / r.scheduled) * 100 : null;
-  rows.sort((a, b) => b.scheduled - a.scheduled || a.resourceCode.localeCompare(b.resourceCode, 'pt-BR', { numeric: true }));
+  rows.sort(
+    (a, b) =>
+      b.scheduled - a.scheduled || a.resourceCode.localeCompare(b.resourceCode, 'pt-BR', { numeric: true }),
+  );
   return { rows, total };
 }
 
@@ -104,7 +126,14 @@ export function queueLoad(ops: BoardOperation[]): QueueRow[] {
   for (const op of ops) {
     if (op.status !== 'F' && op.status !== 'P') continue;
     const k = op.resource_id ?? '?';
-    const row = by.get(k) ?? { resourceId: op.resource_id, resourceCode: op.resource_code ?? '?', operations: 0, hours: 0, plannedKg: 0, withoutTime: 0 };
+    const row = by.get(k) ?? {
+      resourceId: op.resource_id,
+      resourceCode: op.resource_code ?? '?',
+      operations: 0,
+      hours: 0,
+      plannedKg: 0,
+      withoutTime: 0,
+    };
     by.set(k, row);
     row.operations++;
     row.plannedKg += Number(op.planned_weight_kg ?? 0);
@@ -116,7 +145,11 @@ export function queueLoad(ops: BoardOperation[]): QueueRow[] {
 }
 
 /** Qual componente do IROG mais puxa para baixo (o menor entre D, P e Q). */
-export function weakestComponent(m: { availabilityPercent: number | null; performancePercent: number | null; qualityPercent: number | null }): 'Disponibilidade' | 'Desempenho' | 'Qualidade' | null {
+export function weakestComponent(m: {
+  availabilityPercent: number | null;
+  performancePercent: number | null;
+  qualityPercent: number | null;
+}): 'Disponibilidade' | 'Desempenho' | 'Qualidade' | null {
   const c = (
     [
       ['Disponibilidade', m.availabilityPercent],
@@ -126,4 +159,59 @@ export function weakestComponent(m: { availabilityPercent: number | null; perfor
   ).filter(([, v]) => v !== null) as Array<readonly ['Disponibilidade' | 'Desempenho' | 'Qualidade', number]>;
   if (c.length === 0) return null;
   return [...c].sort((a, b) => a[1] - b[1])[0][0];
+}
+
+export type PortfolioOrder = { order_number: string; customer_name: string | null; due_date: string | null };
+export function portfolio(
+  orders: PortfolioOrder[],
+  operations: Pick<BoardOperation, 'order_number' | 'status' | 'actual_end'>[],
+  today: string,
+) {
+  const groups = new Map<string, typeof operations>();
+  for (const op of operations) {
+    const list = groups.get(op.order_number) ?? [];
+    list.push(op);
+    groups.set(op.order_number, list);
+  }
+  return orders
+    .map((order) => {
+      const steps = groups.get(order.order_number) ?? [];
+      const closed = steps.filter((s) => s.status === 'E');
+      const complete = steps.length > 0 && closed.length === steps.length;
+      const finished =
+        complete && closed.every((s) => s.actual_end && Number.isFinite(Date.parse(s.actual_end)))
+          ? closed
+              .map((s) => dateOf(s.actual_end)!)
+              .sort()
+              .at(-1)
+          : null;
+      const open = steps.some((s) => s.status === 'P' || s.status === 'F');
+      const late = !!(order.due_date && open && order.due_date < today);
+      const stage = complete
+        ? 'Etapas encerradas'
+        : steps.some((s) => s.status === 'P')
+          ? 'Em produção'
+          : open
+            ? 'Em fila'
+            : 'Conferir etapas';
+      const timing = !order.due_date
+        ? 'Sem prazo'
+        : finished
+          ? finished > order.due_date
+            ? 'Produção após o prazo'
+            : 'Produção no prazo'
+          : late
+            ? 'Prazo vencido'
+            : open
+              ? 'Prazo em aberto'
+              : 'Conferir encerramento';
+      return { ...order, stage, late, open, finished, timing, steps: steps.length, closed: closed.length };
+    })
+    .sort(
+      (a, b) =>
+        Number(b.late) - Number(a.late) ||
+        Number(b.open) - Number(a.open) ||
+        (a.due_date || '9999').localeCompare(b.due_date || '9999') ||
+        a.order_number.localeCompare(b.order_number),
+    );
 }

@@ -22,7 +22,7 @@ export const FILTER_SCOPE: Partial<Record<AppRoute, { keys: FilterKey[]; note?: 
   board: { keys: ['sector', 'line', 'machine'], note: IROG_NOTE },
   'irog-operators': {
     keys: ['sector', 'machine', 'operator'],
-    note: 'IEO somente da extrusora 101. O operador escolhido abre a ficha dele. Turno, produto e OP não se aplicam: o índice é do operador no período.',
+    note: 'IEO em máquinas com escala de operadores. O operador escolhido abre a ficha dele. Turno, produto e OP não se aplicam: o índice é do operador no período.',
   },
   'irog-resource-panel': {
     keys: [],
@@ -30,7 +30,7 @@ export const FILTER_SCOPE: Partial<Record<AppRoute, { keys: FilterKey[]; note?: 
   },
   'irog-efficiency': {
     keys: [],
-    note: 'Eficiência por equipamento: somente máquinas com turnos do operador (extrusora 101), escolhidas no seletor “Equipamento” da tela. Vale só o período.',
+    note: 'Eficiência por equipamento: somente máquinas com turnos do operador, escolhidas no seletor “Equipamento” da tela. Vale só o período.',
   },
   'admin-dashboard': { keys: ['shift', 'sector', 'line', 'machine', 'product', 'operator', 'order'] },
   'orders-analytics': {

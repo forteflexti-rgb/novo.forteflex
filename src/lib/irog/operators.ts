@@ -1,3 +1,4 @@
+import {buildOpMetaIndex} from './opMeta';
 /**
  * ÍNDICE DE EFICIÊNCIA DO OPERADOR (IEO) — aprovado em 01/12/2026.
  *
@@ -260,15 +261,15 @@ export function analyzeOperators(
   const resourceCode = new Map(data.resources.map((r) => [r.id, r.code]));
   const scheduled = scheduledResources(data.operatorShifts);
   const orderNumber = new Map((data.orders ?? []).map((o) => [o.id, o.order_number]));
+  const opIndex = buildOpMetaIndex(data.orderOperations ?? []);
   const rateCache = new Map<string, number | null>();
   const opRateFor = (e: OpEvent): number | null => {
     const num = e.order_id ? orderNumber.get(e.order_id) ?? null : null;
     const key = `${e.resource_id}|${num ?? ''}`;
     if (!rateCache.has(key)) {
       const ops = data.orderOperations ?? [];
-      const ambiguous = resourceCode.get(e.resource_id)?.trim() === '101' &&
-        ops.filter(o => o.resource_id === e.resource_id && o.order_number === num).length > 1;
-      rateCache.set(key, ambiguous ? null : opRateKgPerHour(ops, num, e.resource_id));
+      rateCache.set(key, resourceCode.get(e.resource_id)?.trim() === '101'
+        ? opRateKgPerHour(ops,num,e.resource_id) : opIndex.rate(num,e.resource_id));
     }
     return rateCache.get(key)!;
   };
@@ -326,25 +327,28 @@ export function analyzeOperators(
       a.apiKgByDay.set(e.production_date, (a.apiKgByDay.get(e.production_date) ?? 0) + kg);
     }
   }
-  // Perdas sem vínculo na 101 impedem fechar a qualidade de quem atuou no dia.
-  const pending101 = new Set<string>();
-  const worked101 = new Set(events.filter(e => resourceCode.get(e.resource_id)?.trim() === '101')
-    .map(e => JSON.stringify([e.production_date, e.operator_name?.trim()])));
+  const keyDay = (id:string,day:string)=>JSON.stringify([id,day]);
+  const keyPerson = (id:string,day:string,name:string)=>JSON.stringify([id,day,name.trim()]);
+  const worked = new Set(events.map(e=>keyPerson(e.resource_id,e.production_date,e.operator_name??'')));
+  const pendingLoss = new Set<string>();
+  const lossResources = new Set<string>();
   for (const l of losses) {
-    if (l.source !== 'iniflex_api' || resourceCode.get(l.resource_id)?.trim() !== '101') continue;
-    if (l.weight_kg == null || (Number(l.weight_kg) > 0 &&
-      (!l.machine_operator_name?.trim() || !worked101.has(JSON.stringify([l.production_date,l.machine_operator_name.trim()]))))) {
-      pending101.add(l.production_date);
+    if (l.source !== 'iniflex_api') continue;
+    lossResources.add(l.resource_id);
+    const name=l.machine_operator_name?.trim();
+    if(l.weight_kg==null || Number(l.weight_kg)<0 || (Number(l.weight_kg)>0 &&
+        (!name || !worked.has(keyPerson(l.resource_id,l.production_date,name))))) {
+      pendingLoss.add(keyDay(l.resource_id,l.production_date));
     }
   }
-  const pendingDays = (a: Analyzed) => new Set(a.events.filter(e =>
-    resourceCode.get(e.resource_id)?.trim() === '101' && pending101.has(e.production_date)).map(e => e.production_date));
-  // perda vai para quem estava na máquina (machine_operator_name); operator_name é quem lançou
+  const pendingDays = (a:Analyzed)=>new Set(a.events.filter(e=>
+    pendingLoss.has(keyDay(e.resource_id,e.production_date)) ||
+    (scheduled.has(e.resource_id) && resourceCode.get(e.resource_id)?.trim()!=='101' && !lossResources.has(e.resource_id))
+  ).map(e=>e.production_date));
   for (const l of losses) {
     const a = l.machine_operator_name ? ops.get(l.machine_operator_name.trim()) : undefined;
-    if (!a) continue;
-    if (resourceCode.get(l.resource_id)?.trim() === '101' &&
-        !worked101.has(JSON.stringify([l.production_date, a.name]))) continue;
+    if (!a || l.source!=='iniflex_api' || l.weight_kg==null || Number(l.weight_kg)<0 ||
+      !worked.has(keyPerson(l.resource_id,l.production_date,a.name))) continue;
     // todas contam na qualidade; o setup é separado só para ser mostrado à parte
     if (isSetupLoss(l.reason_id, data.lossReasons)) a.setupLosses.push(l);
     else a.losses.push(l);
@@ -395,8 +399,8 @@ export function analyzeOperators(
   /** Janela contada para o operador; `src` = de onde vêm os intervalos dela (GLOBAL_SRC ou id da máquina). */
   type Counted = Window & { worked: number; src: string };
   const counted = new Map<string, Counted[]>();
-  const missingSchedule101 = (a: Analyzed) => a.events.some(e =>
-    resourceCode.get(e.resource_id)?.trim()==='101' && scheduled.has(e.resource_id) && !data.operatorShifts?.some(w=>
+  const missingSchedule = (a: Analyzed) => a.events.some(e =>
+    scheduled.has(e.resource_id) && !data.operatorShifts?.some(w=>
       w.resource_id===e.resource_id && w.valid_from<=e.production_date && (!w.valid_to||w.valid_to>=e.production_date)));
   // Não misturar a prévia com os campos usados pelo ranking e pela evolução.
   const provisional = {kg:0,loss:0,shift:0,idealQuality:0,count:0,worked:0,standard:0};
@@ -434,7 +438,7 @@ export function analyzeOperators(
     const kgWithMeta = a.events.filter((e) => e.stdMinutes !== null).reduce((s, e) => s + Number(e.net_weight_kg ?? 0), 0);
     const targetKgPerHour = allKg && ideal > 0 ? r1(kgWithMeta / (ideal / 60)) : null;
     const performance = perfMinutes > 0 ? ideal / perfMinutes : null;
-    const utilization = shiftMinutes > 0 && !missingSchedule101(a) ? minutes / shiftMinutes : null;
+    const utilization = shiftMinutes > 0 && !missingSchedule(a) ? minutes / shiftMinutes : null;
     // Qualidade sobre a parte do período em que a perda tem operador (API); aplicada ao índice
     const days = pendingDays(a).size;
     const q = a.apiKg > 0 ? Math.max(0, (a.apiKg - lossKg) / a.apiKg) : null;
@@ -442,7 +446,8 @@ export function analyzeOperators(
     const validQuality = reliableWeight && lossKg >= 0 && lossKg <= a.apiKg &&
       new Set(a.events.flatMap(e => e.operator_id ? [e.operator_id] : [])).size <= 1;
     const quality = days || !validQuality ? null : q;
-    const previewQuality = days && validQuality ? pct(q) : null;
+    const hasLossData = a.events.every(e=>lossResources.has(e.resource_id) || resourceCode.get(e.resource_id)?.trim()==='101');
+    const previewQuality = days && validQuality && hasLossData ? pct(q) : null;
     const complete = withStd === a.events.length && a.events.every(e => e.startMs != null && e.endMs != null && e.endMs > e.startMs);
     const calculated = complete && q != null && performance != null && utilization != null
       ? pct(performance * utilization * q) : null;
@@ -678,8 +683,8 @@ export function analyzeOperators(
     const resourceIds = [...new Set(a.events.map(e => e.resource_id))];
     const shiftStops = resourceIds.length === 1 ? shiftContext(data.downtime ?? [], resourceIds[0], ws) : [];
     const issues: string[] = [];
-    if (missingSchedule101(a)) issues.push('Há produção fora da vigência dos turnos da 101');
-    if (unresolved.size) issues.push('Conferir perdas em ' + unresolved.size + ' dia(s) com perda sem peso ou sem vínculo confirmado na 101');
+    if (missingSchedule(a)) issues.push('Há produção fora da vigência dos turnos da máquina');
+    if (unresolved.size) issues.push('Conferir perdas em ' + unresolved.size + ' dia(s) sem registro de perdas, peso ou vínculo confirmado');
     const missing = a.events.filter(e => e.stdMinutes === null).length;
     if (missing) issues.push(missing + ' apontamento(s) sem meta válida');
     if (a.events.some(e => e.net_weight_kg == null || Number(e.net_weight_kg) < 0)) issues.push('peso ausente ou inválido');

@@ -1,3 +1,4 @@
+import { buildOpMetaIndex } from './opMeta';
 /**
  * Eficiência da Produção — visão POR EQUIPAMENTO (máquinas com turnos do operador: extrusora 101).
  * Mesmas regras do IEO (./extrusion.ts): meta da OP, turnos da máquina, setup à parte.
@@ -50,6 +51,8 @@ export function analyzeEquipment(
   nowMs: number = Date.now(),
 ): EquipmentEfficiency {
   const res = data.resources.find((r) => r.id === resourceId);
+  const index = buildOpMetaIndex(data.orderOperations??[]);
+  const rateFor=(num:string|null|undefined)=>res?.code.trim()==='101'?opRateKgPerHour(data.orderOperations??[],num,resourceId):index.rate(num,resourceId);
   const orderNumber = new Map((data.orders ?? []).map((o) => [o.id, o.order_number]));
   const productName = new Map(data.products.map((p) => [p.id, p.name]));
   const reasonName = new Map(data.lossReasons.map((r) => [r.id, r.name]));
@@ -61,7 +64,7 @@ export function analyzeEquipment(
       const a = Date.parse(e.started_at as string);
       const b = Date.parse(e.ended_at as string);
       const num = e.order_id ? orderNumber.get(e.order_id) ?? null : null;
-      return { ...e, a, b, date: brtDate(a), num, kg: Number(e.net_weight_kg ?? 0), rate: opRateKgPerHour(data.orderOperations ?? [], num, resourceId), name: e.operator_name?.trim() || '—' };
+      return { ...e, a, b, date: brtDate(a), num, kg: Number(e.net_weight_kg ?? 0), rate: rateFor(num), name: e.operator_name?.trim() || '—' };
     })
     .filter((e) => Number.isFinite(e.a) && Number.isFinite(e.b) && e.b > e.a && (e.b - e.a) / 60000 <= MAX_EVENT_MINUTES && inPeriod(e.date));
   const losses = data.losses

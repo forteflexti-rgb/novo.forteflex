@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import type { CatalogData } from '../../types';
 import type { IrogSourceData } from '../../lib/irog/overview';
 import { loadMachineReview } from '../../lib/irog/supabaseApi';
-import { machineReview, reviewTotals } from '../../lib/analytics/machineReview';
+import { machineReview, reviewTotals, progression } from '../../lib/analytics/machineReview';
 import { lastClosed } from '../../lib/irog/extruderHistory';
 import { previousPeriod } from '../../lib/analytics/board';
 
@@ -71,6 +71,27 @@ export default function MachineReview({ catalog }: { catalog: CatalogData }) {
     old = reviewTotals(result?.before.rows.filter(match) ?? []);
   const partial = current?.report || result?.before.report;
   const change = partial || total.kg == null || old.kg == null ? null : total.kg - old.kg;
+  const comparisons = progression(rows, result?.before.rows.filter(match) ?? [], !!partial);
+  const columns = [
+    'Operador',
+    'Produto',
+    'Atual (kg/h)',
+    'Meta atingida',
+    'Anterior',
+    'Variação',
+    'Déficit (kg)',
+    'Conferência',
+  ];
+  const matrix = comparisons.map((r) => [
+    r.person,
+    r.product,
+    fmt(r.now.rate),
+    fmt(r.now.attainment, '%'),
+    fmt(r.before.attainment, '%'),
+    fmt(r.delta, ' p.p.'),
+    fmt(r.gap),
+    r.advice,
+  ]);
   const cards = [
     ['Produção', fmt(total.kg, ' kg')],
     ['Variação', fmt(change, ' kg')],
@@ -78,18 +99,36 @@ export default function MachineReview({ catalog }: { catalog: CatalogData }) {
     ['Meta atingida', fmt(total.attainment, '%')],
     ['Cobertura', fmt(total.coverage, '%')],
   ];
-  const issues = new Map<string, {count:number; ops:Set<string>}>();
+  const issues = new Map<string, { count: number; ops: Set<string> }>();
   for (const row of rows) {
     if (!row.issue) continue;
-    const group = issues.get(row.issue) ?? {count:0,ops:new Set<string>()};
+    const group = issues.get(row.issue) ?? { count: 0, ops: new Set<string>() };
     group.count++;
     group.ops.add(row.op);
-    issues.set(row.issue,group);
+    issues.set(row.issue, group);
   }
-  const comparison = total.planned == null ? 'Sem base válida para comparar a produção com a meta.'
-    : 'Na parcela comparável, foram produzidos ' + fmt(total.covered,' kg') + ' de ' + fmt(total.planned,' kg') +
-      ' previstos para os minutos trabalhados. Diferença de ' + fmt(total.difference,' kg') + '.';
-  const heads = ['Dia', 'OP', 'Operador', 'Produto', 'kg', 'Min', 'kg/h', 'Meta kg/h', 'Previsto kg', 'Base ou pendência'];
+  const comparison =
+    total.planned == null
+      ? 'Sem base válida para comparar a produção com a meta.'
+      : 'Na parcela comparável, foram produzidos ' +
+        fmt(total.covered, ' kg') +
+        ' de ' +
+        fmt(total.planned, ' kg') +
+        ' previstos para os minutos trabalhados. Diferença de ' +
+        fmt(total.difference, ' kg') +
+        '.';
+  const heads = [
+    'Dia',
+    'OP',
+    'Operador',
+    'Produto',
+    'kg',
+    'Min',
+    'kg/h',
+    'Meta kg/h',
+    'Previsto kg',
+    'Base ou pendência',
+  ];
   const body = rows.map((r) => [
     date(r.day),
     r.op,
@@ -122,7 +161,9 @@ export default function MachineReview({ catalog }: { catalog: CatalogData }) {
     prev ? 'Período anterior de ' + date(prev.startDate) + ' a ' + date(prev.endDate) : '',
     partial ? 'Período parcial. Dias com relatório ficam fora da ficha e a variação foi suspensa.' : '',
     comparison,
-    total.pending + ' registro(s) excluído(s) da comparação. O ritmo usa minutos por operador, com rateio entre OPs simultâneas.',
+    'Evolução por produto em pontos percentuais de atingimento. Sem variação quando faltam dados comparáveis. O déficit representa a diferença para a meta na parcela válida, sem atribuição de causa.',
+    total.pending +
+      ' registro(s) excluído(s) da comparação. O ritmo usa minutos por operador, com rateio entre OPs simultâneas.',
     'Indicadores de produção por nome registrado. O IEO exige turnos próprios e perdas confirmadas.',
     !person && !product && !op.trim() && current
       ? 'Perdas da máquina · ' +
@@ -153,6 +194,7 @@ export default function MachineReview({ catalog }: { catalog: CatalogData }) {
         head: [['Dia', 'Produção kg', 'Ritmo kg/h', 'Atingimento %', 'Cobertura %']],
         body: daily.map((v) => [date(v.day), fmt(v.kg), fmt(v.rate), fmt(v.attainment), fmt(v.coverage)]),
       });
+      if (matrix.length) table(doc, { head: [columns], body: matrix, styles: { fontSize: 8 } });
       table(doc, { head: [heads], body, styles: { fontSize: 8 }, headStyles: { fillColor: [13, 105, 94] } });
       doc.save('maquina-' + machine?.code + '-' + end + '.pdf');
     } catch {
@@ -267,19 +309,92 @@ export default function MachineReview({ catalog }: { catalog: CatalogData }) {
           {issues.size > 0 && (
             <section className="rounded-xl border border-amber-200 bg-amber-50 p-4 space-y-3 text-sm text-amber-950">
               <h3 className="font-bold">Pendências para conferir no Iniflex</h3>
-              <p>Selecione uma OP para conferir os apontamentos. Dados incompletos não indicam baixo desempenho.</p>
+              <p>
+                Selecione uma OP para conferir os apontamentos. Dados incompletos não indicam baixo
+                desempenho.
+              </p>
               {Array.from(issues, ([reason, group]) => (
                 <div key={reason} className="flex gap-2 items-center flex-wrap">
-                  <strong>{reason} ({group.count})</strong>
-                  {Array.from(group.ops, number => (
-                    <button type="button" key={number} onClick={() => setOp(number)}
-                      className="rounded-md bg-white border border-amber-300 px-2 py-1 hover:underline">
+                  <strong>
+                    {reason} ({group.count})
+                  </strong>
+                  {Array.from(group.ops, (number) => (
+                    <button
+                      type="button"
+                      key={number}
+                      onClick={() => setOp(number)}
+                      className="rounded-md bg-white border border-amber-300 px-2 py-1 hover:underline"
+                    >
                       {number === 'Sem OP' ? number : 'OP ' + number}
                     </button>
                   ))}
                 </div>
               ))}
-              {op && <button type="button" className="underline" onClick={() => setOp('')}>Limpar filtro de OP</button>}
+              {op && (
+                <button type="button" className="underline" onClick={() => setOp('')}>
+                  Limpar filtro de OP
+                </button>
+              )}
+            </section>
+          )}
+          {comparisons.length > 0 && (
+            <section className={box}>
+              <h3 className="font-bold">Evolução por operador e produto</h3>
+              <p className="text-xs text-slate-600">
+                Mesma máquina e mesmo produto. Selecione uma linha para conferir as ordens. Uma diferença de
+                produção pode refletir condições do processo.
+              </p>
+              {(person || product || op) && (
+                <button
+                  className="text-teal-800 underline"
+                  onClick={() => {
+                    setPerson('');
+                    setProduct('');
+                    setOp('');
+                  }}
+                >
+                  Ver todos os operadores e produtos
+                </button>
+              )}
+              <div className="overflow-auto max-h-96">
+                <table className="w-full text-left text-xs whitespace-nowrap">
+                  <thead className="sticky top-0 bg-slate-100">
+                    <tr>
+                      {columns.map((c) => (
+                        <th key={c} className="p-2">
+                          {c}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {matrix.map((line, i) => (
+                      <tr
+                        key={JSON.stringify([line[0], comparisons[i].productId])}
+                        className="border-t hover:bg-teal-50"
+                      >
+                        {line.map((cell, j) => (
+                          <td key={j} className="p-2">
+                            {j === 0 ? (
+                              <button
+                                className="underline font-bold text-teal-800"
+                                onClick={() => {
+                                  setPerson(comparisons[i].person);
+                                  setProduct(comparisons[i].productId);
+                                }}
+                              >
+                                {cell}
+                              </button>
+                            ) : (
+                              cell
+                            )}
+                          </td>
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </section>
           )}
           {daily.length > 0 && (

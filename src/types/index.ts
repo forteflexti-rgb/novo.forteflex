@@ -518,6 +518,7 @@ export interface IrogCalculationMemory {
 }
 
 export interface IrogEntityMetrics {
+  performanceReview?: ReturnType<typeof import('../lib/analytics/machineReview').reviewTotals> & {stops:number;scheduled:boolean};
   balance?: ReturnType<typeof import('../lib/analytics/machineBalance').machineBalance>;
   id: string;
   code?: string;

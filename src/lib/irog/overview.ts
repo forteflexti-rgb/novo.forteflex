@@ -1,3 +1,4 @@
+import {machineReview,reviewTotals} from '../analytics/machineReview';
 import { machineBalance } from '../analytics/machineBalance';
 import { opRateKgPerHour as rate101 } from './extrusion';
 /**
@@ -380,7 +381,7 @@ export function buildIrogOverview(data: IrogSourceData, filters: Partial<Dashboa
     };
   };
 
-  const openStop = new Set(data.downtime.filter((d) => d.status === 'open' && d.resource_id).map((d) => d.resource_id as string));
+  const openStop = new Set(data.downtime.filter((d) => keep(d.source) && d.status === 'open' && d.resource_id).map((d) => d.resource_id as string));
   const machineStatus = (id: string): MachineStatus => (openStop.has(id) ? 'stopped' : grains.some((g) => g.resourceId === id && g.eventIds.length > 0) ? 'operating' : 'idle');
 
   const machines = resources.map((r) => {
@@ -389,7 +390,11 @@ export function buildIrogOverview(data: IrogSourceData, filters: Partial<Dashboa
       id: r.id, code: r.code, name: r.name, level: 'machine', sectorId: r.sector_id, sectorName: sectorById.get(r.sector_id)?.name,
       lineId: r.line_id, lineName: line?.name ?? null, machineStatus: machineStatus(r.id),
     });
-    return { ...metric, balance: machineBalance(r.id, events, losses) };
+    const balance = machineBalance(r.id,events,losses);
+    const performance = reviewTotals(machineReview({events,losses:[],products:data.products,resources,orders:data.orders,orderOperations:data.orderOperations},r.id,start,end).rows);
+    const stops = downtime.filter(d=>d.resource_id===r.id).length;
+    const scheduled = data.operatorShifts?.some(s=>s.resource_id===r.id && s.valid_from<=start && (!s.valid_to||s.valid_to>=end))??false;
+    return { ...metric, balance, performanceReview:{...performance,stops,scheduled} };
   });
   const lineIds = [...new Set(resources.map((r) => r.line_id).filter((x): x is string => !!x))];
   const lines = lineIds.map((id) => {
