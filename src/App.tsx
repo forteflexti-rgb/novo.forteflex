@@ -191,7 +191,7 @@ function Workspace() {
           {irog && safeRoute === 'aps-planning' && <ApsPlanningView catalog={catalog} />}
           {irog && safeRoute === 'economic-impact' && <EconomicIntelligenceView catalog={catalog} />}
           {irog && safeRoute === 'dashboard-builder' && <DashboardBuilderView catalog={catalog} />}
-          {irog && safeRoute === 'platform-hub' && <PlatformHubView catalog={catalog} />}
+          {irog && safeRoute === 'platform-hub' && <PlatformHubView key={user.id} catalog={catalog} materials={user.role==='admin'||user.role==='director'} />}
 
           {ai && safeRoute === 'ai-reports' && <AiReportsView catalog={catalog} />}
           {ai && safeRoute === 'ai-formulas' && <FormulasView />}

@@ -11,9 +11,9 @@ const base = (): IrogSourceData => ({
   resources: [{ id: 'r1', code: '101', name: 'Extrusora', sector_id: 's1', line_id: 'l1', active: true }],
   events: [
     {
-      id: 'e1', resource_id: 'r1', step_id: null, product_id: 'p1', shift_id: 't1', operator_id: null, order_id: null,
+      id: 'e1', resource_id: 'r1', step_id: null, product_id: 'p1', shift_id: 't1', operator_id: null, order_id: 'op',
       production_date: '2026-10-05', started_at: '2026-10-05T06:00:00-03:00', ended_at: '2026-10-05T10:00:00-03:00',
-      worked_minutes: 240, quantity: 240, unit: 'kg', net_weight_kg: 240, source: 'iniflex_report',
+      worked_minutes: 240, quantity: 240, unit: 'kg', net_weight_kg: 240, source: 'iniflex_api',
     },
   ],
   losses: [],
@@ -23,6 +23,12 @@ const base = (): IrogSourceData => ({
   standards: [{ resource_id: 'r1', product_id: null, step_id: null, standard_type: 'rate_per_hour', value: 60, unit: 'kg', valid_from: '2026-01-01', valid_to: null }],
   downtimeReasons: [],
   lossReasons: [],
+  operatorShifts: [
+    { resource_id: 'r1', code: 'T1', start_time: '06:00:00', end_time: '14:00:00', break_minutes: 60, valid_from: '2026-01-01', valid_to: null },
+    { resource_id: 'r1', code: 'T3', start_time: '22:00:00', end_time: '06:00:00', break_minutes: 60, valid_from: '2026-01-01', valid_to: null },
+  ],
+  orders: [{ id: 'op', order_number: '1' }],
+  orderOperations: [{ order_number: '1', resource_id: 'r1', resource_code: '101', step_code: '10', planned_weight_kg: 60, planned_minutes: 60, planned_quantity: 60, status: null }],
   goals: [],
 });
 
@@ -92,16 +98,14 @@ test('ranking por operador: horas sem dupla contagem, desempenho pelo padrão e 
   assert.equal(ana.producedKg, 180);
   assert.equal(ana.performancePercent, 100); // 180 kg a 60 kg/h = 180 min padrão / 180 min
   assert.equal(ana.qualityPercent, 95); // (180 − 9) / 180
-  assert.equal(bruno.performancePercent, 50); // 30 kg em 60 min a 60 kg/h
-  assert.equal(bruno.qualityPercent, null); // planilha: perda sem operador
+  assert.equal(bruno, undefined); // relatório excluído do ranking oficial
   // Índice de Eficiência do Operador: 1 turno de 420 min líquidos
   assert.equal(ana.shiftCount, 1);
   assert.equal(ana.utilizationPercent, 42.86); // 180 ÷ 420
   assert.equal(ana.efficiencyIndexPercent, 40.71); // 100% × 42,86% × 95%
-  assert.equal(bruno.efficiencyIndexPercent, null); // só planilha: sem qualidade por operador → índice "—"
 });
 
-test('índice do operador: 3º turno que passa da meia-noite é um turno só; turno com < 60 min não conta', () => {
+test('índice do operador: turno da máquina cruza meia-noite e o apontamento seguinte inicia outro turno', () => {
   const data = base();
   data.shifts = [
     { id: 't1', name: 'T1', start_time: '06:00:00', end_time: '14:00:00', break_minutes: 60 },
@@ -113,9 +117,9 @@ test('índice do operador: 3º turno que passa da meia-noite é um turno só; tu
   ];
   const ov = buildIrogOverview(data, { startDate: '2026-10-05', endDate: '2026-10-06', includeDemo: true });
   const carla = ov.operatorRanking![0];
-  assert.equal(carla.shiftCount, 1); // T3 inteiro; os 30 min no T1 não contam turno
-  assert.equal(carla.shiftMinutes, 420);
-  assert.equal(carla.efficiencyIndexPercent, 100); // 420 kg a 60 kg/h = 420 min-meta ÷ 420 min de turno
+  assert.equal(carla.shiftCount, 2); // escala específica credita todo turno com atividade
+  assert.equal(carla.shiftMinutes, 840);
+  assert.equal(carla.efficiencyIndexPercent, 50); // 420 min-meta em 840 min de turno
 });
 
 test('índice do operador com planilha + API: qualidade vem da parte com perda por operador', () => {
@@ -130,4 +134,23 @@ test('índice do operador com planilha + API: qualidade vem da parte com perda p
   const dani = ov.operatorRanking![0];
   assert.equal(dani.qualityPercent, 90); // 42 kg de perda sobre os 420 kg da API
   assert.equal(dani.efficiencyIndexPercent, 90); // desempenho 100% × aproveitamento 100% × qualidade 90%
+});
+
+test('painel oficial ignora contingência, relatório e demonstração mesmo com includeDemo', () => {
+  const data = base();
+  for (const source of ['manual', 'iniflex_report', 'demo']) {
+    data.events.push({ ...data.events[0], id: source, source });
+  }
+  const result = buildIrogOverview(data, { startDate: '2026-10-05', endDate: '2026-10-05', includeDemo: true });
+  assert.equal(result.factory.producedQuantity, 240);
+  assert.equal(result.factory.recordsCount, 1);
+});
+
+test('sem escala da máquina não há ranking individual', () => {
+  const data = base();
+  data.operatorShifts = [];
+  data.events[0].operator_name = 'ANA';
+  const result = buildIrogOverview(data, { startDate: '2026-10-05', endDate: '2026-10-05', includeDemo: false });
+  assert.equal(result.factory.producedQuantity, 240);
+  assert.deepEqual(result.operatorRanking, []);
 });

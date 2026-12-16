@@ -1,3 +1,4 @@
+import { Materials } from './Materials';
 import React from 'react';
 import { Cpu, Layers, ShieldCheck, Wrench } from 'lucide-react';
 import type { CatalogData } from '../../types';
@@ -5,9 +6,9 @@ import { SectionCard, StatusBadge } from '../ui/EnterprisePrimitives';
 
 const MES_MODULES = [
   { name: 'Monitoramento & Painel do Recurso', status: 'Ativo por máquina', variant: 'success' as const, detail: 'Integrado via agente fabrica-01 (latência ~20 min).' },
-  { name: 'Apontamentos, Paradas & Perdas', status: 'Ativo (Manual + API)', variant: 'success' as const, detail: 'Deduplicação por source_ref e rateio de OPs simultâneas.' },
+  { name: 'Apontamentos, Paradas & Perdas', status: 'API Iniflex', variant: 'success' as const, detail: 'Apontamentos manuais ficam fora dos indicadores oficiais. Confira a cobertura de paradas e perdas.' },
   { name: 'Gestão de Setups (SMED)', status: 'Parcial', variant: 'warning' as const, detail: 'Perdas de setup isoladas no IEO; falta cronômetro de troca de OP.' },
-  { name: 'Consumo de Materiais & Lotes', status: 'Bloqueado (API Projedata)', variant: 'neutral' as const, detail: 'Aguardando liberação de endpoint de requisições/lotes.' },
+  { name: 'Consumo de Materiais & Lotes', status: 'Integração parcial', variant: 'neutral' as const, detail: 'Composição disponível por OP. Baixas e lotes ainda sem integração confirmada.' },
   { name: 'Pesagem & Etiquetas', status: 'Aguardando Infraestrutura', variant: 'neutral' as const, detail: 'Sem balanças TCP/serial ou regra MES vs ERP definida.' },
   { name: 'Qualidade CEP (Cp/Cpk) & Manutenção (MTBF/MTTR)', status: 'Planejado', variant: 'neutral' as const, detail: 'Inspeções e manutenção disponíveis. Os índices dependem de medições estruturadas e tempos de falha confirmados.' },
 ];
@@ -18,7 +19,7 @@ const IOT_PROTOCOLS = [
   { protocol: 'MQTT', mode: 'Buffer Local + Heartbeat', status: 'Planejado', note: 'Para gateways de borda com fila offline.' },
 ];
 
-export function PlatformHubView({ catalog }: { catalog: CatalogData }) {
+export function PlatformHubView({ catalog, materials }: { catalog: CatalogData; materials: boolean }) {
   return (
     <div className="space-y-6">
       <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm flex items-start gap-3">
@@ -35,6 +36,7 @@ export function PlatformHubView({ catalog }: { catalog: CatalogData }) {
         </div>
       </div>
 
+      <Materials allowed={materials} />
       <SectionCard
         title="Cobertura Modular MES & Pré-requisitos"
         subtitle={`${catalog.machines?.length ?? 0} máquina(s) e ${catalog.products.length} produto(s) ativos no catálogo operacional.`}

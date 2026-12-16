@@ -264,6 +264,9 @@ export function IrogFactoryDashboard({ catalog, onOpenTvMode, onDrilldown, onOpe
     <div className="space-y-6">
       <DataStatusBar startDate={filters.startDate} endDate={filters.endDate} loadedAt={loadedAt} onRefresh={() => loadData(filters)} />
 
+      {factory && factory.producedQuantity > 0 && !overview?.charts.downtimeByReason.length && (
+        <p className="rounded-xl bg-amber-50 p-4 text-sm text-amber-950">Sem registros de parada da API neste período. Confirme a cobertura no Iniflex antes de interpretar a disponibilidade e o IROG. A ausência de registros não comprova operação contínua.</p>
+      )}
       {(missing.length > 0 || pending > 0) && (
         <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
           {missing.length > 0 && <p><strong>IROG e qualidade provisórios.</strong> Há produção sem peso de perdas informado em {missing.join(', ')}. Confirme no Iniflex antes de comparar as máquinas.</p>}

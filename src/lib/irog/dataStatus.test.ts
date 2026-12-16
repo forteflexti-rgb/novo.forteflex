@@ -49,7 +49,7 @@ test('dados novos depois de a tela carregar: só apontamento que gravou algo', (
 test('origem e idade em texto', () => {
   assert.deepEqual(describeSources({ iniflexApi: 10, iniflexReport: 5, other: 0 }), [
     'Iniflex — integração automática (API)',
-    'Iniflex — relatório importado (planilha de outubro)',
+    'Histórico de relatório excluído da API · período parcial',
   ]);
   assert.deepEqual(describeSources(null), []);
   assert.equal(formatAge(0.4), 'agora');
