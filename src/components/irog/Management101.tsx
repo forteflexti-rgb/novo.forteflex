@@ -64,7 +64,7 @@ export function Management101(props: Props) {
     ['Real com meta válida e tempo confirmado', fmt(d.expected ? d.covered : null, ' kg')],
     ['Perdas', fmt(d.waste, ' kg')],
     ['Perda por tonelada', fmt(measures.lossPerTon, ' kg/t')],
-    ['Parada não planejada', fmt(d.minutes, ' min')],
+    ['Parada não planejada', d.minutes == null ? 'Sem registros classificados' : fmt(d.minutes, ' min')],
   ];
   const trend = useMemo(() => {
     let history = series;
@@ -111,6 +111,18 @@ export function Management101(props: Props) {
   ]);
   const headers = ['Operador', 'Kg', 'Min', 'Real kg/h', 'Meta kg/h', 'Atingido', 'OP'];
   const pending = reviewLosses101(source, current);
+  const notices = [
+    d.minutes == null ? 'Sem paradas encerradas e classificadas na integração. Confirme os registros no Iniflex.' : '',
+    !d.missingWeight && d.kg - d.covered > 0.0005
+      ? fmt(d.kg - d.covered, ' kg') + ' fora do cálculo de atingimento. Confira as OPs abaixo.'
+      : '',
+    pending.length
+      ? pending.length + ' perdas sem vínculo confirmado' +
+        (pending.every((l) => l.kg != null)
+          ? ' (' + fmt(pending.reduce((sum, l) => sum + Number(l.kg), 0), ' kg') + ')'
+          : '') + '. Confira o horário e o operador antes de aprovar.'
+      : '',
+  ].filter(Boolean);
   async function pdf() {
     setError('');
     try {
@@ -162,6 +174,7 @@ export function Management101(props: Props) {
         [
           ['Pendências por ordem'],
           [
+            ...notices,
             ...d.checks,
             ...pending.map((l) => date(l.date) + ' · ' + l.order + ' · ' + fmt(l.kg, ' kg') + ' · ' + l.reason),
           ].map((s) => [s]),
@@ -217,6 +230,9 @@ export function Management101(props: Props) {
           </button>
         </div>
         <p className="rounded-xl bg-teal-50 text-teal-950 p-3 font-semibold">{outcome}</p>
+        {notices.map((notice) => (
+          <p key={notice} className="rounded-lg bg-amber-50 p-3 text-amber-950">{notice}</p>
+        ))}
         {error && <p role="alert">{error}</p>}
         <div className="grid grid-cols-2 lg:grid-cols-3 gap-3">
           {cards.map(([title, value]) => (

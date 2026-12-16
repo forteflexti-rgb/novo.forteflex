@@ -124,7 +124,9 @@ export function orderRates(data: IrogSourceData, events: IrogSourceData['events'
         checks.push(
           ops.filter((o) => o.order_number === number).length > 1
             ? 'Mais de uma operação para esta OP na 101'
-            : 'Meta ausente ou inválida',
+            : ops.some((o) => o.order_number === number && !(Number(o.planned_minutes) > 0))
+              ? 'Tempo previsto ausente ou zerado no Iniflex. Conferir a programação da 101.'
+              : 'Meta ausente ou inválida',
         );
       if (kg === null) checks.push('Peso ausente ou inválido');
       else if (kg === 0) checks.push('Peso total zerado');

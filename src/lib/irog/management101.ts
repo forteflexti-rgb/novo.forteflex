@@ -119,7 +119,7 @@ export function executive101(
     covered,
     checks,
     items,
-    minutes,
+    minutes: stops.length && stops.some((s) => reasons.get(s.reason_id ?? '')?.is_planned != null) ? minutes : null,
     diagnoses,
     unclassified: stops.filter((s) => !reasons.has(s.reason_id ?? '')).length,
     missingWeight: events.some((e) => e.net_weight_kg == null) || losses.some((l) => l.weight_kg == null),
