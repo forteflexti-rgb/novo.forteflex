@@ -785,3 +785,9 @@ export async function auditPeriod(start: string, end: string) {
   ]);
   return { events, stops, losses };
 }
+
+export async function loadMachineReview(id:string,startDate:string,endDate:string) {
+  const data=await loadIrogSourceData({startDate,endDate,includeDemo:false},id);
+  if(!data.resources.some(r=>r.id===id && r.active)) throw Error('Recurso indisponível');
+  return data;
+}

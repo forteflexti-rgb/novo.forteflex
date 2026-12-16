@@ -1,3 +1,4 @@
+import SharedScenarios from './SharedScenarios';
 import React, { useState, useEffect, useMemo } from 'react';
 import { CalendarClock, RefreshCw } from 'lucide-react';
 import type { CatalogData } from '../../types';
@@ -63,12 +64,26 @@ export function PlanningPanel({
     [priority, setPriority] = useState(''),
     [resource, setResource] = useState(''),
     [query, setQuery] = useState('');
+  const [offline, setOffline] = useState('');
+  const [first, setFirst] = useState(0);
+  const [last, setLast] = useState(0);
   const today = todayBrt();
   const machines = catalog.machines;
   const base = useMemo(() => planQueue(data, machines, today, h), [data, machines, today, h]);
   const plan = useMemo(
-    () => (factor === 1 && !priority ? base : planQueue(data, machines, today, h, factor, priority)),
-    [data, machines, today, h, factor, priority, base],
+    () =>
+      factor === 1 && !priority && !offline
+        ? base
+        : planQueue(
+            data,
+            machines,
+            today,
+            h,
+            factor,
+            priority,
+            offline ? { resource: offline, from: base.days[first], until: base.days[last] } : undefined,
+          ),
+    [data, machines, today, h, factor, priority, base, offline, first, last],
   );
   const risk = (row: (typeof plan.rows)[number]) =>
     !!row.due &&
@@ -76,7 +91,12 @@ export function PlanningPanel({
       (row.end ? row.end > row.due : row.reason === 'Além do horizonte' && row.due <= plan.days[h - 1]));
   const ops = new Set(plan.rows.map((r) => r.op.order_number));
   const rows = plan.rows.filter(
-    (r) => (!resource || (r.resource?.machine.id ?? '?') === resource) && r.op.order_number.includes(query.trim()),
+    (r) =>
+      (!resource || (r.resource?.machine.id ?? '?') === resource) && r.op.order_number.includes(query.trim()),
+  );
+  const original = new Map(base.rows.map((r) => [r.op, r]));
+  const changed = plan.rows.filter(
+    (r) => r.end !== original.get(r.op)?.end || r.reason !== original.get(r.op)?.reason,
   );
   const missing = plan.rows.filter((r) => !r.resource).length;
   return (
@@ -89,7 +109,15 @@ export function PlanningPanel({
         <div className="flex flex-wrap gap-4 text-xs items-end">
           <label>
             Horizonte
-            <select className={field} value={h} onChange={(e) => setH(+e.target.value)}>
+            <select
+              className={field}
+              value={h}
+              onChange={(e) => {
+                setH(+e.target.value);
+                setFirst(0);
+                setLast(0);
+              }}
+            >
               {[3, 7, 15, 30].map((n) => (
                 <option value={n} key={n}>
                   {n} dias
@@ -116,17 +144,150 @@ export function PlanningPanel({
               ))}
             </select>
           </label>
+          <label>
+            Simular máquina parada
+            <select className={field} value={offline} onChange={(e) => setOffline(e.target.value)}>
+              <option value="">Nenhuma</option>
+              {base.loads.map((m) => (
+                <option key={m.machine.id} value={m.machine.id} disabled={m.available == null}>
+                  {m.machine.code}
+                  {m.available == null ? ' · sem calendário' : ''}
+                </option>
+              ))}
+            </select>
+          </label>
+          {offline && (
+            <>
+              <label>
+                Primeiro dia
+                <select
+                  className={field}
+                  value={first}
+                  onChange={(e) => {
+                    setFirst(+e.target.value);
+                    setLast(Math.max(last, +e.target.value));
+                  }}
+                >
+                  {base.days.map((d, i) => (
+                    <option key={d} value={i}>
+                      {dateLabel(d)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Último dia
+                <select className={field} value={last} onChange={(e) => setLast(+e.target.value)}>
+                  {base.days.map(
+                    (d, i) =>
+                      i >= first && (
+                        <option key={d} value={i}>
+                          {dateLabel(d)}
+                        </option>
+                      ),
+                  )}
+                </select>
+              </label>
+            </>
+          )}
           <button
             className="p-2 text-blue-700 font-semibold"
             onClick={() => {
               setFactor(1);
               setPriority('');
+              setOffline('');
+              setFirst(0);
+              setLast(0);
             }}
           >
             Restaurar cenário
           </button>
         </div>
+        <SharedScenarios
+          scenario={{
+            horizon: h,
+            factor,
+            priority: priority || null,
+            resource_id: offline || null,
+            first_day: first,
+            last_day: last,
+          }}
+          apply={(v) => {
+            if (v.priority && !ops.has(v.priority)) return false;
+            const probe = planQueue(data, machines, today, v.horizon, Number(v.factor), v.priority ?? '');
+            if (
+              v.resource_id &&
+              !probe.loads.some((m) => m.machine.id === v.resource_id && m.available != null)
+            )
+              return false;
+            setFactor(Number(v.factor));
+            setPriority(v.priority ?? '');
+            setH(v.horizon);
+            setOffline(v.resource_id ?? '');
+            setFirst(v.first_day);
+            setLast(v.last_day);
+            setResource('');
+            setQuery('');
+            return true;
+          }}
+        />
       </SectionCard>
+      {(offline || priority || factor !== 1) && (
+        <SectionCard
+          title="Impacto na fila original"
+          subtitle="A simulação altera somente o cenário nesta tela. Paradas ocupam dias completos."
+        >
+          <p className="text-sm font-semibold">
+            {changed.length} etapa(s) com mudança de previsão ou situação ·{' '}
+            {new Set(changed.map((r) => r.op.order_number)).size} OP(s)
+          </p>
+          {changed.length > 0 && (
+            <div className="overflow-x-auto max-h-64">
+              <table className="text-xs text-left w-full">
+                <thead>
+                  <tr>
+                    {['OP', 'Etapa', 'Máquina', 'Previsão original', 'Novo cenário'].map((v) => (
+                      <th className="p-2" key={v}>
+                        {v}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {changed.map((r) => {
+                    const b = original.get(r.op)!;
+                    return (
+                      <tr className="border-t" key={data.operations.indexOf(r.op)}>
+                        {[
+                          r.op.order_number,
+                          r.op.step_code,
+                          r.op.resource_code,
+                          b.reason || dateLabel(b.end),
+                          r.reason || dateLabel(r.end),
+                        ].map((v, i) => (
+                          <td className="p-2" key={i}>
+                            {v}
+                          </td>
+                        ))}
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </SectionCard>
+      )}
+      {base.loads.some((m) => m.available === null && m.tasks.length > 0) && (
+        <p className="p-3 rounded-lg bg-amber-50 text-sm text-amber-900">
+          Capacidade indisponível em{' '}
+          {base.loads
+            .filter((m) => m.available === null && m.tasks.length > 0)
+            .map((m) => m.machine.code)
+            .join(', ')}
+          . Confirme a disponibilidade dos recursos sob demanda antes de prometer prazos.
+        </p>
+      )}
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <KpiCard
           label="Ordens em fila"
@@ -232,13 +393,18 @@ export function PlanningPanel({
           <table className="w-full text-left whitespace-nowrap text-xs tabular-nums">
             <thead className="sticky top-0 bg-slate-50 z-10">
               <tr>
-                {['OP / Etapa', 'Máquina', 'Prazo', 'Fim simulado', 'Situação', ...plan.days.map(dateLabel)].map(
-                  (s) => (
-                    <th className="p-2" key={s}>
-                      {s}
-                    </th>
-                  ),
-                )}
+                {[
+                  'OP / Etapa',
+                  'Máquina',
+                  'Prazo',
+                  'Fim simulado',
+                  'Situação',
+                  ...plan.days.map(dateLabel),
+                ].map((s) => (
+                  <th className="p-2" key={s}>
+                    {s}
+                  </th>
+                ))}
               </tr>
             </thead>
             <tbody>
@@ -260,7 +426,8 @@ export function PlanningPanel({
                     <td key={d} className="min-w-16 px-1 border-l border-slate-100">
                       <div
                         className={
-                          'h-1 rounded ' + (r.start && r.due && r.start <= d && d <= r.due ? 'bg-blue-500' : '')
+                          'h-1 rounded ' +
+                          (r.start && r.due && r.start <= d && d <= r.due ? 'bg-blue-500' : '')
                         }
                       />
                       <div
@@ -281,9 +448,9 @@ export function PlanningPanel({
         {!rows.length && <p className="text-sm p-4">Nenhuma etapa aberta visível para esta seleção.</p>}
         <p className="text-xs mt-4 leading-5 text-slate-600">
           Estimativa com tempo integral das etapas, inclusive as iniciadas. Primeiro as iniciadas, depois a
-          prioridade escolhida e o prazo. Etapas sucessivas começam no próximo dia disponível após a anterior. O
-          cenário usa até 24 h por dia e não verifica materiais ou setup adicional. Pendências podem subestimar a
-          carga e o risco.
+          prioridade escolhida e o prazo. Etapas sucessivas começam no próximo dia disponível após a anterior.
+          O cenário usa até 24 h por dia e não verifica materiais ou setup adicional. Pendências podem
+          subestimar a carga e o risco.
         </p>
       </SectionCard>
     </div>

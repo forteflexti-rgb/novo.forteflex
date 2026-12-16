@@ -55,6 +55,7 @@ export function planQueue(
   horizon: number,
   factor = 1,
   priority = '',
+  restriction?: { resource: string; from: string; until: string },
 ) {
   const days = Array.from({ length: horizon }, (_, i) =>
     new Date(Date.parse(today) + i * 86400000).toISOString().slice(0, 10),
@@ -62,7 +63,15 @@ export function planQueue(
   const resources = machines
     .filter((m) => m.active)
     .map((machine) => {
-      const slots = days.map((d) => capacity(machine.id, d, data, factor));
+      const slots = days.map((d) => {
+        const minutes = capacity(machine.id, d, data, factor);
+        return minutes !== null &&
+          restriction?.resource === machine.id &&
+          d >= restriction.from &&
+          d <= restriction.until
+          ? 0
+          : minutes;
+      });
       const available = slots.includes(null) ? null : sum(slots as number[]);
       return { machine, available, slots, free: slots.map((n) => n ?? 0) };
     });

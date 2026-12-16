@@ -4,18 +4,18 @@ import type { CatalogData } from '../../types';
 import { SectionCard, StatusBadge } from '../ui/EnterprisePrimitives';
 
 const MES_MODULES = [
-  { name: 'Monitoramento & Painel do Recurso', status: 'Ativo (Piloto 101)', variant: 'success' as const, detail: 'Integrado via agente fabrica-01 (latência ~20 min).' },
+  { name: 'Monitoramento & Painel do Recurso', status: 'Ativo por máquina', variant: 'success' as const, detail: 'Integrado via agente fabrica-01 (latência ~20 min).' },
   { name: 'Apontamentos, Paradas & Perdas', status: 'Ativo (Manual + API)', variant: 'success' as const, detail: 'Deduplicação por source_ref e rateio de OPs simultâneas.' },
   { name: 'Gestão de Setups (SMED)', status: 'Parcial', variant: 'warning' as const, detail: 'Perdas de setup isoladas no IEO; falta cronômetro de troca de OP.' },
   { name: 'Consumo de Materiais & Lotes', status: 'Bloqueado (API Projedata)', variant: 'neutral' as const, detail: 'Aguardando liberação de endpoint de requisições/lotes.' },
   { name: 'Pesagem & Etiquetas', status: 'Aguardando Infraestrutura', variant: 'neutral' as const, detail: 'Sem balanças TCP/serial ou regra MES vs ERP definida.' },
-  { name: 'Qualidade CEP (Cp/Cpk) & Manutenção (MTBF/MTTR)', status: 'Planejado', variant: 'neutral' as const, detail: 'Depende de coleta de inspeções e OS de manutenção.' },
+  { name: 'Qualidade CEP (Cp/Cpk) & Manutenção (MTBF/MTTR)', status: 'Planejado', variant: 'neutral' as const, detail: 'Inspeções e manutenção disponíveis. Os índices dependem de medições estruturadas e tempos de falha confirmados.' },
 ];
 
 const IOT_PROTOCOLS = [
-  { protocol: 'OPC UA', mode: 'Somente Leitura', status: 'Arquitetura Pronta', note: 'Recomendado para CLPs modernos.' },
-  { protocol: 'Modbus TCP / RTU', mode: 'Somente Leitura', status: 'Arquitetura Pronta', note: 'Para contadores de pulso e sensores.' },
-  { protocol: 'MQTT', mode: 'Buffer Local + Heartbeat', status: 'Arquitetura Pronta', note: 'Para gateways de borda com fila offline.' },
+  { protocol: 'OPC UA', mode: 'Somente Leitura', status: 'Planejado', note: 'Recomendado para CLPs modernos.' },
+  { protocol: 'Modbus TCP / RTU', mode: 'Somente Leitura', status: 'Planejado', note: 'Para contadores de pulso e sensores.' },
+  { protocol: 'MQTT', mode: 'Buffer Local + Heartbeat', status: 'Planejado', note: 'Para gateways de borda com fila offline.' },
 ];
 
 export function PlatformHubView({ catalog }: { catalog: CatalogData }) {

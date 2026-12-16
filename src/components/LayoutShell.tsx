@@ -1,6 +1,8 @@
 import { CalculationHelp } from './CalculationHelp';
 import React, { useState } from 'react';
 import {
+  Search,
+  ChevronDown,
   BarChart3,
   ClipboardPlus,
   ClipboardList,
@@ -33,7 +35,8 @@ import {
   Layers,
   Sun,
   Moon,
- MonitorPlay } from 'lucide-react';
+  MonitorPlay,
+} from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { canUseAiReports, canViewIrog, isAdminUser } from '../lib/access';
@@ -41,7 +44,10 @@ import { BrandMark } from './BrandMark';
 import { usePortalConfig, DEFAULT_PORTAL_CONFIG } from '../lib/portalConfig';
 
 export type AppRoute =
+  | 'irog-balance'
   | 'irog-iniflex'
+  | 'quality-log'
+  | 'maintenance-log'
   | 'mes-session'
   | 'production-entry'
   | 'my-records'
@@ -97,7 +103,10 @@ interface LayoutShellProps {
 }
 
 const ROUTE_TITLES: Record<AppRoute, { section: string; title: string }> = {
+  'irog-balance': { section: 'Máquinas', title: 'Desempenho por máquina' },
   'irog-iniflex': { section: 'MES Industrial', title: 'Apontamentos Iniflex' },
+  'quality-log': { section: 'Qualidade e manutenção', title: 'Inspeções e lotes' },
+  'maintenance-log': { section: 'Qualidade e manutenção', title: 'Manutenção industrial' },
   'mes-session': { section: 'MES Industrial', title: 'Diário de execução' },
   'production-entry': { section: 'Produção', title: 'Registro de Produção' },
   'my-records': { section: 'Produção', title: 'Meus Registros' },
@@ -112,7 +121,7 @@ const ROUTE_TITLES: Record<AppRoute, { section: string; title: string }> = {
   'admin-tv': { section: 'Gestão à Vista', title: 'Modo TV / Projeção' },
   'irog-factory': { section: 'Visão Geral', title: 'Visão Geral da Fábrica' },
   'irog-machines': { section: 'Máquinas', title: 'Indicadores por Máquina' },
-  'board': { section: 'Visão Geral', title: 'Visão da Diretoria' },
+  board: { section: 'Visão Geral', title: 'Visão da Diretoria' },
   'orders-analytics': { section: 'Produção', title: 'Produção por OP' },
   'loss-analytics': { section: 'Perdas', title: 'Análise de Perdas (Pareto)' },
   'downtime-analytics': { section: 'Paradas', title: 'Análise de Paradas (Pareto)' },
@@ -141,101 +150,114 @@ export function LayoutShell({ activeRoute, onNavigate, children }: LayoutShellPr
   const portalConfig = config || DEFAULT_PORTAL_CONFIG;
   const [mobileOpen, setMobileOpen] = useState(false);
 
+  const [search, setSearch] = useState('');
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
+  React.useEffect(() => setExpanded({}), [activeRoute]);
   if (!user) return null;
 
   const isAdmin = isAdminUser(user);
   const irog = canViewIrog(user);
   const ai = canUseAiReports(user);
 
-  // Menu da plataforma de indicadores (prompt mestre, seção 7): 1 Visão Geral … 8 Relatórios.
-  // Telas de digitação e suporte ficam em "Administração" / "Lançamentos e suporte".
   const ownRecords = user.permissions.can_view_own_records || user.permissions.can_view_sector_records;
-  const groups: NavGroup[] = (
-    [
-      irog && {
-        title: '1. Visão Geral',
-        items: [
-          { id: 'irog-factory', label: 'Visão Geral da Fábrica', icon: Gauge },
-          { id: 'irog-iniflex', label: 'Apontamentos Iniflex', icon: ClipboardList, isNew: true },
-          { id: 'board', label: 'Visão da Diretoria', icon: Briefcase },
-          ...(isAdmin ? [{ id: 'admin-dashboard' as AppRoute, label: 'Resumo da Produção', icon: BarChart3 }] : []),
-        ],
-      },
-      irog && {
-        title: '2. Máquinas',
-        items: [
-          { id: 'irog-resource-panel', label: 'Painel do Recurso', icon: MonitorPlay, isNew: true },
-          { id: 'irog-machines', label: 'Máquinas', icon: Factory },
-          { id: 'irog-efficiency', label: 'Eficiência da Extrusora 101', icon: Activity },
-        ],
-      },
-      irog && { title: '3. Operadores', items: [{ id: 'irog-history101', label: 'Evolução na Extrusora 101', icon: CalendarClock, isNew: true }, { id: 'irog-operators', label: 'Operadores (IEO)', icon: UserCheck }] },
-      (irog || isAdmin) && {
-        title: '4. Produção',
-        items: [
-          ...(irog ? [{ id: 'orders-analytics' as AppRoute, label: 'Produção por OP', icon: ClipboardList }] : []),
-          ...(isAdmin ? [{ id: 'admin-records' as AppRoute, label: 'Registros de Produção', icon: ClipboardList }] : []),
-        ],
-      },
-      {
-        title: '5. Paradas',
-        items: [
-          ...(irog ? [{ id: 'downtime-analytics' as AppRoute, label: 'Análise de Paradas', icon: PauseCircle }] : []),
-          { id: 'downtimes', label: 'Apontar Parada', icon: PauseCircle },
-        ],
-      },
-      {
-        title: '6. Perdas',
-        items: [
-          ...(irog ? [{ id: 'loss-analytics' as AppRoute, label: 'Análise de Perdas', icon: PackageX }] : []),
-          { id: 'losses', label: 'Registrar Perda', icon: PackageX },
-        ],
-      },
-      irog && { title: '7. Setores e Linhas', items: [{ id: 'irog-drilldown', label: 'Setores e Linhas', icon: Network }] },
-      (irog || isAdmin || ai) && {
-        title: '8. Relatórios',
-        items: [
-          ...(ai ? [{ id: 'ai-reports' as AppRoute, label: 'Relatórios com IA', icon: Sparkles, isNew: true }] : []),
-          ...(ai ? [{ id: 'ai-formulas' as AppRoute, label: 'Fórmulas e Metas', icon: Calculator, isNew: true }] : []),
-          ...(isAdmin ? [{ id: 'admin-reports' as AppRoute, label: 'Relatórios', icon: FileSpreadsheet }] : []),
-          ...(irog ? [{ id: 'aps-planning' as AppRoute, label: 'PCP, Gantt e Carga Máquina', icon: CalendarClock, isNew: true }] : []),
-          ...(irog ? [{ id: 'economic-impact' as AppRoute, label: 'Inteligência Econômica', icon: DollarSign, isNew: true }] : []),
-          ...(irog ? [{ id: 'dashboard-builder' as AppRoute, label: 'Construtor de Painéis', icon: LayoutGrid, isNew: true }] : []),
-          ...(irog ? [{ id: 'indicator-dictionary' as AppRoute, label: 'Dicionário de Indicadores', icon: BookOpen, isNew: true }] : []),
-          ...(irog ? [{ id: 'data-quality' as AppRoute, label: 'Qualidade dos Dados', icon: ShieldCheck, isNew: true }] : []),
-          ...(irog ? [{ id: 'platform-hub' as AppRoute, label: 'Hub MES, IoT & Segurança', icon: Layers, isNew: true }] : []),
-          ...(irog ? [{ id: 'admin-alerts' as AppRoute, label: 'Alertas e Auditoria', icon: BellRing }] : []),
-          ...(isAdmin ? [{ id: 'admin-tv' as AppRoute, label: 'Modo TV / Projeção', icon: Tv }] : []),
-        ],
-      },
-      isAdmin
-        ? {
-            title: 'Administração',
-            items: [
-              { id: 'admin-imports', label: 'Integração Iniflex', icon: UploadCloud },
-              { id: 'admin-catalog', label: 'Cadastros Industriais', icon: Settings2 },
-              { id: 'admin-users', label: 'Usuários e Permissões', icon: Users },
-              { id: 'admin-settings', label: 'Configurações Gerais', icon: SlidersHorizontal },
-              { id: 'mes-session', label: 'Diário de execução', icon: CalendarClock, isNew: true },
-              { id: 'production-entry', label: 'Lançamento Manual', icon: ClipboardPlus },
-              { id: 'service-orders', label: 'Ordens de Serviço (OS)', icon: LifeBuoy },
-            ],
-          }
-        : {
-            title: 'Lançamentos e suporte',
-            items: [
-              { id: 'mes-session', label: 'Diário de execução', icon: CalendarClock, isNew: true },
-              { id: 'production-entry', label: 'Registrar Produção', icon: ClipboardPlus },
-              ...(ownRecords ? [{ id: 'my-records' as AppRoute, label: 'Meus Registros', icon: ClipboardList }] : []),
-              { id: 'service-orders', label: 'Chamados TI / Abrir OS', icon: LifeBuoy },
-            ],
-          },
-    ] as Array<NavGroup | false>
-  ).filter((g): g is NavGroup => !!g && g.items.length > 0);
-
-  const meta = ROUTE_TITLES[activeRoute];
+  type Link = [AppRoute, string, NavItem['icon'], boolean?];
+  function section(title: string, entries: Link[]): NavGroup {
+    return {
+      title,
+      items: entries.filter((e) => e[3] !== false).map(([id, label, icon]) => ({ id, label, icon })),
+    };
+  }
+  const sections = [
+    section('Visão geral', [
+      ['irog-factory', 'Fábrica', Gauge, irog],
+      ['board', 'Diretoria', Briefcase, irog],
+      ['admin-dashboard', 'Resumo da produção', BarChart3, isAdmin],
+      ['irog-drilldown', 'Setores e linhas', Network, irog],
+      ['admin-tv', 'Modo TV', Tv, isAdmin],
+    ]),
+    section('Chão de fábrica', [
+      ['mes-session', 'Diário de execução', CalendarClock],
+      ['production-entry', 'Registrar produção', ClipboardPlus],
+      ['downtimes', 'Apontar parada', PauseCircle],
+      ['losses', 'Registrar perda', PackageX],
+      ['my-records', 'Meus registros', ClipboardList, !isAdmin && ownRecords],
+      ['irog-iniflex', 'Apontamentos Iniflex', ClipboardList, irog],
+      ['admin-records', 'Todos os registros', ClipboardList, isAdmin],
+    ]),
+    section('Máquinas', [
+      ['irog-balance', 'Desempenho por máquina', BarChart3, irog],
+      ['irog-resource-panel', 'Painel do turno', MonitorPlay, irog],
+      ['irog-machines', 'Indicadores industriais', Factory, irog],
+      ['irog-efficiency', 'Eficiência da 101', Activity, irog],
+    ]),
+    section('Operadores', [
+      ['irog-history101', 'Evolução da 101', CalendarClock, irog],
+      ['irog-operators', 'Eficiência individual (IEO)', UserCheck, irog],
+    ]),
+    section('Qualidade e manutenção', [
+      ['quality-log', 'Inspeções e lotes', ShieldCheck],
+      ['maintenance-log', 'Manutenção industrial', Settings2],
+    ]),
+    section('Planejamento e análises', [
+      ['aps-planning', 'PCP e Gantt', CalendarClock, irog],
+      ['orders-analytics', 'Produção por OP', ClipboardList, irog],
+      ['downtime-analytics', 'Análise de paradas', PauseCircle, irog],
+      ['loss-analytics', 'Análise de perdas', PackageX, irog],
+      ['economic-impact', 'Impacto econômico', DollarSign, irog],
+    ]),
+    section('Relatórios e painéis', [
+      ['admin-reports', 'Relatórios', FileSpreadsheet, isAdmin],
+      ['ai-reports', 'Relatórios com IA', Sparkles, ai],
+      ['dashboard-builder', 'Criar painéis', LayoutGrid, irog],
+      ['ai-formulas', 'Fórmulas e metas', Calculator, ai],
+      ['indicator-dictionary', 'Guia de indicadores', BookOpen, irog],
+    ]),
+    section('Dados e integração', [
+      ['data-quality', 'Qualidade dos dados', ShieldCheck, irog],
+      ['admin-imports', 'Integração Iniflex', UploadCloud, isAdmin],
+      ['admin-alerts', 'Alertas e auditoria', BellRing, irog],
+      ['platform-hub', 'MES, IoT e segurança', Layers, irog],
+    ]),
+    section('Administração', [
+      ['admin-catalog', 'Cadastros industriais', Settings2, isAdmin],
+      ['admin-users', 'Usuários e permissões', Users, isAdmin],
+      ['admin-settings', 'Configurações', SlidersHorizontal, isAdmin],
+    ]),
+    section('Suporte', [['service-orders', isAdmin ? 'Ordens de serviço' : 'Chamados de TI', LifeBuoy]]),
+  ].filter((g) => g.items.length);
+  const normalize = (v: string) =>
+    v
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+      .trim();
+  const term = normalize(search);
+  const groups = sections
+    .map((g) => ({
+      ...g,
+      items: g.items.filter((i) =>
+        normalize(
+          [
+            g.title,
+            i.label,
+            ROUTE_TITLES[i.id].title,
+            i.id,
+            i.id === 'irog-balance' ? '101 201 301 501 502' : '',
+          ].join(' '),
+        ).includes(term),
+      ),
+    }))
+    .filter((g) => g.items.length);
+  const meta = {
+    ...ROUTE_TITLES[activeRoute],
+    section:
+      sections.find((g) => g.items.some((i) => i.id === activeRoute))?.title ??
+      ROUTE_TITLES[activeRoute].section,
+  };
 
   const handleSelect = (route: AppRoute) => {
+    setSearch('');
+    setExpanded({});
     onNavigate(route);
     setMobileOpen(false);
   };
@@ -254,7 +276,7 @@ export function LayoutShell({ activeRoute, onNavigate, children }: LayoutShellPr
       {/* Institutional Sea Green / Teal Sidebar */}
       <aside
         style={{ backgroundColor: portalConfig.accentColor }}
-        className={`fixed lg:static inset-y-0 left-0 z-50 w-64 bg-[#0a3832] text-slate-100 flex flex-col shrink-0 transition-transform duration-200 shadow-xl lg:shadow-none border-r border-black/15 ${
+        className={`fixed lg:sticky lg:top-0 h-dvh inset-y-0 left-0 z-50 w-72 max-w-[90vw] bg-[#0a3832] text-slate-100 flex flex-col shrink-0 transition-transform duration-200 shadow-xl lg:shadow-none border-r border-black/15 ${
           mobileOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
         }`}
       >
@@ -270,36 +292,66 @@ export function LayoutShell({ activeRoute, onNavigate, children }: LayoutShellPr
           </button>
         </div>
 
-        <nav className="flex-1 px-3 py-4 space-y-3 overflow-y-auto" aria-label="Navegação principal">
-          {groups.map((g) => (
-            <div key={g.title} className="space-y-0.5">
-              <div className="px-3.5 pb-0.5 text-[10px] font-semibold uppercase tracking-wider text-teal-200/60">{g.title}</div>
-              {g.items.map((item) => {
-                const Icon = item.icon;
-                const active = activeRoute === item.id;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => handleSelect(item.id)}
-                    className={`w-full min-h-[38px] px-3.5 py-2 rounded-lg flex items-center gap-3 text-sm font-medium transition-colors whitespace-nowrap cursor-pointer ${
-                      active
-                        ? 'bg-teal-600 text-white shadow-sm shadow-teal-950/40'
-                        : 'text-teal-100/80 hover:bg-white/10 hover:text-white'
-                    }`}
-                  >
-                    <Icon className="w-4 h-4 shrink-0 text-teal-300" />
-                    <span className="truncate">{item.label}</span>
-                    {item.isNew && (
-                      <span className="ml-auto shrink-0 rounded-full bg-amber-400 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-amber-950">
-                        Novo
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-          ))}
+        <label className="mx-3 mt-3 flex items-center gap-2 rounded-lg bg-black/15 border border-white/15 px-3 focus-within:border-teal-300">
+          <Search className="w-4 h-4 text-teal-200" />
+          <input
+            type="search"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') setSearch('');
+              if (e.key === 'Enter' && groups.length === 1 && groups[0].items.length === 1)
+                handleSelect(groups[0].items[0].id);
+            }}
+            className="min-w-0 w-full py-2.5 bg-transparent outline-none text-sm text-white placeholder:text-teal-100/70"
+            aria-label="Buscar no menu"
+            placeholder="Buscar no menu"
+          />
+        </label>
+        <nav className="flex-1 px-3 py-3 space-y-1 overflow-y-auto" aria-label="Navegação principal">
+          {!groups.length && <p className="p-3 text-sm">Nenhuma opção encontrada.</p>}
+          {groups.map((g) => {
+            const current = g.items.some((i) => i.id === activeRoute);
+            const open = !!term || (expanded[g.title] ?? current);
+            const Icon = g.items[0].icon;
+            return (
+              <div key={g.title} className="border-b border-white/10 pb-1">
+                <button
+                  type="button"
+                  aria-expanded={open}
+                  disabled={!!term}
+                  onClick={() => setExpanded((s) => ({ ...s, [g.title]: !open }))}
+                  className="flex w-full gap-2.5 items-center py-3 px-2 font-semibold text-sm hover:bg-white/10 rounded-lg"
+                >
+                  <Icon className="w-4 h-4 text-teal-300" />
+                  <span>{g.title}</span>
+                  <ChevronDown
+                    className={'ml-auto w-4 h-4 transition-transform ' + (open ? 'rotate-180' : '')}
+                  />
+                </button>
+                {open && (
+                  <div className="ml-4 pl-2 border-l border-teal-200/25 space-y-1 mb-2">
+                    {g.items.map((item) => (
+                      <button
+                        type="button"
+                        key={item.id}
+                        aria-current={item.id === activeRoute ? 'page' : undefined}
+                        onClick={() => handleSelect(item.id)}
+                        className={
+                          'w-full min-h-10 text-left text-sm px-3 py-2 rounded-md ' +
+                          (item.id === activeRoute
+                            ? 'bg-teal-600 text-white font-semibold'
+                            : 'text-teal-50/90 hover:bg-white/10')
+                        }
+                      >
+                        {item.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          })}
         </nav>
 
         <div className="p-4 border-t border-teal-500/15 bg-[#082e29]/50 text-xs text-teal-100/80 space-y-1">
@@ -326,7 +378,9 @@ export function LayoutShell({ activeRoute, onNavigate, children }: LayoutShellPr
             </button>
             <div className="flex items-center gap-2 text-sm min-w-0">
               <span className="text-slate-400 hidden sm:inline whitespace-nowrap">{meta.section}</span>
-              <span className="text-slate-300 hidden sm:inline" aria-hidden="true">/</span>
+              <span className="text-slate-300 hidden sm:inline" aria-hidden="true">
+                /
+              </span>
               <h1 className="font-display font-semibold text-[#0f2544] truncate">{meta.title}</h1>
             </div>
           </div>
@@ -343,7 +397,9 @@ export function LayoutShell({ activeRoute, onNavigate, children }: LayoutShellPr
             </button>
             <div className="hidden md:flex items-center gap-2 text-xs text-slate-600 whitespace-nowrap mr-1">
               <span className="font-medium text-slate-900">{user.full_name}</span>
-              <span className="text-slate-300" aria-hidden="true">·</span>
+              <span className="text-slate-300" aria-hidden="true">
+                ·
+              </span>
               <span>{isAdmin ? 'Administrador' : 'Produção'}</span>
             </div>
             {isAdmin && (
@@ -368,7 +424,9 @@ export function LayoutShell({ activeRoute, onNavigate, children }: LayoutShellPr
         </header>
 
         <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-[1440px] w-full mx-auto">
-          <CalculationHelp route={activeRoute} title={meta.title}><div className="mt-3">{children}</div></CalculationHelp>
+          <CalculationHelp route={activeRoute} title={meta.title}>
+            <div className="mt-3">{children}</div>
+          </CalculationHelp>
         </main>
       </div>
     </div>

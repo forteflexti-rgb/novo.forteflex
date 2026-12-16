@@ -1,0 +1,96 @@
+import { allocateConcurrentMinutes, MAX_EVENT_MINUTES } from '../irog/engine';
+import { opRateKgPerHour } from '../irog/extrusion';
+import { buildOpMetaIndex } from '../irog/opMeta';
+import type { IrogSourceData } from '../irog/overview';
+import { machineBalance } from './machineBalance';
+
+export function machineReview(data: IrogSourceData, id: string, start: string, end: string) {
+  const code = data.resources.find((r) => r.id === id)?.code.trim();
+  const ops = (data.orderOperations ?? []).filter((o) => o.resource_id === id);
+  const index = buildOpMetaIndex(ops);
+  const numbers = new Map(data.orders?.map((o) => [o.id, o.order_number]));
+  const products = new Map(data.products.map((p) => [p.id, p.name]));
+  const inside = (e: { resource_id: string; source: string; production_date: string }) =>
+    e.resource_id === id &&
+    e.production_date >= start &&
+    e.production_date <= end &&
+    e.source === 'iniflex_api';
+  const events = data.events.filter(inside);
+  const losses = data.losses.filter(inside);
+  const balance = machineBalance(id, events, losses);
+  const input = events.map((e) => {
+    const number = numbers.get(e.order_id ?? '');
+    const matching = number ? ops.filter((o) => o.order_number === number) : [];
+    const target =
+      matching.length !== 1
+        ? null
+        : code === '101'
+          ? opRateKgPerHour(ops, number, id)
+          : index.rate(number, id);
+    const a = Date.parse(e.started_at ?? ''),
+      b = Date.parse(e.ended_at ?? '');
+    const timed = b > a && (b - a) / 60000 <= MAX_EVENT_MINUTES;
+    const kg = e.net_weight_kg != null && Number(e.net_weight_kg) >= 0 ? Number(e.net_weight_kg) : null;
+    return {
+      id: e.id,
+      resourceId: JSON.stringify([id, e.operator_name?.trim()]),
+      startMs: timed ? a : null,
+      endMs: timed ? b : null,
+      weightKg: kg,
+      stdMinutes: target && kg != null ? (60 * kg) / target : null,
+      number,
+      target,
+      e,
+      basis:
+        matching.length > 1
+          ? 'Etapa ambígua'
+          : !target
+            ? 'Meta pendente'
+            : Number(matching[0].planned_minutes) > 0
+              ? 'OP'
+              : 'Programação',
+    };
+  });
+  const allocation = allocateConcurrentMinutes(input);
+  const rows = input
+    .map((x) => {
+      const a = allocation.get(x.id);
+      const minutes = a && a.allocatedMinutes > 0 && !a.estimatedMinutes ? a.allocatedMinutes : null;
+      return {
+        id: x.id,
+        productId: x.e.product_id || '',
+        op: x.number ?? 'Sem OP',
+        day: x.e.production_date,
+        person: x.e.operator_name?.trim() || 'Sem identificação',
+        product: products.get(x.e.product_id ?? '') ?? 'Sem produto',
+        kg: x.weightKg,
+        minutes,
+        target: x.target,
+        basis: x.basis,
+        rate: minutes && x.weightKg != null ? (60 * x.weightKg) / minutes : null,
+      };
+    })
+    .sort((a, b) => b.day.localeCompare(a.day) || a.op.localeCompare(b.op));
+  const report = [...data.events, ...data.losses].some(
+    (e) =>
+      e.resource_id === id &&
+      e.source === 'iniflex_report' &&
+      e.production_date >= start &&
+      e.production_date <= end,
+  );
+  return { rows, balance, report };
+}
+export function reviewTotals(rows: ReturnType<typeof machineReview>['rows']) {
+  const valid = rows.filter((r) => r.minutes && r.target && r.kg != null && r.kg > 0);
+  const covered = valid.reduce((s, r) => s + r.kg!, 0);
+  const planned = valid.reduce((s, r) => s + (r.minutes! * r.target!) / 60, 0);
+  const kg = rows.length && rows.every((r) => r.kg != null) ? rows.reduce((s, r) => s + r.kg!, 0) : null;
+  const minutes = rows.every((r) => r.minutes != null) ? rows.reduce((s, r) => s + r.minutes!, 0) : null;
+  return {
+    kg,
+    rate: kg != null && minutes ? (kg * 60) / minutes : null,
+    coverage: kg ? (covered * 100) / kg : null,
+    attainment: planned ? (100 * covered) / planned : null,
+    pending: rows.length - valid.length,
+  };
+}

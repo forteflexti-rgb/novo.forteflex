@@ -130,7 +130,10 @@ const guides: Record<AppRoute, Guide> = {
     ],
     ...rhythm,
   ],
+  'irog-balance': [['Produção por máquina', 'Peso líquido dividido pelos minutos rateados. Atingimento usa apenas apontamentos com tempo e meta válidos. A cobertura mostra a fração do peso considerada. A variação em kg compara períodos consecutivos de mesma duração.']],
   'irog-iniflex': [...records, ...rhythm, ...stops],
+  'quality-log': [['Inspeções e lotes','Confira a OP e a máquina. Registre a característica medida, valor, unidade e resultado. A identificação de lote é manual.']],
+  'maintenance-log': [['Manutenção','Insira uma preventiva com prazo ou uma falha corretiva. O encerramento registra a solução. O tempo em aberto não equivale à duração de uma parada.']],
   'mes-session': [['Diário de execução', 'Inicie uma etapa aberta no Iniflex. Registre pausas, retomadas e encerramento da sua execução. Os horários são do servidor. O peso, a produção oficial e o encerramento da OP continuam no Iniflex.']],
   'production-entry': [
     [

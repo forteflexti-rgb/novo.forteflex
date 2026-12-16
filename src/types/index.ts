@@ -517,6 +517,7 @@ export interface IrogCalculationMemory {
 }
 
 export interface IrogEntityMetrics {
+  balance?: ReturnType<typeof import('../lib/analytics/machineBalance').machineBalance>;
   id: string;
   code?: string;
   name: string;

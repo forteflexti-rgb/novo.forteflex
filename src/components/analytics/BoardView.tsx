@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowDownRight, ArrowUpRight, Briefcase, Minus } from 'lucide-react';
 import { Bar, BarChart, CartesianGrid, Legend, Line, ComposedChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { api } from '../../lib/api';
@@ -42,7 +42,10 @@ export function BoardView({ catalog }: { catalog: CatalogData }) {
   const [loading, setLoading] = useState(true);
   const [loadedAt, setLoadedAt] = useState<number | null>(null);
 
+  const request = useRef(0);
   const load = useCallback(async () => {
+    const current = ++request.current;
+    setCur(null); setBefore(null); setYear(null); setOps([]);
     setLoading(true);
     setError(null);
     try {
@@ -53,15 +56,17 @@ export function BoardView({ catalog }: { catalog: CatalogData }) {
         api.getIrogOverview({ ...base, startDate: yearStart, endDate: q.endDate }),
         api.getBoardOperations(),
       ]);
+      if (current !== request.current) return;
       setCur(c);
       setBefore(b);
       setYear(y);
       setOps(o);
       setLoadedAt(Date.now());
     } catch (err: any) {
+      if (current !== request.current) return;
       setError(err.message || 'Erro ao carregar a visão da Diretoria.');
     } finally {
-      setLoading(false);
+      if (current === request.current) setLoading(false);
     }
   }, [q, prev, yearStart]);
 
@@ -76,7 +81,11 @@ export function BoardView({ catalog }: { catalog: CatalogData }) {
 
   const f = cur?.factory;
   const pf = before?.factory;
-  const lossPct = (x?: typeof f) => (x && x.producedQuantity > 0 ? (x.lossQuantity / x.producedQuantity) * 100 : null);
+  const lossPct = (overview: IrogFactoryOverview | null) => {
+    const x = overview?.factory;
+    return x && x.producedQuantity > 0 && overview.machines.every(m => !m.balance?.days || (m.balance.kg != null && m.balance.loss != null))
+      ? (x.lossQuantity / x.producedQuantity) * 100 : null;
+  };
 
   const goals = useMemo(
     () =>
@@ -136,9 +145,38 @@ export function BoardView({ catalog }: { catalog: CatalogData }) {
               <DeltaCard label="Desempenho" d={compareMetric(f.performancePercent, pf?.performancePercent)} unit="%" pp />
               <DeltaCard label="Qualidade" d={compareMetric(f.qualityPercent, pf?.qualityPercent)} unit="%" pp />
               <DeltaCard label="Produzido" d={compareMetric(f.producedQuantity, pf?.producedQuantity)} unit=" kg" />
-              <DeltaCard label="Perda sobre produzido" d={compareMetric(lossPct(f), lossPct(pf))} unit="%" pp higherIsBetter={false} />
+              <DeltaCard label="Perda sobre produzido" d={compareMetric(lossPct(cur), lossPct(before))} unit="%" pp higherIsBetter={false} />
             </div>
             {pf && pf.recordsCount === 0 && <p className="text-[11px] text-amber-700 mt-1">O período anterior não tem apontamentos no sistema — sem base de comparação.</p>}
+          </section>
+
+          <section className="bg-white border border-slate-200 rounded-xl p-4">
+            <h3 className="font-bold text-sm text-slate-900">Produção e perdas por máquina</h3>
+            <p className="text-xs text-slate-600 mt-1">Peso processado em cada etapa. Não some as etapas para obter produto acabado.</p>
+            <div className="overflow-x-auto mt-3">
+              <table className="w-full text-xs text-right whitespace-nowrap">
+                <thead className="text-slate-600 bg-slate-50"><tr>
+                  {['Máquina','Dias com produção','Produção (kg)','Variação (kg)','Perda (kg)','Perda (kg/t)','Vínculo pendente'].map(x=><th key={x} className="p-2">{x}</th>)}
+                </tr></thead>
+                <tbody>{cur?.machines.map(m=>{
+                  const b=m.balance;
+                  const old=before?.machines.find(p=>p.id===m.id)?.balance;
+                  if(!b) return null;
+                  const delta=b.kg!=null && old?.kg!=null ? b.kg-old.kg : null;
+                  return <tr key={m.id} className="border-t tabular-nums">
+                    <td className="p-2 font-semibold">{m.code || m.name}{b.report?' *':''}</td>
+                    <td className="p-2">{b.days}</td><td className="p-2">{n(b.kg,2)}</td>
+                    <td className="p-2">{delta!=null && delta>0?'+':''}{n(delta,2)}</td>
+                    <td className="p-2">{b.records?n(b.loss,2):'Sem registro'}</td>
+                    <td className="p-2">{n(b.lossPerTon,2)}</td>
+                    <td className={b.pending?'p-2 text-amber-800 font-semibold':'p-2'}>{b.pending?b.pending+' lanç. · '+n(b.pendingKg,2)+' kg':'—'}</td>
+                  </tr>
+                })}</tbody>
+              </table>
+            </div>
+            <p className="text-xs text-slate-600 mt-2">A variação usa o período anterior. * Inclui relatório Iniflex. Vínculos pendentes são perdas da API sem operador confirmado.</p>
+            {cur?.machines.some(m=>m.balance?.days && m.balance.loss==null) &&
+              <p className="text-xs bg-amber-50 text-amber-900 p-2 mt-2">Há produção sem peso de perda confirmado. O percentual geral de perdas está indisponível. Confira a origem antes de interpretar a qualidade e o IROG.</p>}
           </section>
 
           <section className="bg-white border border-slate-200 rounded-xl p-4">

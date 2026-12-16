@@ -48,6 +48,8 @@ const MesPanel = lazy(() => import('./components/MesPanel'));
 const ApsPlanningView = lazy(() => import('./components/analytics/ApsPlanningView').then((m) => ({ default: m.ApsPlanningView })));
 const EconomicIntelligenceView = lazy(() => import('./components/analytics/EconomicIntelligenceView').then((m) => ({ default: m.EconomicIntelligenceView })));
 const DashboardBuilderView = lazy(() => import('./components/analytics/DashboardBuilderView').then((m) => ({ default: m.DashboardBuilderView })));
+const IndustrialCases = lazy(() => import('./components/IndustrialCases'));
+const MachineReview = lazy(() => import('./components/analytics/MachineReview'));
 const PlatformHubView = lazy(() => import('./components/analytics/PlatformHubView').then((m) => ({ default: m.PlatformHubView })));
 const AiReportsView = lazy(() => import('./components/ai/AiReportsView').then((m) => ({ default: m.AiReportsView })));
 const FormulasView = lazy(() => import('./components/ai/FormulasView').then((m) => ({ default: m.FormulasView })));
@@ -155,6 +157,7 @@ function Workspace() {
             />
           )}
 
+          {irog && safeRoute === 'irog-balance' && <MachineReview key={user.id} catalog={catalog} />}
           {irog && safeRoute === 'irog-history101' && <ExtruderHistory admin={user.role === 'admin'} key={user.id} catalog={catalog} />}
           {irog && safeRoute === 'irog-operators' && <OperatorEfficiencyView catalog={catalog} />}
 
@@ -195,6 +198,8 @@ function Workspace() {
           )}
 
           {irog && safeRoute === 'irog-iniflex' && <MesIniflex key={user.id} catalog={catalog} />}
+          {(safeRoute === 'quality-log' || safeRoute === 'maintenance-log') &&
+            <IndustrialCases key={user.id+safeRoute} quality={safeRoute==='quality-log'} user={user} catalog={catalog}/>}
           {safeRoute === 'mes-session' && <MesPanel key={user.id} user={user} catalog={catalog} />}
           {safeRoute === 'production-entry' && (
             <ProductionForm catalog={catalog} />
