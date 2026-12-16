@@ -53,6 +53,7 @@ export interface IrogSourceData {
   orders?: Array<{ id: string; order_number: string; customer_name?: string | null }>;
   /** OP × etapa × máquina do Iniflex: base da meta do operador (kg planejado ÷ tempo previsto). */
   orderOperations?: Array<{
+    source?: string; scheduled_start?: string | null; scheduled_end?: string | null; setup_minutes?: number | null;
     order_number: string; resource_id: string | null; resource_code: string; step_code: string;
     planned_weight_kg: number | null; planned_minutes: number | null; planned_quantity: number | null; status: string | null;
     /** Sequência da etapa no roteiro da OP (a maior é a última etapa). */

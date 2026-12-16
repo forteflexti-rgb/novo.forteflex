@@ -571,7 +571,7 @@ function OrderRow({ order: o }: { order: ReturnType<typeof orderRates>[number] }
         <td>{number(o.kg)}</td>
         <td>{number(o.minutes)}</td>
         <td>{number(o.rate)}</td>
-        <td>{number(o.target)}</td>
+        <td>{number(o.target)}{o.scheduledTarget && <small className="block">Programação Iniflex</small>}</td>
         <td>{number(o.rate != null && o.target ? (o.rate / o.target) * 100 : null, '%')}</td>
       </tr>
       {open && (

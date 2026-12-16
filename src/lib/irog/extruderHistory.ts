@@ -139,6 +139,7 @@ export function orderRates(data: IrogSourceData, events: IrogSourceData['events'
         minutes,
         rate,
         target,
+        scheduledTarget: !!target && ops.some(o => o.order_number === number && Number(o.planned_minutes) === 0),
         entries,
         checks,
         difference: target && minutes && kg !== null && !checks.length ? minutes - (kg * 60) / target : null,

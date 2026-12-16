@@ -139,7 +139,7 @@ async function loadIrogSourceData(filters: Partial<DashboardFilters> = {}, pilot
   const optional = <T,>(p: Promise<T[]>) => pilotId ? p : p.catch(() => [] as T[]);
   const [orders, orderOperations, operatorShifts] = await Promise.all([
     optional(fetchAll('production_orders', 'id,order_number,customer_name')),
-    optional(fetchAll('production_order_operations', 'order_number,resource_id,resource_code,step_code,step_seq,planned_weight_kg,planned_minutes,planned_quantity,status')),
+    optional(fetchAll('production_order_operations', 'order_number,resource_id,resource_code,step_code,step_seq,planned_weight_kg,planned_minutes,planned_quantity,status' + (pilotId ? ',source,scheduled_start,scheduled_end,setup_minutes' : ''))),
     optional(fetchAll('operator_shift_schedules', 'resource_id,code,start_time,end_time,break_minutes,valid_from,valid_to')),
   ]);
   const [sectors, lines, shifts, products, resources, events, losses, downtime, calendars, exceptions, standards, downtimeReasons, lossReasons, goals] =

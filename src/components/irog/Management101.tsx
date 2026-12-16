@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { LineChart, Line, ResponsiveContainer, XAxis, YAxis, Tooltip, Legend } from 'recharts';
-import { compare101, series101, reviewLosses101 } from '../../lib/irog/extruderHistory';
+import { compare101, series101, reviewLosses101, only101 } from '../../lib/irog/extruderHistory';
+import { opRateKgPerHour } from '../../lib/irog/extrusion';
 import { executive101, operatingIndicators } from '../../lib/irog/management101';
 import type { IrogSourceData } from '../../lib/irog/overview';
 import { supabase } from '../../lib/supabase';
@@ -111,7 +112,17 @@ export function Management101(props: Props) {
   ]);
   const headers = ['Operador', 'Kg', 'Min', 'Real kg/h', 'Meta kg/h', 'Atingido', 'OP'];
   const pending = reviewLosses101(source, current);
+  const machineId = only101(source.resources);
+  const activeOrders = new Set(current.events.map(e => e.order_id));
+  const numbers = new Set(source.orders?.filter(o => activeOrders.has(o.id)).map(o => o.order_number));
+  const operations = source.orderOperations ?? [];
   const notices = [
+    ...operations.filter(o => o.resource_id === machineId && numbers.has(o.order_number) &&
+      Number(o.planned_minutes) === 0).map(o => {
+        const rate = machineId && opRateKgPerHour(operations, o.order_number, machineId);
+        return rate ? 'OP ' + o.order_number + ' · Meta de ' + fmt(rate, ' kg/h') +
+          ' calculada pelo peso e intervalo programados no Iniflex. Tempo previsto zerado ou ausente.' : '';
+      }),
     d.minutes == null ? 'Sem paradas encerradas e classificadas na integração. Confirme os registros no Iniflex.' : '',
     !d.missingWeight && d.kg - d.covered > 0.0005
       ? fmt(d.kg - d.covered, ' kg') + ' fora do cálculo de atingimento. Confira as OPs abaixo.'
