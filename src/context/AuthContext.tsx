@@ -1,4 +1,4 @@
-import { supabase } from '../lib/supabase';
+import { supabase, takeRecoveryToken } from '../lib/supabase';
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { api, getStoredToken, setStoredToken } from '../lib/api';
 import type { UserProfile } from '../types';
@@ -8,6 +8,7 @@ interface AuthContextValue {
   loading: boolean;
   login: (identifier: string, password: string) => Promise<UserProfile>;
   logout: () => void;
+  recovery: boolean;
   refreshUser: () => Promise<void>;
 }
 
@@ -17,7 +18,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<UserProfile | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
 
+  const [recovery, setRecovery] = useState(false);
   const refreshUser = useCallback(async () => {
+    setRecovery(false);
     const token = getStoredToken();
     if (!token) {
       setUser(null);
@@ -37,7 +40,28 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
-    refreshUser();
+    const incoming = takeRecoveryToken();
+    if (!incoming || !supabase) {
+      void refreshUser();
+      return;
+    }
+    void (async () => {
+      try {
+        const { data } = await supabase.auth.getSession();
+        if (data.session?.access_token !== incoming) throw new Error();
+        const res = await api.me();
+        if (res.user.id !== data.session.user.id) throw new Error();
+        setStoredToken(incoming);
+        setRecovery(true);
+        setUser(res.user);
+      } catch {
+        setStoredToken(null);
+        setUser(null);
+        window.history.replaceState(null, '', '/?recovery=expired');
+      } finally {
+        setLoading(false);
+      }
+    })();
   }, [refreshUser]);
 
   useEffect(() => {
@@ -90,13 +114,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const logout = useCallback(() => {
+    setRecovery(false);
     void supabase?.auth.signOut({ scope: 'local' });
     setStoredToken(null);
     setUser(null);
   }, []);
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, logout, refreshUser }}>
+    <AuthContext.Provider value={{ user, loading, login, logout, refreshUser, recovery }}>
       {children}
     </AuthContext.Provider>
   );

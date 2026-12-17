@@ -1,3 +1,4 @@
+import {loginAddresses} from './loginIdentity';
 import { supabase, isSupabaseConfigured } from './supabase';
 import { activeSource } from './sources';
 import type {
@@ -107,16 +108,16 @@ export const api = {
 
   login: async (identifier: string, password: string) => {
     if (isSupabaseConfigured && supabase) {
-      let email = identifier.trim().toLowerCase();
-
-      const login=(address:string)=>supabase!.auth.signInWithPassword({email:address,password})
-      let {data,error}=await login(email.includes('@')?email:email+'@login.invalid')
-      if(!email.includes('@') && error?.code==='invalid_credentials'){
-        ;({data,error}=await login(email+'@forteflex.com.br'))
+      const [primary,alternate]=loginAddresses(identifier)
+      const login=(email:string)=>supabase!.auth.signInWithPassword({email,password})
+      let result=await login(primary)
+      if(alternate && result.error?.code==='invalid_credentials'){
+        result=await login(alternate)
       }
+      const {data,error}=result
 
       if (error) {
-        throw new Error(error.message === 'Invalid login credentials' ? 'Usuário ou senha inválidos. Verifique se digitou corretamente.' : error.message);
+        throw new Error(error.code==='invalid_credentials' ? 'Usuário ou senha inválidos. Confira os dados ou use Esqueci minha senha.' : error.status===429?'Muitas tentativas. Aguarde alguns minutos antes de tentar novamente.':error.message);
       }
 
       if (!data.user || !data.session) {
@@ -213,7 +214,8 @@ export const api = {
     if (isSupabaseConfigured && supabase) {
       let email = identifier.trim().toLowerCase();
       if (!email.includes('@') || email.endsWith('@login.invalid')) throw new Error('Para contas sem e-mail, solicite a troca de senha ao administrador.')
-      await supabase.auth.resetPasswordForEmail(email);
+      const {error}=await supabase.auth.resetPasswordForEmail(email,{redirectTo:'https://novoforteflex.vercel.app/'})
+      if(error)throw new Error(error.status===429?'Limite de envio atingido. Aguarde antes de pedir outro link.':'O serviço de recuperação não conseguiu enviar o link. Tente mais tarde.')
       return {
         accepted: true,
         message: 'Se o e-mail estiver cadastrado, as instruções de recuperação foram enviadas.',

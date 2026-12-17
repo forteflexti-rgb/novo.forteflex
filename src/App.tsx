@@ -61,7 +61,7 @@ const AiReportsView = lazy(() => import('./components/ai/AiReportsView').then((m
 const FormulasView = lazy(() => import('./components/ai/FormulasView').then((m) => ({ default: m.FormulasView })));
 
 function Workspace() {
-  const { user, logout, loading: authLoading } = useAuth();
+  const { user, recovery, logout, loading: authLoading } = useAuth();
   const [route, setRoute] = useState<AppRoute>('service-orders');
   const [catalog, setCatalog] = useState<CatalogData | null>(null);
   const [catalogError, setCatalogError] = useState<string | null>(null);
@@ -79,13 +79,13 @@ function Workspace() {
   }, [user]);
 
   useEffect(() => {
-    if (user && !user.password_required_at) {
+    if (user && !recovery && !user.password_required_at) {
       setRoute(user.role==='operator'?'mine':user.role==='ti'?'service-orders':canViewIrog(user)?'irog-factory':'service-orders');
       loadCatalog();
     } else {
       setCatalog(null);
     }
-  }, [user, loadCatalog]);
+  }, [user, recovery, loadCatalog]);
 
   if (authLoading) {
     return (
@@ -99,7 +99,7 @@ function Workspace() {
     return <LoginScreen />;
   }
 
-  if(user.password_required_at)return <PasswordChange/>
+  if(recovery||user.password_required_at)return <PasswordChange/>
   // Enforce strict role guard in UI navigation
   const isAdmin = isAdminUser(user);
   const irog = canViewIrog(user);

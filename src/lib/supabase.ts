@@ -1,3 +1,4 @@
+import {recoveryToken} from './loginIdentity';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 
 const DEFAULT_SUPABASE_URL = 'https://hnvstowiivzvbqaekhxo.supabase.co';
@@ -11,6 +12,13 @@ const supabaseAnonKey =
 
 export const isSupabaseConfigured = Boolean(supabaseUrl && supabaseAnonKey);
 
+// Capture before Supabase consumes the URL fragment. Never use a previous session for a reset.
+let incoming=typeof window==='undefined'?null:recoveryToken(window.location.hash)
+export function takeRecoveryToken(){
+ const token=incoming
+ incoming=null
+ return token
+}
 export const supabase: SupabaseClient | null = isSupabaseConfigured
   ? createClient(supabaseUrl, supabaseAnonKey)
   : null;

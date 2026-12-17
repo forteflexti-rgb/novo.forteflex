@@ -1,3 +1,4 @@
+import { supabase } from '../lib/supabase';
 import React, { useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { manageAccount } from '../lib/api';
@@ -15,7 +16,19 @@ export default function PasswordChange() {
     B(true);
     E('');
     try {
-      await manageAccount({ action: 'rotate', password });
+      if (user?.password_required_at) {
+        await manageAccount({ action: 'rotate', password });
+      } else {
+        const { data } = await supabase!.auth.getSession();
+        if (data.session?.user.id !== user?.id) throw new Error('Sessão inválida. Solicite um novo link.');
+        const { error } = await supabase!.auth.updateUser({ password });
+        if (error)
+          throw new Error(
+            error.code === 'same_password'
+              ? 'Escolha uma senha diferente da atual.'
+              : 'Não foi possível salvar a senha. Verifique o link e tente novamente.',
+          );
+      }
       await refreshUser();
     } catch (e: any) {
       E(e.code === 'SESSION_EXPIRED' ? 'Sessão expirada. Saia e entre novamente.' : e.message);

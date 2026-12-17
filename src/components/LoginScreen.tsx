@@ -15,7 +15,7 @@ export function LoginScreen() {
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(()=>window.location.search.includes('recovery=expired')||window.location.hash.includes('error_code=otp_expired')?'Link inválido ou expirado. Solicite outro em Esqueci minha senha.':null);
   const [imgFailed, setImgFailed] = useState(false);
 
   const [recoveryMode, setRecoveryMode] = useState(false);
@@ -131,7 +131,7 @@ export function LoginScreen() {
             </h2>
             <p className="text-sm text-slate-500 mt-1.5">
               {recoveryMode
-                ? 'Informe seu usuário ou e-mail corporativo para solicitar a redefinição.'
+                ? 'Informe o e-mail corporativo cadastrado para receber o link de redefinição.'
                 : 'Entre com seu usuário ou e-mail individual para acessar sua área de trabalho.'}
             </p>
           </div>
@@ -186,6 +186,7 @@ export function LoginScreen() {
                     onClick={() => {
                       setError(null);
                       setRecoveryMessage(null);
+                      setRecoveryIdentifier(identifier.includes('@')?identifier.trim():'')
                       setRecoveryMode(true);
                     }}
                     className="text-xs font-medium text-teal-700 hover:text-teal-800 focus-visible:outline-none focus-visible:underline"
@@ -229,16 +230,16 @@ export function LoginScreen() {
             <form onSubmit={handleRecovery} className="space-y-4">
               <div>
                 <label htmlFor="recover-identifier" className="block text-sm font-medium text-slate-700 mb-1.5">
-                  Usuário ou e-mail cadastrado
+                  E-mail corporativo cadastrado
                 </label>
                 <div className="relative">
                   <User className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
                     id="recover-identifier"
-                    type="text"
+                    type="email"
                     value={recoveryIdentifier}
                     onChange={(e) => setRecoveryIdentifier(e.target.value)}
-                    placeholder="ex.: carlos.silva"
+                    placeholder="nome@forteflex.com.br"
                     className="w-full min-h-[44px] pl-10 pr-3.5 py-2.5 text-sm bg-white border border-slate-300 rounded-lg text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-600/20 focus:border-teal-600"
                   />
                 </div>
