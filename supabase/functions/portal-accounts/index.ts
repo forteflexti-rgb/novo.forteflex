@@ -61,6 +61,27 @@ Deno.serve(async (req) => {
     if (actor.role !== 'admin' || actor.password_required_at)
       return reply('Apenas administradores ativos com senha atualizada');
     const { id, username, full_name, role, sector_id, permissions, password, is_active } = input;
+    if (id !== undefined) {
+      if (typeof id !== 'string' || !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(id))
+        return reply('Identificador inválido');
+      const { data: target, error } = await client
+        .from('profiles')
+        .select('id,is_master')
+        .eq('id', id)
+        .single();
+      if (error || !target) return reply('Conta não localizada');
+      if (
+        target.is_master &&
+        (target.id !== user.id ||
+          role !== 'admin' ||
+          is_active !== undefined ||
+          permissions?.custom_menu ||
+          permissions?.communication === false ||
+          permissions?.direct === false ||
+          !permissions?.can_create_records)
+      )
+        return reply('Conta Admin Master protegida.');
+    }
     if (id === user.id && (role !== 'admin' || is_active !== undefined))
       return reply('Você não pode remover seu próprio acesso');
     if (id && typeof is_active === 'boolean') {

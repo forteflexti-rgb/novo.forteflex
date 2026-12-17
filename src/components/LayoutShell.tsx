@@ -236,7 +236,7 @@ export function LayoutShell({ activeRoute, onNavigate, children }: LayoutShellPr
         <div className="p-4 border-t border-teal-500/15 bg-[#082e29]/50 text-xs text-teal-100/80 space-y-1">
           <div className="font-medium text-white truncate">{user.full_name}</div>
           <div className="text-teal-300/80 truncate">
-            {{admin:'Administração',ti:'Tecnologia',operator:'Operador',director:'Diretoria',sector_manager:'Gestão de setor',industrial_manager:'Gestão industrial'}[user.role]}
+            {user.is_master?'Admin Master':{admin:'Administração',ti:'Tecnologia',operator:'Operador',director:'Diretoria',sector_manager:'Gestão de setor',industrial_manager:'Gestão industrial'}[user.role]}
             {user.sector_name ? ` · ${user.sector_name}` : ''}
           </div>
         </div>
@@ -279,7 +279,7 @@ export function LayoutShell({ activeRoute, onNavigate, children }: LayoutShellPr
               <span className="text-slate-300" aria-hidden="true">
                 ·
               </span>
-              <span>{{admin:'Administrador',ti:'TI',operator:'Operador',director:'Diretoria',industrial_manager:'Gestor industrial',sector_manager:'Gestor de setor'}[user.role]}</span>
+              <span>{user.is_master?'Admin Master':{admin:'Administrador',ti:'TI',operator:'Operador',director:'Diretoria',industrial_manager:'Gestor industrial',sector_manager:'Gestor de setor'}[user.role]}</span>
             </div>
             {allowed.includes('admin-tv') && (
               <button

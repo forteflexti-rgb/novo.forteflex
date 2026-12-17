@@ -138,6 +138,7 @@ export const api = {
 
       const user: UserProfile = {
         id: profileRow.id,
+        is_master:profileRow.is_master===true,
         password_required_at:profileRow.password_required_at,
         username: profileRow.username,
         email: profileRow.email,
@@ -189,6 +190,7 @@ export const api = {
 
       const user: UserProfile = {
         id: profileRow.id,
+        is_master:profileRow.is_master===true,
         password_required_at:profileRow.password_required_at,
         username: profileRow.username,
         email: profileRow.email,

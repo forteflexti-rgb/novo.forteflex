@@ -283,7 +283,12 @@ export function AdminUsersView({ catalog, onCatalogUpdated }: AdminUsersViewProp
               <tbody className="divide-y divide-slate-100">
                 {users
                   .filter((u) =>
-                    [u.username, u.full_name, u.sector_name, ROLE_LABELS[u.role]]
+                    [
+                      u.username,
+                      u.full_name,
+                      u.sector_name,
+                      u.is_master ? 'Admin Master' : ROLE_LABELS[u.role],
+                    ]
                       .join(' ')
                       .toLowerCase()
                       .includes(filter.trim().toLowerCase()),
@@ -300,7 +305,11 @@ export function AdminUsersView({ catalog, onCatalogUpdated }: AdminUsersViewProp
                           </div>
                         </td>
                         <td className="px-4 py-3 text-slate-800 font-medium">
-                          {ROLE_LABELS[u.role] ?? u.role}
+                          {u.is_master ? (
+                            <strong className="text-teal-800">Admin Master</strong>
+                          ) : (
+                            (ROLE_LABELS[u.role] ?? u.role)
+                          )}
                         </td>
                         <td className="px-4 py-3 text-slate-600">{u.sector_name || 'Geral'}</td>
                         <td className="px-4 py-3 text-xs text-slate-600">
@@ -325,27 +334,34 @@ export function AdminUsersView({ catalog, onCatalogUpdated }: AdminUsersViewProp
                           </span>
                         </td>
                         <td className="px-4 py-3 text-right whitespace-nowrap">
-                          <button
-                            type="button"
-                            onClick={() => openEditModal(u)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-blue-700 hover:bg-blue-50 rounded-md cursor-pointer"
-                          >
-                            <Pencil className="w-3.5 h-3.5" />
-                            <span>Editar acessos</span>
-                          </button>
-                          {!isSelf && (
-                            <button
-                              type="button"
-                              onClick={() => handleToggleActive(u)}
-                              className={`ml-1 inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-md cursor-pointer ${
-                                u.is_active
-                                  ? 'text-red-700 hover:bg-red-50'
-                                  : 'text-emerald-700 hover:bg-emerald-50'
-                              }`}
-                            >
-                              {u.is_active ? 'Bloquear' : 'Desbloquear'}
-                            </button>
-                          )}
+                          {u.is_master && !isSelf ? (
+                            <span className="text-xs text-slate-500">Conta protegida</span>
+                          ) : (
+                            <>
+                              {' '}
+                              <button
+                                type="button"
+                                onClick={() => openEditModal(u)}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-blue-700 hover:bg-blue-50 rounded-md cursor-pointer"
+                              >
+                                <Pencil className="w-3.5 h-3.5" />
+                                <span>{u.is_master ? 'Editar dados e senha' : 'Editar acessos'}</span>
+                              </button>
+                              {!isSelf && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleToggleActive(u)}
+                                  className={`ml-1 inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-md cursor-pointer ${
+                                    u.is_active
+                                      ? 'text-red-700 hover:bg-red-50'
+                                      : 'text-emerald-700 hover:bg-emerald-50'
+                                  }`}
+                                >
+                                  {u.is_active ? 'Bloquear' : 'Desbloquear'}
+                                </button>
+                              )}
+                            </>
+                          )}{' '}
                         </td>
                       </tr>
                     );
@@ -384,7 +400,7 @@ export function AdminUsersView({ catalog, onCatalogUpdated }: AdminUsersViewProp
             </div>
 
             <div className="shrink-0 flex border-b border-slate-200 px-2 sm:px-5">
-              {['Dados', 'Permissões', 'Telas'].map((label, i) => (
+              {(editingUser?.is_master ? ['Dados'] : ['Dados', 'Permissões', 'Telas']).map((label, i) => (
                 <button
                   type="button"
                   key={label}

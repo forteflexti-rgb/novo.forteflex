@@ -21,6 +21,7 @@ export interface UserPermissions {
 }
 
 export interface UserProfile {
+  is_master?: boolean;
   password_required_at?: string | null;
   require_password_change?: boolean;
   id: string;
