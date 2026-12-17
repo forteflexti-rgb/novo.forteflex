@@ -1,5 +1,5 @@
 import { originalRecoveryHash } from '../lib/loginIdentity';
-import { supabase, supabaseUrl, takeRecoveryToken } from '../lib/supabase';
+import { endPortalSession, supabase, supabaseUrl, takeRecoveryToken } from '../lib/supabase';
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { api, getStoredToken, setStoredToken } from '../lib/api';
 import type { UserProfile } from '../types';
@@ -44,7 +44,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     const incoming = takeRecoveryToken();
     if (!incoming || !supabase) {
-      void refreshUser();
+      setLoading(false);
       return;
     }
     void (async () => {
@@ -64,7 +64,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setLoading(false);
       }
     })();
-  }, [refreshUser]);
+  }, []);
 
   useEffect(() => {
     if (!user || !supabase) return;
@@ -149,11 +149,31 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }
 
+  useEffect(() => {
+    function leave() {
+      // Never show a snapshot of the authenticated workspace on Back/Forward.
+      document.documentElement.hidden = true;
+      setStoredToken(null);
+      endPortalSession();
+    }
+    function restore(event: PageTransitionEvent) {
+      if (event.persisted) window.location.replace('/');
+    }
+    window.addEventListener('pagehide', leave);
+    window.addEventListener('pageshow', restore);
+    return () => {
+      window.removeEventListener('pagehide', leave);
+      window.removeEventListener('pageshow', restore);
+    };
+  }, []);
+
   const logout = useCallback(() => {
     setRecovery(false);
-    void supabase?.auth.signOut({ scope: 'local' });
     setStoredToken(null);
     setUser(null);
+    endPortalSession();
+    // Dispose of the entire in-memory client and all user-specific UI state.
+    window.location.replace('/');
   }, []);
 
   return (
