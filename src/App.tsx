@@ -1,3 +1,4 @@
+import PasswordChange from './components/PasswordChange';
 import {routeIds} from './lib/navigation';
 import Communication from './components/Communication';
 import ShiftSetup from './components/ShiftSetup';
@@ -78,7 +79,7 @@ function Workspace() {
   }, [user]);
 
   useEffect(() => {
-    if (user) {
+    if (user && !user.password_required_at) {
       setRoute(user.role==='operator'?'mine':user.role==='ti'?'service-orders':canViewIrog(user)?'irog-factory':'service-orders');
       loadCatalog();
     } else {
@@ -98,6 +99,7 @@ function Workspace() {
     return <LoginScreen />;
   }
 
+  if(user.password_required_at)return <PasswordChange/>
   // Enforce strict role guard in UI navigation
   const isAdmin = isAdminUser(user);
   const irog = canViewIrog(user);

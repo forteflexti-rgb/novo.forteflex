@@ -50,7 +50,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       try {
         const { data, error } = await supabase!
           .from('profiles')
-          .select('role,permissions,is_active,sector_id')
+          .select('role,permissions,is_active,sector_id,password_required_at')
           .eq('id', user!.id)
           .single();
         if (!alive || error || !data) return;
@@ -59,6 +59,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           setStoredToken(null);
           void supabase!.auth.signOut({ scope: 'local' });
         } else if (
+          data.password_required_at !== user!.password_required_at ||
           data.role !== user!.role ||
           data.sector_id !== user!.sector_id ||
           JSON.stringify(data.permissions) !== JSON.stringify(user!.permissions)

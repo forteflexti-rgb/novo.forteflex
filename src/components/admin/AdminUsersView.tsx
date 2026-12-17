@@ -55,6 +55,9 @@ export function AdminUsersView({ catalog, onCatalogUpdated }: AdminUsersViewProp
   const [fullName, setFullName] = useState('');
   const [username, setUsername] = useState('');
   const [filter, setFilter] = useState('');
+  const [rotate, setRotate] = useState(true);
+  const [reauth, askAuth] = useState(false);
+  const [confirmation, confirm] = useState('');
   const [password, setPassword] = useState('');
   const [role, setRole] = useState<UserRole>('operator');
   const [sectorId, setSectorId] = useState('');
@@ -114,6 +117,9 @@ export function AdminUsersView({ catalog, onCatalogUpdated }: AdminUsersViewProp
   }, [loadUsers]);
 
   const openCreateModal = () => {
+    setRotate(true);
+    askAuth(false);
+    confirm('');
     setEditingUser(null);
     setFullName('');
     setUsername('');
@@ -129,6 +135,9 @@ export function AdminUsersView({ catalog, onCatalogUpdated }: AdminUsersViewProp
   };
 
   const openEditModal = (u: UserProfile) => {
+    setRotate(!!u.password_required_at);
+    askAuth(false);
+    confirm('');
     setEditingUser(u);
     setFullName(u.full_name);
     setUsername(u.username);
@@ -150,6 +159,11 @@ export function AdminUsersView({ catalog, onCatalogUpdated }: AdminUsersViewProp
     setFeedback(null);
     setSaving(true);
     try {
+      if (reauth) {
+        await api.confirmAdmin(currentUser!, confirmation);
+        askAuth(false);
+        confirm('');
+      }
       if (editingUser) {
         await api.updateUser(editingUser.id, {
           full_name: fullName,
@@ -158,6 +172,7 @@ export function AdminUsersView({ catalog, onCatalogUpdated }: AdminUsersViewProp
           role,
           sector_id: sectorId || null,
           permissions,
+          require_password_change: rotate,
           ...(password.length > 0 ? { password } : {}),
         });
         setFeedback(`Usuário ${fullName} atualizado com sucesso.`);
@@ -170,13 +185,20 @@ export function AdminUsersView({ catalog, onCatalogUpdated }: AdminUsersViewProp
           role,
           sector_id: sectorId || null,
           permissions,
+          require_password_change: rotate,
         });
         setFeedback(`Usuário ${fullName} cadastrado com sucesso.`);
       }
       setModalOpen(false);
+      setPassword('');
+      confirm('');
       await loadUsers();
       onCatalogUpdated();
     } catch (err: any) {
+      if (err.code === 'SESSION_EXPIRED') {
+        askAuth(true);
+        confirm('');
+      }
       setError(err.message || 'Erro ao salvar usuário.');
     } finally {
       setSaving(false);
@@ -283,6 +305,9 @@ export function AdminUsersView({ catalog, onCatalogUpdated }: AdminUsersViewProp
                         <td className="px-4 py-3 text-slate-600">{u.sector_name || 'Geral'}</td>
                         <td className="px-4 py-3 text-xs text-slate-600">
                           <strong>{routeIds(u).length} telas</strong> ·{' '}
+                          {u.password_required_at && (
+                            <span className="block text-amber-800">Troca de senha pendente</span>
+                          )}
                           {u.permissions.custom_menu ? 'Personalizado' : 'Padrão do perfil'}
                         </td>
                         <td className="px-4 py-3">
@@ -394,9 +419,22 @@ export function AdminUsersView({ catalog, onCatalogUpdated }: AdminUsersViewProp
                   requestAnimationFrame(() => form.reportValidity());
                   return;
                 }
-                void handleSave(e);
+                if (!saving) void handleSave(e);
               }}
             >
+              {reauth && (
+                <label className="p-3 bg-amber-50 text-sm">
+                  Senha atual do administrador ({currentUser?.username})
+                  <input
+                    type="password"
+                    required
+                    value={confirmation}
+                    onChange={(e) => confirm(e.target.value)}
+                    autoComplete="current-password"
+                    className="block w-full bg-white border p-2 rounded"
+                  />
+                </label>
+              )}
               <div
                 className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 sm:p-6"
                 hidden={tab !== 0}
@@ -420,6 +458,8 @@ export function AdminUsersView({ catalog, onCatalogUpdated }: AdminUsersViewProp
                       disabled={!!editingUser}
                       autoComplete="off"
                       placeholder="Ex. ana.silva"
+                      minLength={3}
+                      maxLength={40}
                       value={username}
                       onChange={(e) => setUsername(e.target.value)}
                       className="w-full min-h-[42px] px-3 py-2 text-sm font-mono border border-slate-300 rounded-lg"
@@ -538,6 +578,20 @@ export function AdminUsersView({ catalog, onCatalogUpdated }: AdminUsersViewProp
                   </div>
                 </div>
 
+                <label className="my-3 flex cursor-pointer gap-3 items-start bg-teal-50 rounded-xl p-3 text-sm text-teal-950">
+                  <input
+                    type="checkbox"
+                    checked={rotate}
+                    onChange={(e) => setRotate(e.target.checked)}
+                    className="mt-1 accent-teal-700"
+                  />
+                  <span>
+                    <strong>Exigir troca de senha no próximo acesso</strong>
+                    <small className="block">
+                      O usuário deverá escolher uma senha pessoal antes de abrir o painel.
+                    </small>
+                  </span>
+                </label>
                 <p className="text-xs text-slate-600">
                   O login é permanente e dispensa e-mail. Só administradores gerenciam contas. TI tem acesso à
                   fila de chamados e às áreas técnicas.

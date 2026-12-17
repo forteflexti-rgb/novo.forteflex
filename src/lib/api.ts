@@ -81,12 +81,18 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   return data as T;
 }
 
-async function manageAccount(body:object){
+export async function manageAccount(body:object){
  const {data,error}=await supabase!.functions.invoke('portal-accounts',{body})
- if(error||data?.problem) throw new Error(data?.problem||'Falha ao acessar a administração. Entre novamente.')
+ if(error?.context?.status===401||data?.problem==='SESSION_EXPIRED')throw Object.assign(new Error('Sessão expirada. Confirme sua senha para continuar.'),{code:'SESSION_EXPIRED'})
+ if(error||data?.problem) throw new Error(data?.problem||'Não foi possível acessar o serviço de contas. Verifique a conexão e confira o cadastro antes de repetir.')
  return data
 }
 export const api = {
+  confirmAdmin:async (user:UserProfile,password:string)=>{
+    const {data,error}=await supabase!.auth.signInWithPassword({email:user.email,password})
+    if(error||!data.session||data.user.id!==user.id)throw new Error('Não foi possível confirmar a senha do administrador.')
+    setStoredToken(data.session.access_token)
+  },
   health: async () => {
     if (isSupabaseConfigured) {
       return {
@@ -132,6 +138,7 @@ export const api = {
 
       const user: UserProfile = {
         id: profileRow.id,
+        password_required_at:profileRow.password_required_at,
         username: profileRow.username,
         email: profileRow.email,
         full_name: profileRow.full_name,
@@ -182,6 +189,7 @@ export const api = {
 
       const user: UserProfile = {
         id: profileRow.id,
+        password_required_at:profileRow.password_required_at,
         username: profileRow.username,
         email: profileRow.email,
         full_name: profileRow.full_name,
@@ -687,6 +695,7 @@ export const api = {
   },
 
   createUser: async (payload: {
+    require_password_change?:boolean;
     username: string;
     email?: string;
     full_name: string;
