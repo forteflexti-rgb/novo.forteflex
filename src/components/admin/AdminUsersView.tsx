@@ -907,7 +907,6 @@ export function AdminUsersView({ catalog, onCatalogUpdated }: AdminUsersViewProp
                         ['communication', 'Acessar e receber', true],
                         ['direct', 'Enviar mensagens privadas', true],
                         ['announce_sector', 'Publicar no próprio setor', false, role === 'admin'],
-                        ['announce_all', 'Publicar para toda a empresa', false, role === 'admin'],
                       ],
                     ],
                   ] as [string, [keyof UserPermissions, string, boolean?, boolean?][]][]

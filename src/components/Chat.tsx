@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { MessagesSquare, Minus, ArrowLeft, Send } from 'lucide-react';
+import { MessagesSquare, Minus, ArrowLeft, Paperclip, Send } from 'lucide-react';
 import { supabase } from '../lib/supabase';
-import { mail } from './Communication';
+import { useAuth } from '../context/AuthContext';
+import { mail, ChatImage } from './Communication';
 function OnlineDot() {
   return (
     <span role="img" aria-label="Online" title="Online" className="relative flex w-2.5 h-2.5 shrink-0">
@@ -10,10 +11,11 @@ function OnlineDot() {
     </span>
   );
 }
-type Contact = { id: string; name: string; username: string };
+type Contact = { online: boolean; id: string; name: string; username: string };
 type Alert = { id: string; name: string; sender: string; total: number };
-type Message = { id: string; body: string; mine: boolean; sent: string; seen: string | null };
+type Message = { kind: string; attached?: boolean; id: string; body: string; mine: boolean; sent: string; seen: string | null };
 export default function Chat({ canSend }: { canSend: boolean }) {
+  const admin = useAuth().user?.role === "admin";
   const [open, O] = useState(false),
     [peer, P] = useState(''),
     [contacts, C] = useState<Contact[]>([]),
@@ -75,12 +77,44 @@ export default function Chat({ canSend }: { canSend: boolean }) {
       leave();
     };
   }, []);
+  const [photos, setPhotos] = useState<Record<string,string>>({});
+  const photo = photos[peer];
+  function attach(target: string, value: string) {
+    setPhotos(prev => ({ ...prev, [target]: value }));
+    attempt.current.body = '';
+  }
+  async function prepare(file: File) {
+    B(true);
+    E('');
+    try {
+      if (!['image/jpeg','image/png','image/webp'].includes(file.type) || file.size > 10485760)
+        throw new Error();
+      const bitmap = await createImageBitmap(file);
+      const canvas = document.createElement('canvas');
+      const scale = Math.min(1, 1200 / Math.max(bitmap.width, bitmap.height));
+      canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+      canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+      const ctx = canvas.getContext('2d')!;
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(0,0,canvas.width,canvas.height);
+      ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);
+      bitmap.close();
+      const encoded = canvas.toDataURL('image/jpeg',0.76).split(',')[1];
+      if (!encoded || encoded.length > 1048576) throw new Error();
+      attach(peer,encoded);
+    } catch {
+      E('Escolha uma imagem JPG, PNG ou WebP de até 10 MB. Se necessário, reduza a resolução.');
+    } finally { B(false); }
+  }
+  const broadcast = peer === 'all' && admin;
+  const [notice, setNotice] = useState('');
   const draft = drafts[peer] || '';
   function select(id: string) {
     if (!open) {
       setReady(false);
       C([]);
     }
+    setNotice('');
     P(id);
     M([]);
     E('');
@@ -98,7 +132,7 @@ export default function Chat({ canSend }: { canSend: boolean }) {
       if (!alive || loading || document.hidden) return;
       loading = true;
       try {
-        const { data, error } = await supabase!.rpc('portal_chat', { peer: peer || null, expanded: open });
+        const { data, error } = await supabase!.rpc('portal_chat', { peer: broadcast ? null : peer || null, expanded: open });
         if (!alive) return;
         if (error) throw error;
         H(false);
@@ -107,9 +141,9 @@ export default function Chat({ canSend }: { canSend: boolean }) {
         if (open) {
           setReady(true);
           C(data.contacts);
-          if (peer && !data.contacts.some((c: Contact) => c.id === peer)) {
+          if (peer && !broadcast && !data.contacts.some((c: Contact) => c.id === peer)) {
             select('');
-            E('A pessoa se desconectou. O histórico está em Mensagens.');
+            E('Contato indisponível. O histórico está em Mensagens.');
             return;
           }
           M(data.thread || []);
@@ -141,7 +175,7 @@ export default function Chat({ canSend }: { canSend: boolean }) {
       document.removeEventListener('visibilitychange', sync);
       window.removeEventListener('mail:change', sync);
     };
-  }, [open, peer, revision]);
+  }, [open, peer, revision, broadcast]);
   useEffect(() => {
     bottom.current?.scrollIntoView({ block: 'nearest' });
   }, [messages.at(-1)?.id, open]);
@@ -152,11 +186,17 @@ export default function Chat({ canSend }: { canSend: boolean }) {
     try {
       if (id) await mail('read', { id });
       else {
-        const body = draft.trim();
+        const body = draft.trim() || (photo ? 'Imagem' : '');
         if (!body) return;
         if (attempt.current.peer !== peer || attempt.current.body !== body)
           attempt.current = { peer, body, nonce: crypto.randomUUID() };
-        await mail('send', { kind: 'direct', body, target: peer, nonce: attempt.current.nonce });
+        if (broadcast && !window.confirm('Enviar a todos os demais usuários ativos com comunicação habilitada, inclusive os offline?')) return;
+        await mail('send', { kind: broadcast ? 'all' : 'direct', image: photo || undefined, body, target: peer, nonce: attempt.current.nonce });
+        if (broadcast) {
+          select('');
+          setNotice('Mensagem enviada a todos. Consulte as leituras em Mensagens → Enviadas.');
+        }
+        attach(peer, '');
         attempt.current.nonce = '';
         attempt.current.body = '';
         D((d) => ({ ...d, [peer]: '' }));
@@ -191,11 +231,11 @@ export default function Chat({ canSend }: { canSend: boolean }) {
                 <ArrowLeft />
               </button>
             )}
-            {current && <OnlineDot />}
+            {current?.online && <OnlineDot />}
             <strong className="truncate flex-1">
-              {peer
+              {broadcast ? 'Enviar a todos' : peer
                 ? current?.name || alerts.find((a) => a.sender === peer)?.name || 'Conversa'
-                : 'Online agora · ' + contacts.length}
+                : 'Contatos · ' + contacts.length}
             </strong>
             {badge(count)}
             <button aria-label="Minimizar chat" onClick={() => O(false)}>
@@ -210,17 +250,19 @@ export default function Chat({ canSend }: { canSend: boolean }) {
           )}
           {!peer ? (
             <>
+              {notice && <p role="status" className="p-2 text-teal-800">{notice}</p>}
+              {admin && <button className="p-3 text-teal-900 bg-teal-50 font-bold text-left" onClick={() => select('all')}>Enviar a todos</button>}
               <input
                 className="border rounded-lg m-3 p-2"
                 type="search"
-                placeholder="Buscar entre os conectados"
+                placeholder="Buscar por nome ou usuário"
                 value={filter}
                 onChange={(e) => F(e.target.value)}
               />
               <div className="overflow-y-auto">
                 {!offline && !ready && <p className="p-4 text-slate-500">Verificando conexões…</p>}
                 {!offline && ready && !contacts.length && (
-                  <p className="p-4 text-slate-500">Nenhum colega conectado no momento.</p>
+                  <p className="p-4 text-slate-500">Nenhum contato disponível.</p>
                 )}
                 {!!contacts.length &&
                   !contacts.some((c) =>
@@ -239,10 +281,10 @@ export default function Chat({ canSend }: { canSend: boolean }) {
                       className="p-3 w-full text-left border-b hover:bg-teal-50 flex items-center"
                       onClick={() => select(c.id)}
                     >
-                      <OnlineDot />
+                      {c.online ? <OnlineDot /> : <span className="w-2.5 h-2.5 rounded-full bg-slate-400" />}
                       <span className="flex-1 ml-3">
                         {c.name}
-                        <small className="block text-slate-500">{c.username}</small>
+                        <small className="block text-slate-500">{c.username} · {c.online ? 'Online' : 'Offline'}</small>
                       </span>
                       {badge(alerts.find((a) => a.sender === c.id)?.total || 0)}
                     </button>
@@ -251,6 +293,8 @@ export default function Chat({ canSend }: { canSend: boolean }) {
             </>
           ) : (
             <>
+              {broadcast && <p className="p-3 bg-teal-50">Todos os demais usuários ativos com comunicação habilitada receberão a mensagem, inclusive os offline.</p>}
+              {current && !current.online && <p className="p-2 text-slate-600">Offline · A mensagem ficará disponível no próximo acesso.</p>}
               {other && (
                 <button disabled={busy} className="bg-amber-50 p-2" onClick={() => select(other.sender)}>
                   Nova mensagem de {other.name} →
@@ -266,7 +310,9 @@ export default function Chat({ canSend }: { canSend: boolean }) {
                       (m.mine ? 'ml-auto bg-teal-100' : 'bg-white')
                     }
                   >
+                    {m.kind === 'all' && <strong className="text-xs text-teal-800">Comunicado geral</strong>}
                     <p className="whitespace-pre-wrap break-words">{m.body}</p>
+                    {m.attached && <ChatImage id={m.id} />}
                     <small className="block mt-1 text-slate-600">
                       {new Date(m.sent).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}
                       {m.mine && m.seen ? ' · Lida' : ''}
@@ -284,7 +330,11 @@ export default function Chat({ canSend }: { canSend: boolean }) {
                 ))}
                 <div ref={bottom} />
               </div>
-              {canSend && current ? (
+              {photo && <div className="flex items-center gap-3 px-3">
+                <img className="h-16 max-w-32 object-contain" src={'data:image/jpeg;base64,'+photo} alt="Prévia" />
+                <button disabled={busy} onClick={() => attach(peer,'')}>Remover imagem</button>
+              </div>}
+              {broadcast || (canSend && current) ? (
                 <form
                   className="p-2 flex gap-2"
                   onSubmit={(e) => {
@@ -292,6 +342,15 @@ export default function Chat({ canSend }: { canSend: boolean }) {
                     void act();
                   }}
                 >
+                  <label className="cursor-pointer flex flex-col items-center justify-center rounded-lg bg-teal-50 text-teal-900 font-semibold text-xs p-2 focus-within:ring" title="Anexar imagem">
+                    <Paperclip size={20}/> Imagem
+                    <input type="file" aria-label="Anexar imagem" className="sr-only" disabled={busy}
+                      accept="image/jpeg,image/png,image/webp" onChange={e => {
+                        const file = e.target.files?.[0];
+                        e.target.value = '';
+                        if (file) void prepare(file);
+                      }}/>
+                  </label>
                   <textarea
                     aria-label="Mensagem"
                     placeholder="Digite sua mensagem"
@@ -311,7 +370,7 @@ export default function Chat({ canSend }: { canSend: boolean }) {
                   <button
                     aria-label="Enviar"
                     className="rounded-xl bg-teal-800 px-3 text-white disabled:opacity-40"
-                    disabled={busy || !draft.trim()}
+                    disabled={busy || (!draft.trim() && !photo)}
                   >
                     <Send size={18} />
                   </button>
