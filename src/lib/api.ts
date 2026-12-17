@@ -685,12 +685,13 @@ export const api = {
     if (isSupabaseConfigured && supabase) {
       const { data, error } = await supabase
         .from('profiles')
-        .select('*, sector:sectors(name)')
+        .select('*, sector:sectors(name), contact:portal_contacts(email)')
         .is('deleted_at',null)
         .order('full_name');
 
       if (error) throw new Error(error.message);
       const users: UserProfile[] = (data || []).map((row: any) => ({
+        contact_email:row.contact?.email??row.contact?.[0]?.email??'',
         ...row,
         sector_name: row.sector?.name || null,
         is_active: Boolean(row.is_active),
@@ -701,6 +702,8 @@ export const api = {
   },
 
   createUser: async (payload: {
+    contact_email?:string;
+    send_invite?:boolean;
     require_password_change?:boolean;
     username: string;
     email?: string;

@@ -119,9 +119,19 @@ Deno.serve(async (req) => {
       return reply('Confira nome, perfil, setor e permissões');
     if ((!id || password !== undefined) && !valid(password))
       return reply('Use pelo menos 10 caracteres e até 72 bytes.');
+    const invite = input.send_invite === true;
+    const contact = typeof input.contact_email === 'string' ? input.contact_email.trim().toLowerCase() : '';
+    if (
+      (invite && (!contact || id)) ||
+      (contact &&
+        (!/^[^\s@<>,;]+@[^\s@<>,;]+\.[^\s@<>,;]+$/.test(contact) ||
+          contact.length > 254 ||
+          contact.endsWith('.invalid')))
+    )
+      return reply('Confira o e-mail de contato.');
     const fields = {
-      ...(typeof input.require_password_change === 'boolean'
-        ? { password_required_at: input.require_password_change ? new Date().toISOString() : null }
+      ...(invite || typeof input.require_password_change === 'boolean'
+        ? { password_required_at: invite || input.require_password_change ? new Date().toISOString() : null }
         : {}),
       full_name: full_name.trim(),
       role,
@@ -144,7 +154,7 @@ Deno.serve(async (req) => {
       const uid = crypto.randomUUID();
       const staged = await client
         .from('portal_provisioning')
-        .insert({ id: uid, payload: { ...fields, username: login } });
+        .insert({ id: uid, payload: { ...fields, username: login, contact_email: contact } });
       if (staged.error) return reply('Não foi possível preparar o cadastro. Tente novamente.');
       try {
         const { data, error } = await client.auth.admin.createUser({
@@ -161,6 +171,47 @@ Deno.serve(async (req) => {
           return reply('Falha ao criar o usuário. Código ' + (error.code || error.status));
         }
         if (data.user.id !== uid) return reply('Confira o cadastro antes de tentar novamente.');
+        if (invite) {
+          const subject = 'Primeiro acesso ao portal Forteflex';
+          const text = [
+            'Olá!',
+            '',
+            'Sua conta no portal Forteflex foi criada.',
+            '',
+            'Acesse https://novoforteflex.vercel.app/',
+            'Usuário — ' + login,
+            'Senha temporária — ' + password,
+            '',
+            'Ao entrar pela primeira vez, escolha uma nova senha pessoal com pelo menos 10 caracteres. A troca é obrigatória para acessar o painel.',
+            '',
+            'Não compartilhe esta mensagem. Se você não reconhece o cadastro, avise a equipe de TI.',
+          ].join('\r\n');
+          const key = Deno.env.get('RESEND_API_KEY');
+          const from = Deno.env.get('PORTAL_MAIL_FROM');
+          const response = (body: object) =>
+            Response.json(body, { headers: { ...headers, 'Cache-Control': 'no-store' } });
+          if (key && from) {
+            try {
+              const sent = await fetch('https://api.resend.com/emails', {
+                method: 'POST',
+                headers: {
+                  Authorization: 'Bearer ' + key,
+                  'Content-Type': 'application/json',
+                  'Idempotency-Key': 'welcome-' + uid,
+                },
+                body: JSON.stringify({ from, to: [contact], subject, text }),
+                signal: AbortSignal.timeout(10000),
+              });
+              if (sent.ok) return response({ delivery: 'accepted' });
+            } catch {
+              /* preserve the draft if the provider fails */
+            }
+          }
+          return response({
+            delivery: key && from ? 'unconfirmed' : 'manual',
+            draft: { to: contact, subject, text },
+          });
+        }
         return reply();
       } finally {
         await client.from('portal_provisioning').delete().eq('id', uid);
@@ -168,6 +219,13 @@ Deno.serve(async (req) => {
     }
     const result = await client.from('profiles').update(fields).eq('id', id).select('id').single();
     if (result.error) return reply('Não foi possível atualizar o perfil');
+    if (input.contact_email !== undefined) {
+      const saved = contact
+        ? await client.from('portal_contacts').upsert({ profile_id: id, email: contact })
+        : await client.from('portal_contacts').delete().eq('profile_id', id);
+      if (saved.error)
+        return reply('Perfil salvo. O e-mail não foi atualizado. Confira o endereço e salve novamente.');
+    }
     if (password) {
       const { error } = await client.auth.admin.updateUserById(id, {
         password,

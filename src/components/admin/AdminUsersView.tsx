@@ -1,7 +1,17 @@
 import { ScreenPermissions } from './ScreenPermissions';
 import { routeIds } from '../../lib/navigation';
 import React, { useCallback, useEffect, useState } from 'react';
-import { Trash2, UserPlus, Shield, ShieldOff, Pencil, X, CheckCircle2, AlertCircle } from 'lucide-react';
+import {
+  Mail,
+  Trash2,
+  UserPlus,
+  Shield,
+  ShieldOff,
+  Pencil,
+  X,
+  CheckCircle2,
+  AlertCircle,
+} from 'lucide-react';
 import { api } from '../../lib/api';
 import { useAuth } from '../../context/AuthContext';
 import type { CatalogData, UserPermissions, UserProfile, UserRole } from '../../types';
@@ -55,6 +65,17 @@ export function AdminUsersView({ catalog, onCatalogUpdated }: AdminUsersViewProp
   const [fullName, setFullName] = useState('');
   const [username, setUsername] = useState('');
   const [filter, setFilter] = useState('');
+  const [contact, setContact] = useState('');
+  const [invite, setInvite] = useState(false);
+  const [draft, setDraft] = useState<{ to: string; subject: string; text: string } | null>(null);
+  const [copyStatus, setCopyStatus] = useState('');
+  const draftRef = React.useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    if (!draft) return;
+    const node = draftRef.current!;
+    node.showModal();
+    return () => node.close();
+  }, [draft]);
   const [rotate, setRotate] = useState(true);
   const [reauth, askAuth] = useState(false);
   const [confirmation, confirm] = useState('');
@@ -120,6 +141,8 @@ export function AdminUsersView({ catalog, onCatalogUpdated }: AdminUsersViewProp
     setRotate(true);
     askAuth(false);
     confirm('');
+    setContact('');
+    setInvite(false);
     setEditingUser(null);
     setFullName('');
     setUsername('');
@@ -138,6 +161,8 @@ export function AdminUsersView({ catalog, onCatalogUpdated }: AdminUsersViewProp
     setRotate(!!u.password_required_at);
     askAuth(false);
     confirm('');
+    setContact(u.contact_email || '');
+    setInvite(false);
     setEditingUser(u);
     setFullName(u.full_name);
     setUsername(u.username);
@@ -167,6 +192,7 @@ export function AdminUsersView({ catalog, onCatalogUpdated }: AdminUsersViewProp
       if (editingUser) {
         await api.updateUser(editingUser.id, {
           full_name: fullName,
+          contact_email: contact.trim(),
           username,
 
           role,
@@ -177,17 +203,34 @@ export function AdminUsersView({ catalog, onCatalogUpdated }: AdminUsersViewProp
         });
         setFeedback(`Usuário ${fullName} atualizado com sucesso.`);
       } else {
-        await api.createUser({
+        const created = await api.createUser({
+          send_invite: invite,
           full_name: fullName,
+          contact_email: contact.trim(),
           username,
 
-          password,
+          password: invite ? crypto.randomUUID().replaceAll('-', '').slice(0, 20) + '!Aa9' : password,
           role,
           sector_id: sectorId || null,
           permissions,
           require_password_change: rotate,
         });
-        setFeedback(`Usuário ${fullName} cadastrado com sucesso.`);
+        if (invite && created?.draft) {
+          setCopyStatus(
+            created.delivery === 'unconfirmed'
+              ? 'O provedor não confirmou o envio. Confira antes de enviar novamente.'
+              : 'Envio manual. Abra o rascunho no aplicativo de e-mail e clique em Enviar.',
+          );
+          setDraft(created.draft);
+        }
+        setFeedback(
+          `Usuário ${fullName} cadastrado.` +
+            (invite
+              ? created?.delivery === 'accepted'
+                ? ' Convite aceito pelo serviço de e-mail.'
+                : ' Envio automático não confirmado.'
+              : ''),
+        );
       }
       setModalOpen(false);
       setPassword('');
@@ -337,7 +380,11 @@ export function AdminUsersView({ catalog, onCatalogUpdated }: AdminUsersViewProp
                           <div className="font-medium text-slate-900">{u.full_name}</div>
                           <div className="text-xs font-mono text-slate-500">
                             {u.username}
-                            {u.email && !u.email.endsWith('@login.invalid') ? ' · ' + u.email : ''}
+                            {u.contact_email
+                              ? ' · ' + u.contact_email
+                              : u.email && !u.email.endsWith('@login.invalid')
+                                ? ' · ' + u.email
+                                : ''}
                           </div>
                         </td>
                         <td className="px-4 py-3 text-slate-800 font-medium">
@@ -381,7 +428,7 @@ export function AdminUsersView({ catalog, onCatalogUpdated }: AdminUsersViewProp
                                 className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-blue-700 hover:bg-blue-50 rounded-md cursor-pointer"
                               >
                                 <Pencil className="w-3.5 h-3.5" />
-                                <span>{u.is_master ? 'Editar dados e senha' : 'Editar acessos'}</span>
+                                <span>{u.is_master ? 'Editar dados e senha' : 'Editar usuário'}</span>
                               </button>
                               {!isSelf && (
                                 <button
@@ -475,6 +522,66 @@ export function AdminUsersView({ catalog, onCatalogUpdated }: AdminUsersViewProp
               </button>
             </div>
           </form>
+        </dialog>
+      )}
+      {draft && (
+        <dialog
+          ref={draftRef}
+          onCancel={() => setDraft(null)}
+          className="m-auto w-[min(94vw,30rem)] p-5 rounded-2xl backdrop:bg-slate-950/60 text-sm space-y-4"
+        >
+          <h3 className="font-bold text-lg">Convite de primeiro acesso</h3>
+          <p className="break-all">
+            Para <b>{draft.to}</b>
+          </p>
+          <p role="status">{copyStatus}</p>
+          <p className="text-xs text-slate-600">
+            O rascunho contém uma senha temporária. Ao fechar esta janela, ela não poderá ser consultada
+            novamente. Apague o arquivo após o envio.
+          </p>
+          <button
+            type="button"
+            className="bg-teal-800 text-white p-3 rounded-lg w-full"
+            onClick={() => {
+              const message = [
+                'X-Unsent: 1',
+                'To: ' + draft.to,
+                'Subject: ' + draft.subject,
+                'MIME-Version: 1.0',
+                'Content-Type: text/plain; charset=UTF-8',
+                'Content-Transfer-Encoding: 8bit',
+                '',
+                draft.text,
+              ].join('\r\n');
+              const url = URL.createObjectURL(new Blob([message], { type: 'message/rfc822' }));
+              const a = document.createElement('a');
+              a.href = url;
+              a.download = 'convite-forteflex.eml';
+              a.click();
+              setTimeout(() => URL.revokeObjectURL(url), 30000);
+            }}
+          >
+            Baixar rascunho para enviar (.eml)
+          </button>
+          <div className="flex justify-between">
+            <button
+              type="button"
+              className="text-blue-700"
+              onClick={async () => {
+                try {
+                  await navigator.clipboard.writeText(draft.text);
+                  setCopyStatus('Mensagem copiada. Cole no e-mail e envie ao destinatário acima.');
+                } catch {
+                  setCopyStatus('Use o rascunho para enviar.');
+                }
+              }}
+            >
+              Copiar mensagem
+            </button>
+            <button type="button" onClick={() => setDraft(null)}>
+              Fechar
+            </button>
+          </div>
         </dialog>
       )}
       {/* Create / Edit Modal */}
@@ -679,30 +786,73 @@ export function AdminUsersView({ catalog, onCatalogUpdated }: AdminUsersViewProp
                       </fieldset>
                     )}
                   </div>
-                  <div className="sm:col-span-2">
-                    <label className="block text-xs font-medium text-slate-700 mb-1">
-                      {editingUser
-                        ? 'Nova senha (deixe em branco para manter a atual)'
-                        : 'Senha inicial (mín. 10 caracteres) *'}
-                    </label>
+                  <label className="sm:col-span-2 text-xs font-medium text-slate-700">
+                    E-mail de contato {invite ? '*' : '(opcional)'}
                     <input
-                      type="password"
-                      required={!editingUser}
-                      minLength={10}
-                      maxLength={72}
-                      autoComplete="new-password"
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      placeholder={editingUser ? 'Opcional' : 'Digite a senha inicial'}
-                      className="w-full min-h-[42px] px-3 py-2 text-sm border border-slate-300 rounded-lg"
+                      className="mt-1 w-full rounded-lg border border-slate-300 p-3 text-sm"
+                      type="email"
+                      autoComplete="off"
+                      maxLength={254}
+                      placeholder="nome@empresa.com"
+                      value={contact}
+                      required={invite}
+                      onChange={(e) => setContact(e.target.value)}
                     />
-                  </div>
+                  </label>
+                  {!editingUser && (
+                    <button
+                      type="button"
+                      aria-pressed={invite}
+                      disabled={saving}
+                      onClick={() => {
+                        setInvite(!invite);
+                        if (!invite) {
+                          setPassword('');
+                          setRotate(true);
+                        }
+                      }}
+                      className="sm:col-span-2 flex items-center justify-center gap-2 rounded-lg border border-teal-700 text-teal-800 p-2.5 text-sm font-semibold"
+                    >
+                      <Mail size={17} />
+                      {invite ? 'Cancelar convite e definir senha manualmente' : 'Enviar acesso por e-mail'}
+                    </button>
+                  )}
+                  {invite ? (
+                    <p className="sm:col-span-2 text-xs rounded-lg bg-teal-50 p-3">
+                      Confirme o endereço antes de cadastrar. O convite contém o site, o login e uma senha
+                      temporária gerada pelo sistema. Se o envio automático estiver indisponível, abra o
+                      rascunho e envie pelo seu aplicativo.
+                    </p>
+                  ) : (
+                    <>
+                      {' '}
+                      <div className="sm:col-span-2">
+                        <label className="block text-xs font-medium text-slate-700 mb-1">
+                          {editingUser
+                            ? 'Nova senha (deixe em branco para manter a atual)'
+                            : 'Senha inicial (mín. 10 caracteres) *'}
+                        </label>
+                        <input
+                          type="password"
+                          required={!editingUser}
+                          minLength={10}
+                          maxLength={72}
+                          autoComplete="new-password"
+                          value={password}
+                          onChange={(e) => setPassword(e.target.value)}
+                          placeholder={editingUser ? 'Opcional' : 'Digite a senha inicial'}
+                          className="w-full min-h-[42px] px-3 py-2 text-sm border border-slate-300 rounded-lg"
+                        />
+                      </div>
+                    </>
+                  )}
                 </div>
 
                 <label className="my-3 flex cursor-pointer gap-3 items-start bg-teal-50 rounded-xl p-3 text-sm text-teal-950">
                   <input
                     type="checkbox"
                     checked={rotate}
+                    disabled={invite}
                     onChange={(e) => setRotate(e.target.checked)}
                     className="mt-1 accent-teal-700"
                   />
@@ -815,7 +965,13 @@ export function AdminUsersView({ catalog, onCatalogUpdated }: AdminUsersViewProp
                   disabled={saving || creating || newSector || !routeIds({ role, permissions }).length}
                   className="min-h-[42px] px-5 py-2 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-lg cursor-pointer"
                 >
-                  {saving ? 'Salvando...' : editingUser ? 'Salvar alterações' : 'Cadastrar usuário'}
+                  {saving
+                    ? 'Salvando...'
+                    : editingUser
+                      ? 'Salvar alterações'
+                      : invite
+                        ? 'Cadastrar e enviar'
+                        : 'Cadastrar usuário'}
                 </button>
               </div>
             </form>
