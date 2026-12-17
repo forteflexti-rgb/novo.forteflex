@@ -53,13 +53,7 @@ export default function Chat({ canSend }: { canSend: boolean }) {
       active = true;
       beat();
     };
-    const disconnect = () => {
-      C([]);
-      A([]);
-      M([]);
-      H(true);
-      setReady(false);
-    };
+    const disconnect = () => H(true);
     beat();
     const timer = setInterval(beat, 15000);
     window.addEventListener('pagehide', leave);
@@ -128,13 +122,25 @@ export default function Chat({ canSend }: { canSend: boolean }) {
   useEffect(() => {
     let alive = true,
       loading = false;
+    let pending: AbortController | undefined;
     async function sync() {
-      if (!alive || loading || document.hidden) return;
+      if (!alive || loading || document.hidden || !navigator.onLine) return;
       loading = true;
+      const controller = new AbortController();
+      pending = controller;
+      const timeout = setTimeout(() => controller.abort(), 12000);
       try {
-        const { data, error } = await supabase!.rpc('portal_chat', { peer: broadcast ? null : peer || null, expanded: open });
+        const { data, error } = await supabase!.rpc('portal_chat', { peer: broadcast ? null : peer || null, expanded: open }).abortSignal(controller.signal);
         if (!alive) return;
-        if (error) throw error;
+        if (error) {
+          if (error.code === 'PT401' || error.code === '42501' || error.code === 'P0001' || error.code?.startsWith('PGRST3')) {
+            M([]);
+            C([]);
+            A([]);
+          }
+          throw error;
+        }
+        if (!navigator.onLine) return;
         H(false);
         const unread: Alert[] = data.alerts;
         A(unread);
@@ -155,22 +161,23 @@ export default function Chat({ canSend }: { canSend: boolean }) {
           if (!open) select(incoming.sender);
         }
       } catch {
-        if (alive) {
-          H(true);
-          M([]);
-          C([]);
-          A([]);
-        }
+        // Keep the last successful snapshot during transient network errors.
+        if (alive) H(true);
       } finally {
+        clearTimeout(timeout);
+        pending = undefined;
         loading = false;
       }
     }
     sync();
     const timer = setInterval(sync, open ? 3000 : 6000);
     document.addEventListener('visibilitychange', sync);
+    window.addEventListener('online', sync);
     window.addEventListener('mail:change', sync);
     return () => {
       alive = false;
+      pending?.abort();
+      window.removeEventListener('online', sync);
       clearInterval(timer);
       document.removeEventListener('visibilitychange', sync);
       window.removeEventListener('mail:change', sync);
@@ -180,7 +187,7 @@ export default function Chat({ canSend }: { canSend: boolean }) {
     bottom.current?.scrollIntoView({ block: 'nearest' });
   }, [messages.at(-1)?.id, open]);
   async function act(id?: string) {
-    if (busy) return;
+    if (busy || offline) return;
     B(true);
     E('');
     try {
@@ -242,7 +249,7 @@ export default function Chat({ canSend }: { canSend: boolean }) {
               <Minus />
             </button>
           </header>
-          {offline && <p className="p-3 text-red-800">Chat indisponível. Tentando reconectar…</p>}
+          {offline && <p className="p-3 text-red-800">Reconectando… As informações podem estar desatualizadas.</p>}
           {error && (
             <p role="alert" className="p-2 text-red-800">
               {error}
@@ -370,7 +377,7 @@ export default function Chat({ canSend }: { canSend: boolean }) {
                   <button
                     aria-label="Enviar"
                     className="rounded-xl bg-teal-800 px-3 text-white disabled:opacity-40"
-                    disabled={busy || (!draft.trim() && !photo)}
+                    disabled={offline || busy || (!draft.trim() && !photo)}
                   >
                     <Send size={18} />
                   </button>
