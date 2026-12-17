@@ -186,28 +186,39 @@ Deno.serve(async (req) => {
             '',
             'Não compartilhe esta mensagem. Se você não reconhece o cadastro, avise a equipe de TI.',
           ].join('\r\n');
-          const key = Deno.env.get('RESEND_API_KEY');
-          const from = Deno.env.get('PORTAL_MAIL_FROM');
+          const key = Deno.env.get('RESEND_API_KEY')?.trim();
+          const from = Deno.env.get('PORTAL_MAIL_FROM')?.trim();
           const response = (body: object) =>
             Response.json(body, { headers: { ...headers, 'Cache-Control': 'no-store' } });
+          let reason = 'O provedor não confirmou o envio. Confira antes de reenviar.';
           if (key && from) {
-            try {
-              const sent = await fetch('https://api.resend.com/emails', {
-                method: 'POST',
-                headers: {
-                  Authorization: 'Bearer ' + key,
-                  'Content-Type': 'application/json',
-                  'Idempotency-Key': 'welcome-' + uid,
-                },
-                body: JSON.stringify({ from, to: [contact], subject, text }),
-                signal: AbortSignal.timeout(10000),
-              });
-              if (sent.ok) return response({ delivery: 'accepted' });
-            } catch {
-              /* preserve the draft if the provider fails */
+            // Reuse the same idempotency key if the first response was lost.
+            for (let attempt = 0; attempt < 2; attempt++) {
+              if (attempt) await new Promise(resolve => setTimeout(resolve, 1000));
+              try {
+                const sent = await fetch('https://api.resend.com/emails', {
+                  method: 'POST',
+                  headers: {
+                    Authorization: 'Bearer ' + key,
+                    'Content-Type': 'application/json',
+                    'Idempotency-Key': 'welcome-' + uid,
+                  },
+                  body: JSON.stringify({ from, to: [contact], subject, text }),
+                  signal: AbortSignal.timeout(7000),
+                });
+                if (sent.ok) return response({ delivery: 'accepted' });
+                if (sent.status === 429 || sent.status >= 500) continue;
+                reason = sent.status === 401
+                  ? 'O Resend recusou a chave de API. Confira RESEND_API_KEY.'
+                  : 'O Resend recusou o envio (HTTP ' + sent.status + '). Confira o destinatário e o domínio verificado de PORTAL_MAIL_FROM.';
+                break;
+              } catch {
+                // The provider may already have accepted the request.
+              }
             }
           }
           return response({
+            reason: key && from ? reason : undefined,
             delivery: key && from ? 'unconfirmed' : 'manual',
             draft: { to: contact, subject, text },
           });

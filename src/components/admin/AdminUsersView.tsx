@@ -12,6 +12,7 @@ import {
   CheckCircle2,
   AlertCircle,
 } from 'lucide-react';
+import { supabase } from '../../lib/supabase';
 import { api } from '../../lib/api';
 import { useAuth } from '../../context/AuthContext';
 import type { CatalogData, UserPermissions, UserProfile, UserRole } from '../../types';
@@ -137,12 +138,34 @@ export function AdminUsersView({ catalog, onCatalogUpdated }: AdminUsersViewProp
     loadUsers();
   }, [loadUsers]);
 
+  type Template = { name: string; role: UserRole; permissions: UserPermissions };
+  const [templates, setTemplates] = useState<Template[]>([]);
+  const [templateInfo, setTemplateInfo] = useState('');
+  useEffect(() => {
+    if (!modalOpen) return;
+    setTemplateInfo('');
+    supabase?.from('portal_templates').select('*').order('name').then(({ data, error }) => {
+      if (error) setTemplateInfo('Não foi possível carregar os perfis salvos.');
+      else setTemplates(data || []);
+    });
+  }, [modalOpen]);
+  async function saveTemplate() {
+    const name = window.prompt('Nome do perfil para reutilizar com outros usuários')?.trim();
+    if (!name || !supabase) return;
+    if (name.length > 60) return setTemplateInfo('Use até 60 caracteres.');
+    const item = { name, role, permissions };
+    const { error } = await supabase.from('portal_templates').insert(item);
+    if (error) return setTemplateInfo(error.code === '23505' ? 'Já existe um perfil com esse nome.' : 'Não foi possível salvar o perfil.');
+    setTemplates(prev => [...prev, item]);
+    setTemplateInfo('Perfil salvo. Salve o usuário para aplicar as permissões.');
+  }
+
   const openCreateModal = () => {
     setRotate(true);
     askAuth(false);
     confirm('');
     setContact('');
-    setInvite(false);
+    setInvite(true);
     setEditingUser(null);
     setFullName('');
     setUsername('');
@@ -218,8 +241,8 @@ export function AdminUsersView({ catalog, onCatalogUpdated }: AdminUsersViewProp
         if (invite && created?.draft) {
           setCopyStatus(
             created.delivery === 'unconfirmed'
-              ? 'O provedor não confirmou o envio. Confira antes de enviar novamente.'
-              : 'Envio manual. Abra o rascunho no aplicativo de e-mail e clique em Enviar.',
+              ? created.reason || 'O provedor não confirmou o envio. Confira antes de enviar novamente.'
+              : 'Envio automático indisponível. Configure RESEND_API_KEY e PORTAL_MAIL_FROM no Supabase. Por enquanto, envie o rascunho manualmente.',
           );
           setDraft(created.draft);
         }
@@ -699,10 +722,28 @@ export function AdminUsersView({ catalog, onCatalogUpdated }: AdminUsersViewProp
                     </label>
                     <select
                       disabled={editingUser?.id === currentUser?.id}
-                      value={role}
-                      onChange={(e) => setRole(e.target.value as UserRole)}
+                      value={(() => {
+                        const match = templates.find(t => t.role === role &&
+                          JSON.stringify(Object.entries(t.permissions).sort()) === JSON.stringify(Object.entries(permissions).sort()));
+                        return match ? 'template:' + match.name : role;
+                      })()}
+                      onChange={(e) => {
+                        const template = templates.find(t => 'template:' + t.name === e.target.value);
+                        if (template) {
+                          setRole(template.role);
+                          setPermissions(template.permissions);
+                          setTemplateInfo('Perfil aplicado — ' + template.name);
+                        } else {
+                          setRole(e.target.value as UserRole);
+                          setPermissions(DEFAULT_PERMISSIONS);
+                          setTemplateInfo('');
+                        }
+                      }}
                       className="w-full min-h-[42px] px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
                     >
+                      {!!templates.length && <optgroup label="Perfis salvos">
+                        {templates.map(t => <option key={t.name} value={'template:' + t.name}>{t.name} · {ROLE_LABELS[t.role]}</option>)}
+                      </optgroup>}
                       <option value="operator">Operador de Produção</option>
                       <option value="sector_manager">Gestor de Setor</option>
                       <option value="industrial_manager">Gestor Industrial</option>
@@ -710,6 +751,10 @@ export function AdminUsersView({ catalog, onCatalogUpdated }: AdminUsersViewProp
                       <option value="ti">TI</option>
                       <option value="admin">Administrador da Empresa</option>
                     </select>
+                    <button type="button" onClick={saveTemplate} disabled={saving || !routeIds({role,permissions}).length}
+                      className="text-teal-800 font-semibold text-xs py-2">Salvar permissões atuais como novo perfil</button>
+                    <p className="text-xs text-slate-600">Ajuste permissões e telas antes de salvar. Cada usuário recebe uma cópia independente.</p>
+                    <p role="status" className="text-xs text-teal-800">{templateInfo}</p>
                   </div>
                   <div>
                     <label className="block text-xs font-medium text-slate-700 mb-1">Setor principal</label>
@@ -907,7 +952,6 @@ export function AdminUsersView({ catalog, onCatalogUpdated }: AdminUsersViewProp
                         ['communication', 'Acessar e receber', true],
                         ['direct', 'Enviar mensagens privadas', true],
                         ['announce_sector', 'Publicar no próprio setor', false, role === 'admin'],
-                        ['announce_all', 'Publicar para toda a empresa', false, role === 'admin'],
                       ],
                     ],
                   ] as [string, [keyof UserPermissions, string, boolean?, boolean?][]][]
