@@ -1,3 +1,4 @@
+import { saveForReload } from './reloadSession';
 import {recoveryToken} from './loginIdentity';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 
@@ -38,14 +39,18 @@ export const supabase: SupabaseClient | null = isSupabaseConfigured
   : null;
 
 // Track refreshes synchronously so pagehide never has to await getSession().
-let activeToken: string | null = null;
+let activeSession: { access_token: string; refresh_token: string } | null = null;
+export function prepareReload() {
+  saveForReload(activeSession);
+}
 supabase?.auth.onAuthStateChange((_event, session) => {
-  activeToken = session?.access_token ?? null;
+  activeSession = session;
 });
 
 export function endPortalSession() {
-  const token = activeToken;
-  activeToken = null;
+  saveForReload(null);
+  const token = activeSession?.access_token;
+  activeSession = null;
   if (!token) return;
   // Closing the tab can interrupt ordinary requests. A fresh document always
   // starts signed out, even if the network is unavailable during teardown.

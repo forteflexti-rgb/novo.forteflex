@@ -1,3 +1,4 @@
+import { UpdateNotice } from './components/UpdateNotice';
 import PasswordChange from './components/PasswordChange';
 import {routeIds} from './lib/navigation';
 import Communication from './components/Communication';
@@ -253,6 +254,7 @@ export default function App() {
         <AuthProvider>
           <GlobalFiltersProvider>
             <Workspace />
+            <UpdateNotice />
           </GlobalFiltersProvider>
         </AuthProvider>
       </ThemeProvider>
