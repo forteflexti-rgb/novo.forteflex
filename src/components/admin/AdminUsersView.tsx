@@ -36,7 +36,20 @@ export function AdminUsersView({ catalog, onCatalogUpdated }: AdminUsersViewProp
   const [error, setError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
 
+  const [tab, setTab] = useState(0);
+  const dialog = React.useRef<HTMLDialogElement>(null);
   const [modalOpen, setModalOpen] = useState(false);
+  useEffect(() => {
+    if (!modalOpen) return;
+    const node = dialog.current!;
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    node.showModal();
+    return () => {
+      node.close();
+      document.body.style.overflow = previous;
+    };
+  }, [modalOpen]);
   const [editingUser, setEditingUser] = useState<UserProfile | null>(null);
 
   const [fullName, setFullName] = useState('');
@@ -111,6 +124,7 @@ export function AdminUsersView({ catalog, onCatalogUpdated }: AdminUsersViewProp
     setPermissions(DEFAULT_PERMISSIONS);
     setError(null);
     resetSector();
+    setTab(0);
     setModalOpen(true);
   };
 
@@ -125,6 +139,7 @@ export function AdminUsersView({ catalog, onCatalogUpdated }: AdminUsersViewProp
     setPermissions({ ...DEFAULT_PERMISSIONS, ...u.permissions });
     setError(null);
     resetSector();
+    setTab(0);
     setModalOpen(true);
   };
 
@@ -232,8 +247,8 @@ export function AdminUsersView({ catalog, onCatalogUpdated }: AdminUsersViewProp
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-sm text-left">
-              <thead className="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600">
+            <table className="w-full text-sm text-left max-md:[&_tr]:grid max-md:[&_tr]:grid-cols-2 max-md:[&_td]:py-1.5 max-md:[&_td:first-child]:col-span-2 max-md:[&_td:last-child]:col-span-2 max-md:[&_td]:break-words max-md:[&_tr]:py-2">
+              <thead className="max-md:hidden bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600">
                 <tr>
                   <th className="px-4 py-3">Nome / Login</th>
                   <th className="px-4 py-3">Perfil</th>
@@ -318,15 +333,24 @@ export function AdminUsersView({ catalog, onCatalogUpdated }: AdminUsersViewProp
 
       {/* Create / Edit Modal */}
       {modalOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4 overflow-y-auto">
-          <div className="bg-white border border-slate-200 rounded-xl w-full max-w-3xl p-6 space-y-5 my-8">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-              <h3 className="text-base font-display font-bold text-[#0f2544]">
+        <dialog
+          ref={dialog}
+          aria-labelledby="account-heading"
+          onCancel={(e) => {
+            e.preventDefault();
+            if (!saving && !creating) setModalOpen(false);
+          }}
+          className="m-auto w-full max-w-3xl max-h-none h-dvh sm:h-[min(720px,94dvh)] sm:rounded-2xl bg-white text-slate-900 shadow-xl backdrop:bg-slate-950/60 overflow-hidden p-0"
+        >
+          <div className="flex flex-col h-full">
+            <div className="flex shrink-0 items-center justify-between px-4 py-2 sm:px-6 sm:py-3">
+              <h3 id="account-heading" className="truncate text-base font-display font-bold text-[#0f2544]">
                 {editingUser ? `Editar usuário: ${editingUser.full_name}` : 'Novo usuário'}
               </h3>
               <button
                 type="button"
-                disabled={creating}
+                aria-label="Fechar"
+                disabled={creating || saving}
                 onClick={() => setModalOpen(false)}
                 className="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg cursor-pointer"
               >
@@ -334,219 +358,278 @@ export function AdminUsersView({ catalog, onCatalogUpdated }: AdminUsersViewProp
               </button>
             </div>
 
+            <div className="shrink-0 flex border-b border-slate-200 px-2 sm:px-5">
+              {['Dados', 'Permissões', 'Telas'].map((label, i) => (
+                <button
+                  type="button"
+                  key={label}
+                  aria-pressed={tab === i}
+                  disabled={creating}
+                  onClick={() => setTab(i)}
+                  className={
+                    'flex-1 sm:flex-none px-2 sm:px-5 py-2 text-sm font-semibold border-b-2 ' +
+                    (tab === i
+                      ? 'border-teal-700 text-teal-800 bg-teal-50'
+                      : 'border-transparent text-slate-600')
+                  }
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
             {error && (
               <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-800">
                 {error}
               </div>
             )}
 
-            <form onSubmit={handleSave} className="space-y-4">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                <div className="sm:col-span-2">
-                  <label className="block text-xs font-medium text-slate-700 mb-1">Nome completo *</label>
-                  <input
-                    type="text"
-                    required
-                    value={fullName}
-                    onChange={(e) => setFullName(e.target.value)}
-                    className="w-full min-h-[42px] px-3 py-2 text-sm border border-slate-300 rounded-lg"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">Usuário (login) *</label>
-                  <input
-                    type="text"
-                    required
-                    disabled={!!editingUser}
-                    autoComplete="off"
-                    placeholder="Ex. ana.silva"
-                    value={username}
-                    onChange={(e) => setUsername(e.target.value)}
-                    className="w-full min-h-[42px] px-3 py-2 text-sm font-mono border border-slate-300 rounded-lg"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">Perfil de acesso *</label>
-                  <select
-                    disabled={editingUser?.id === currentUser?.id}
-                    value={role}
-                    onChange={(e) => setRole(e.target.value as UserRole)}
-                    className="w-full min-h-[42px] px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
-                  >
-                    <option value="operator">Operador de Produção</option>
-                    <option value="sector_manager">Gestor de Setor</option>
-                    <option value="industrial_manager">Gestor Industrial</option>
-                    <option value="director">Diretoria</option>
-                    <option value="ti">TI</option>
-                    <option value="admin">Administrador da Empresa</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">Setor principal</label>
-                  <select
-                    required={role === 'sector_manager'}
-                    value={sectorId}
-                    onChange={(e) => setSectorId(e.target.value)}
-                    className="w-full min-h-[42px] px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
-                  >
-                    <option value="">Geral / Sem setor fixo</option>
-                    {sectors.map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.name}
-                      </option>
-                    ))}
-                  </select>
-                  {!newSector ? (
-                    <button
-                      type="button"
-                      className="text-blue-700 text-sm font-semibold mt-2"
-                      onClick={() => {
-                        setError(null);
-                        showSector(true);
-                      }}
+            <form
+              className="flex flex-col flex-1 min-h-0"
+              noValidate
+              onSubmit={(e) => {
+                e.preventDefault();
+                const form = e.currentTarget;
+                if (!form.checkValidity()) {
+                  setTab(0);
+                  requestAnimationFrame(() => form.reportValidity());
+                  return;
+                }
+                void handleSave(e);
+              }}
+            >
+              <div
+                className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 sm:p-6"
+                hidden={tab !== 0}
+              >
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                  <div className="sm:col-span-2">
+                    <label className="block text-xs font-medium text-slate-700 mb-1">Nome completo *</label>
+                    <input
+                      type="text"
+                      required
+                      value={fullName}
+                      onChange={(e) => setFullName(e.target.value)}
+                      className="w-full min-h-[42px] px-3 py-2 text-sm border border-slate-300 rounded-lg"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 mb-1">Usuário (login) *</label>
+                    <input
+                      type="text"
+                      required
+                      disabled={!!editingUser}
+                      autoComplete="off"
+                      placeholder="Ex. ana.silva"
+                      value={username}
+                      onChange={(e) => setUsername(e.target.value)}
+                      className="w-full min-h-[42px] px-3 py-2 text-sm font-mono border border-slate-300 rounded-lg"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 mb-1">
+                      Perfil de acesso *
+                    </label>
+                    <select
+                      disabled={editingUser?.id === currentUser?.id}
+                      value={role}
+                      onChange={(e) => setRole(e.target.value as UserRole)}
+                      className="w-full min-h-[42px] px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
                     >
-                      + Cadastrar setor
-                    </button>
-                  ) : (
-                    <fieldset
-                      disabled={creating}
-                      className="mt-2 grid gap-2 text-sm bg-blue-50 rounded-lg p-3"
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') {
-                          e.preventDefault();
-                          if (!creating) void createSector();
-                        }
-                      }}
+                      <option value="operator">Operador de Produção</option>
+                      <option value="sector_manager">Gestor de Setor</option>
+                      <option value="industrial_manager">Gestor Industrial</option>
+                      <option value="director">Diretoria</option>
+                      <option value="ti">TI</option>
+                      <option value="admin">Administrador da Empresa</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 mb-1">Setor principal</label>
+                    <select
+                      required={role === 'sector_manager'}
+                      value={sectorId}
+                      onChange={(e) => setSectorId(e.target.value)}
+                      className="w-full min-h-[42px] px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
                     >
-                      <label>
-                        Código
-                        <input
-                          className="bg-white border rounded p-2 w-full uppercase"
-                          value={code}
-                          onChange={(e) => C(e.target.value)}
-                        />
-                      </label>
-                      <label>
-                        Nome do setor
-                        <input
-                          className="bg-white border rounded p-2 w-full"
-                          value={name}
-                          onChange={(e) => N(e.target.value)}
-                        />
-                      </label>
-                      <p className="text-xs">
-                        O setor ficará disponível no sistema mesmo se você cancelar o cadastro do usuário.
-                      </p>
+                      <option value="">Geral / Sem setor fixo</option>
+                      {sectors.map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.name}
+                        </option>
+                      ))}
+                    </select>
+                    {!newSector ? (
                       <button
                         type="button"
-                        className="bg-blue-700 rounded p-2 text-white"
-                        onClick={createSector}
-                      >
-                        {creating ? 'Salvando…' : 'Salvar e selecionar setor'}
-                      </button>
-                      <button
-                        type="button"
+                        className="text-blue-700 text-sm font-semibold mt-2"
                         onClick={() => {
-                          resetSector();
                           setError(null);
+                          showSector(true);
                         }}
                       >
-                        Cancelar setor
+                        + Cadastrar setor
                       </button>
-                    </fieldset>
-                  )}
+                    ) : (
+                      <fieldset
+                        disabled={creating}
+                        className="mt-2 grid gap-2 text-sm bg-blue-50 rounded-lg p-3"
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            if (!creating) void createSector();
+                          }
+                        }}
+                      >
+                        <label>
+                          Código
+                          <input
+                            className="bg-white border rounded p-2 w-full uppercase"
+                            value={code}
+                            onChange={(e) => C(e.target.value)}
+                          />
+                        </label>
+                        <label>
+                          Nome do setor
+                          <input
+                            className="bg-white border rounded p-2 w-full"
+                            value={name}
+                            onChange={(e) => N(e.target.value)}
+                          />
+                        </label>
+                        <p className="text-xs">
+                          O setor ficará disponível no sistema mesmo se você cancelar o cadastro do usuário.
+                        </p>
+                        <button
+                          type="button"
+                          className="bg-blue-700 rounded p-2 text-white"
+                          onClick={createSector}
+                        >
+                          {creating ? 'Salvando…' : 'Salvar e selecionar setor'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            resetSector();
+                            setError(null);
+                          }}
+                        >
+                          Cancelar setor
+                        </button>
+                      </fieldset>
+                    )}
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className="block text-xs font-medium text-slate-700 mb-1">
+                      {editingUser
+                        ? 'Nova senha (deixe em branco para manter a atual)'
+                        : 'Senha inicial (mín. 10 caracteres) *'}
+                    </label>
+                    <input
+                      type="password"
+                      required={!editingUser}
+                      minLength={10}
+                      maxLength={72}
+                      autoComplete="new-password"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder={editingUser ? 'Opcional' : 'Digite a senha inicial'}
+                      className="w-full min-h-[42px] px-3 py-2 text-sm border border-slate-300 rounded-lg"
+                    />
+                  </div>
                 </div>
-                <div className="sm:col-span-2">
-                  <label className="block text-xs font-medium text-slate-700 mb-1">
-                    {editingUser
-                      ? 'Nova senha (deixe em branco para manter a atual)'
-                      : 'Senha inicial (mín. 10 caracteres) *'}
-                  </label>
-                  <input
-                    type="password"
-                    required={!editingUser}
-                    minLength={10}
-                    maxLength={72}
-                    autoComplete="new-password"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder={editingUser ? 'Opcional' : 'Digite a senha inicial'}
-                    className="w-full min-h-[42px] px-3 py-2 text-sm border border-slate-300 rounded-lg"
-                  />
-                </div>
-              </div>
 
-              <p className="text-xs text-slate-600">
-                O login é permanente e dispensa e-mail. Só administradores gerenciam contas. TI tem acesso à
-                fila de chamados e às áreas técnicas.
-              </p>
-              {(
-                [
+                <p className="text-xs text-slate-600">
+                  O login é permanente e dispensa e-mail. Só administradores gerenciam contas. TI tem acesso à
+                  fila de chamados e às áreas técnicas.
+                </p>
+              </div>
+              <div
+                hidden={tab !== 1}
+                className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 sm:p-6 space-y-4"
+              >
+                {(
                   [
-                    'Produção e contingência',
                     [
-                      ['can_create_records', 'Registrar produção'],
-                      ['can_view_own_records', 'Consultar próprios registros'],
-                      ['can_edit_own_records', 'Editar próprios registros'],
-                      ['can_view_sector_records', 'Consultar setor'],
-                      ...(role === 'operator'
-                        ? [
-                            ['can_register_downtime', 'Registrar parada', true],
-                            ['can_register_losses', 'Registrar perda', true],
-                          ]
-                        : []),
-                    ],
-                  ],
-                  [
-                    'Indicadores e relatórios',
-                    [
-                      ['can_view_irog_dashboards', 'Painéis IROG', false, role !== 'operator'],
+                      'Produção e contingência',
                       [
-                        'can_use_ai_reports',
-                        'Relatórios com IA',
-                        false,
-                        ['admin', 'ti', 'director'].includes(role),
+                        ['can_create_records', 'Registrar produção'],
+                        ['can_view_own_records', 'Consultar próprios registros'],
+                        ['can_edit_own_records', 'Editar próprios registros'],
+                        ['can_view_sector_records', 'Consultar setor'],
+                        ...(role === 'operator'
+                          ? [
+                              ['can_register_downtime', 'Registrar parada', true],
+                              ['can_register_losses', 'Registrar perda', true],
+                            ]
+                          : []),
                       ],
                     ],
-                  ],
-                  [
-                    'Comunicação interna',
                     [
-                      ['communication', 'Acessar e receber', true],
-                      ['direct', 'Enviar mensagens privadas', true],
-                      ['announce_sector', 'Publicar no próprio setor', false, role === 'admin'],
-                      ['announce_all', 'Publicar para toda a empresa', false, role === 'admin'],
+                      'Indicadores e relatórios',
+                      [
+                        ['can_view_irog_dashboards', 'Painéis IROG', false, role !== 'operator'],
+                        [
+                          'can_use_ai_reports',
+                          'Relatórios com IA',
+                          false,
+                          ['admin', 'ti', 'director'].includes(role),
+                        ],
+                      ],
                     ],
-                  ],
-                ] as [string, [keyof UserPermissions, string, boolean?, boolean?][]][]
-              ).map(([title, rows]) => (
-                <fieldset key={title} className="border rounded-xl p-3 grid sm:grid-cols-2 gap-3 text-sm">
-                  <legend className="font-semibold px-2">{title}</legend>
-                  {rows.map(([key, label, initial = false, fixed = false]) => {
-                    const off =
-                      title === 'Comunicação interna' &&
-                      key !== 'communication' &&
-                      permissions.communication === false;
-                    return (
-                      <label key={key} className="flex gap-2 items-center">
-                        <input
-                          type="checkbox"
-                          disabled={fixed || off}
-                          checked={!off && (fixed || (permissions[key] ?? initial))}
-                          onChange={(e) => setPermissions({ ...permissions, [key]: e.target.checked })}
-                        />
-                        {label}
-                        {fixed ? ' (perfil)' : ''}
-                      </label>
-                    );
-                  })}
-                </fieldset>
-              ))}
-              <ScreenPermissions user={{ role, permissions }} change={setPermissions} />
-              <div className="flex justify-end gap-2.5 pt-2">
+                    [
+                      'Comunicação interna',
+                      [
+                        ['communication', 'Acessar e receber', true],
+                        ['direct', 'Enviar mensagens privadas', true],
+                        ['announce_sector', 'Publicar no próprio setor', false, role === 'admin'],
+                        ['announce_all', 'Publicar para toda a empresa', false, role === 'admin'],
+                      ],
+                    ],
+                  ] as [string, [keyof UserPermissions, string, boolean?, boolean?][]][]
+                ).map(([title, rows]) => (
+                  <fieldset key={title} className="border rounded-xl p-3 grid sm:grid-cols-2 gap-3 text-sm">
+                    <legend className="font-semibold px-2">{title}</legend>
+                    {rows.map(([key, label, initial = false, fixed = false]) => {
+                      const off =
+                        title === 'Comunicação interna' &&
+                        key !== 'communication' &&
+                        permissions.communication === false;
+                      return (
+                        <label key={key} className="flex gap-2 items-center">
+                          <input
+                            type="checkbox"
+                            disabled={fixed || off}
+                            checked={!off && (fixed || (permissions[key] ?? initial))}
+                            onChange={(e) => setPermissions({ ...permissions, [key]: e.target.checked })}
+                          />
+                          {label}
+                          {fixed ? ' (perfil)' : ''}
+                        </label>
+                      );
+                    })}
+                  </fieldset>
+                ))}
+              </div>
+              <div
+                hidden={tab !== 2}
+                className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 sm:p-6"
+              >
+                <ScreenPermissions user={{ role, permissions }} change={setPermissions} />
+              </div>
+              {newSector && tab !== 0 && (
+                <button type="button" className="text-blue-800 text-sm" onClick={() => setTab(0)}>
+                  Conclua o setor em Dados
+                </button>
+              )}
+              {!routeIds({ role, permissions }).length && tab !== 2 && (
+                <button type="button" className="text-red-800 text-sm" onClick={() => setTab(2)}>
+                  Selecione uma tela em Telas
+                </button>
+              )}
+              <div className="flex shrink-0 justify-end gap-2 border-t border-slate-200 p-3 sm:px-6 bg-slate-50">
                 <button
                   type="button"
-                  disabled={creating}
+                  disabled={creating || saving}
                   onClick={() => setModalOpen(false)}
                   className="min-h-[42px] px-4 py-2 text-sm font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg cursor-pointer"
                 >
@@ -562,7 +645,7 @@ export function AdminUsersView({ catalog, onCatalogUpdated }: AdminUsersViewProp
               </div>
             </form>
           </div>
-        </div>
+        </dialog>
       )}
     </div>
   );
