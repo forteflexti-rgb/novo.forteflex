@@ -2,6 +2,14 @@ import React, { useEffect, useRef, useState } from 'react';
 import { MessagesSquare, Minus, ArrowLeft, Send } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { mail } from './Communication';
+function OnlineDot() {
+  return (
+    <span role="img" aria-label="Online" title="Online" className="relative flex w-2.5 h-2.5 shrink-0">
+      <span className="absolute inset-0 rounded-full bg-green-400 opacity-80 motion-safe:animate-ping" />
+      <span className="relative w-full h-full rounded-full bg-green-500" />
+    </span>
+  );
+}
 type Contact = { id: string; name: string; username: string };
 type Alert = { id: string; name: string; sender: string; total: number };
 type Message = { id: string; body: string; mine: boolean; sent: string; seen: string | null };
@@ -20,8 +28,59 @@ export default function Chat({ canSend }: { canSend: boolean }) {
   const notified = useRef(new Set<string>()),
     bottom = useRef<HTMLDivElement>(null),
     attempt = useRef({ peer: '', body: '', nonce: '' });
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    const tab_id = crypto.randomUUID();
+    let active = true;
+    const pulse = async (connected: boolean) => {
+      if (!supabase) return;
+      try {
+        await supabase.rpc('chat_heartbeat', { tab_id, connected });
+      } catch {
+        /* retry on next heartbeat */
+      }
+    };
+    const beat = () => {
+      if (active && navigator.onLine) void pulse(true);
+    };
+    const leave = () => {
+      active = false;
+      void pulse(false);
+    };
+    const resume = () => {
+      active = true;
+      beat();
+    };
+    const disconnect = () => {
+      C([]);
+      A([]);
+      M([]);
+      H(true);
+      setReady(false);
+    };
+    beat();
+    const timer = setInterval(beat, 15000);
+    window.addEventListener('pagehide', leave);
+    window.addEventListener('pageshow', resume);
+    window.addEventListener('online', beat);
+    window.addEventListener('offline', disconnect);
+    document.addEventListener('visibilitychange', beat);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener('pagehide', leave);
+      window.removeEventListener('pageshow', resume);
+      window.removeEventListener('online', beat);
+      window.removeEventListener('offline', disconnect);
+      document.removeEventListener('visibilitychange', beat);
+      leave();
+    };
+  }, []);
   const draft = drafts[peer] || '';
   function select(id: string) {
+    if (!open) {
+      setReady(false);
+      C([]);
+    }
     P(id);
     M([]);
     E('');
@@ -46,7 +105,13 @@ export default function Chat({ canSend }: { canSend: boolean }) {
         const unread: Alert[] = data.alerts;
         A(unread);
         if (open) {
+          setReady(true);
           C(data.contacts);
+          if (peer && !data.contacts.some((c: Contact) => c.id === peer)) {
+            select('');
+            E('A pessoa se desconectou. O histórico está em Mensagens.');
+            return;
+          }
           M(data.thread || []);
         }
         const incoming = unread.find((a) => !notified.current.has(a.id));
@@ -126,10 +191,11 @@ export default function Chat({ canSend }: { canSend: boolean }) {
                 <ArrowLeft />
               </button>
             )}
+            {current && <OnlineDot />}
             <strong className="truncate flex-1">
               {peer
                 ? current?.name || alerts.find((a) => a.sender === peer)?.name || 'Conversa'
-                : 'Chat interno'}
+                : 'Online agora · ' + contacts.length}
             </strong>
             {badge(count)}
             <button aria-label="Minimizar chat" onClick={() => O(false)}>
@@ -147,11 +213,19 @@ export default function Chat({ canSend }: { canSend: boolean }) {
               <input
                 className="border rounded-lg m-3 p-2"
                 type="search"
-                placeholder="Buscar pessoa"
+                placeholder="Buscar entre os conectados"
                 value={filter}
                 onChange={(e) => F(e.target.value)}
               />
               <div className="overflow-y-auto">
+                {!offline && !ready && <p className="p-4 text-slate-500">Verificando conexões…</p>}
+                {!offline && ready && !contacts.length && (
+                  <p className="p-4 text-slate-500">Nenhum colega conectado no momento.</p>
+                )}
+                {!!contacts.length &&
+                  !contacts.some((c) =>
+                    (c.name + ' ' + c.username).toLowerCase().includes(filter.toLowerCase()),
+                  ) && <p className="p-4 text-slate-500">Nenhum contato encontrado.</p>}
                 {contacts
                   .filter((c) => (c.name + ' ' + c.username).toLowerCase().includes(filter.toLowerCase()))
                   .sort(
@@ -165,7 +239,8 @@ export default function Chat({ canSend }: { canSend: boolean }) {
                       className="p-3 w-full text-left border-b hover:bg-teal-50 flex items-center"
                       onClick={() => select(c.id)}
                     >
-                      <span className="flex-1">
+                      <OnlineDot />
+                      <span className="flex-1 ml-3">
                         {c.name}
                         <small className="block text-slate-500">{c.username}</small>
                       </span>
