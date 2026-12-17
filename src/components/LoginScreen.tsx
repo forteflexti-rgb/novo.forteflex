@@ -1,5 +1,15 @@
 import React, { useState } from 'react';
-import { Eye, EyeOff, Lock, User, ArrowRight, AlertCircle, CheckCircle2, Factory, ChevronDown } from 'lucide-react';
+import {
+  Eye,
+  EyeOff,
+  Lock,
+  User,
+  ArrowRight,
+  AlertCircle,
+  CheckCircle2,
+  Factory,
+  ChevronDown,
+} from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../lib/api';
 import { BrandMark } from './BrandMark';
@@ -8,22 +18,27 @@ import { usePortalConfig, DEFAULT_PORTAL_CONFIG } from '../lib/portalConfig';
 const FACILITY_IMAGE = '/src/assets/images/forteflex_industrial_facility_1795090606698.jpg';
 
 export function LoginScreen() {
-  const { login } = useAuth();
+  const { login, redeemLink } = useAuth();
+  const [useLink, chooseLink] = useState(false);
+  const [link, setLink] = useState('');
   const config = usePortalConfig();
   const portalConfig = config || DEFAULT_PORTAL_CONFIG;
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(()=>window.location.search.includes('recovery=expired')||window.location.hash.includes('error_code=otp_expired')?'Link inválido ou expirado. Solicite outro em Esqueci minha senha.':null);
+  const [error, setError] = useState<string | null>(() =>
+    window.location.search.includes('recovery=expired') ||
+    window.location.hash.includes('error_code=otp_expired')
+      ? 'Link inválido ou expirado. Solicite outro em Esqueci minha senha.'
+      : null,
+  );
   const [imgFailed, setImgFailed] = useState(false);
 
   const [recoveryMode, setRecoveryMode] = useState(false);
   const [recoveryIdentifier, setRecoveryIdentifier] = useState('');
   const [recoveryMessage, setRecoveryMessage] = useState<string | null>(null);
   const [recoverySubmitting, setRecoverySubmitting] = useState(false);
-
-
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -54,8 +69,14 @@ export function LoginScreen() {
 
     setRecoverySubmitting(true);
     try {
+      if (useLink) {
+        setLink('');
+        await redeemLink(link, recoveryIdentifier);
+        return;
+      }
       const res = await api.recoverPassword(recoveryIdentifier.trim());
       setRecoveryMessage(res.message);
+      chooseLink(true);
     } catch (err: any) {
       setError(err.message || 'Erro ao solicitar recuperação.');
     } finally {
@@ -95,9 +116,7 @@ export function LoginScreen() {
         </div>
 
         <div className="relative z-10 max-w-lg mt-12 lg:mt-0">
-          <p className="text-xs font-medium tracking-wide text-teal-300 mb-3">
-            {portalConfig.tagline}
-          </p>
+          <p className="text-xs font-medium tracking-wide text-teal-300 mb-3">{portalConfig.tagline}</p>
           <h1
             className="text-2xl sm:text-3xl lg:text-4xl font-display font-bold text-white leading-tight mb-4"
             style={{ textWrap: 'balance' }}
@@ -186,7 +205,7 @@ export function LoginScreen() {
                     onClick={() => {
                       setError(null);
                       setRecoveryMessage(null);
-                      setRecoveryIdentifier(identifier.includes('@')?identifier.trim():'')
+                      setRecoveryIdentifier(identifier.includes('@') ? identifier.trim() : '');
                       setRecoveryMode(true);
                     }}
                     className="text-xs font-medium text-teal-700 hover:text-teal-800 focus-visible:outline-none focus-visible:underline"
@@ -228,14 +247,31 @@ export function LoginScreen() {
             </form>
           ) : (
             <form onSubmit={handleRecovery} className="space-y-4">
+              <button
+                type="button"
+                disabled={recoverySubmitting}
+                className="font-semibold text-sm text-teal-800 underline"
+                onClick={() => {
+                  chooseLink(!useLink);
+                  setLink('');
+                  setError(null);
+                  setRecoveryMessage(null);
+                }}
+              >
+                {useLink ? 'Solicitar novo e-mail' : 'Já tenho o link do e-mail'}
+              </button>
               <div>
-                <label htmlFor="recover-identifier" className="block text-sm font-medium text-slate-700 mb-1.5">
+                <label
+                  htmlFor="recover-identifier"
+                  className="block text-sm font-medium text-slate-700 mb-1.5"
+                >
                   E-mail corporativo cadastrado
                 </label>
                 <div className="relative">
                   <User className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
                     id="recover-identifier"
+                    required
                     type="email"
                     value={recoveryIdentifier}
                     onChange={(e) => setRecoveryIdentifier(e.target.value)}
@@ -245,17 +281,37 @@ export function LoginScreen() {
                 </div>
               </div>
 
+              {useLink && (
+                <label className="block text-sm font-medium text-slate-800">
+                  Link original de recuperação
+                  <span className="block text-xs mt-1 mb-2">
+                    No e-mail mais recente, clique com o botão direito em Reset Password e copie o endereço do
+                    link sem abrir. Cole aqui apenas o link que você solicitou.
+                  </span>
+                  <input
+                    type="password"
+                    required
+                    autoComplete="off"
+                    value={link}
+                    onChange={(e) => setLink(e.target.value)}
+                    placeholder="Cole o link aqui"
+                    className="w-full border rounded-lg p-3 bg-white"
+                  />
+                </label>
+              )}
               <div className="flex flex-col sm:flex-row gap-2.5 pt-1">
                 <button
                   type="submit"
                   disabled={recoverySubmitting}
                   className="flex-1 min-h-[44px] px-4 py-2.5 bg-teal-700 hover:bg-teal-800 text-white font-medium text-sm rounded-lg transition-colors cursor-pointer"
                 >
-                  {recoverySubmitting ? 'Enviando...' : 'Solicitar redefinição'}
+                  {recoverySubmitting ? 'Aguarde…' : useLink ? 'Validar link' : 'Solicitar redefinição'}
                 </button>
                 <button
                   type="button"
                   onClick={() => {
+                    setLink('');
+                    chooseLink(false);
                     setRecoveryMode(false);
                     setError(null);
                     setRecoveryMessage(null);
@@ -268,7 +324,9 @@ export function LoginScreen() {
             </form>
           )}
 
-          <p className="mt-5 text-xs text-slate-500">Use seu usuário e senha. Para redefinir uma senha sem e-mail, procure o administrador.</p>
+          <p className="mt-5 text-xs text-slate-500">
+            Use seu usuário e senha. Para redefinir uma senha sem e-mail, procure o administrador.
+          </p>
         </div>
       </div>
     </div>

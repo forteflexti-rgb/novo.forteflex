@@ -1,4 +1,5 @@
-import { supabase, takeRecoveryToken } from '../lib/supabase';
+import { originalRecoveryHash } from '../lib/loginIdentity';
+import { supabase, supabaseUrl, takeRecoveryToken } from '../lib/supabase';
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { api, getStoredToken, setStoredToken } from '../lib/api';
 import type { UserProfile } from '../types';
@@ -9,6 +10,7 @@ interface AuthContextValue {
   login: (identifier: string, password: string) => Promise<UserProfile>;
   logout: () => void;
   recovery: boolean;
+  redeemLink: (raw: string, email: string) => Promise<void>;
   refreshUser: () => Promise<void>;
 }
 
@@ -113,6 +115,33 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return res.user;
   }, []);
 
+  async function redeemLink(raw: string, email: string) {
+    const hash = originalRecoveryHash(raw, supabaseUrl);
+    if (!hash || !supabase)
+      throw new Error(
+        'Copie o link original do botão no e-mail, sem abri-lo. O endereço da página de erro não é válido.',
+      );
+    const { data, error } = await supabase.auth.verifyOtp({ type: 'recovery', token_hash: hash });
+    if (error || !data.session)
+      throw new Error(
+        error?.status === 429
+          ? 'Aguarde antes de repetir.'
+          : 'Link inválido, expirado ou já utilizado. Solicite outro e copie o link sem abrir.',
+      );
+    try {
+      if (data.user?.email?.toLowerCase() !== email.trim().toLowerCase())
+        throw new Error('O endereço não corresponde ao destinatário do link.');
+      const res = await api.me();
+      if (res.user.id !== data.user.id) throw new Error('Sessão inválida.');
+      setStoredToken(data.session.access_token);
+      setRecovery(true);
+      setUser(res.user);
+    } catch (e) {
+      await supabase.auth.signOut({ scope: 'local' });
+      throw e;
+    }
+  }
+
   const logout = useCallback(() => {
     setRecovery(false);
     void supabase?.auth.signOut({ scope: 'local' });
@@ -121,7 +150,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, logout, refreshUser, recovery }}>
+    <AuthContext.Provider value={{ user, loading, login, logout, refreshUser, recovery, redeemLink }}>
       {children}
     </AuthContext.Provider>
   );

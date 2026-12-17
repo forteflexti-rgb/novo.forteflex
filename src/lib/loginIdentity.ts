@@ -7,3 +7,22 @@ export function recoveryToken(hash: string) {
   const params = new URLSearchParams(hash.replace(/^#/, ''));
   return params.get('type') === 'recovery' ? params.get('access_token') : null;
 }
+
+export function originalRecoveryHash(raw: string, project: string) {
+  try {
+    const url = new URL(raw.trim());
+    if (
+      url.origin !== new URL(project).origin ||
+      url.protocol !== 'https:' ||
+      url.username ||
+      url.password ||
+      url.pathname !== '/auth/v1/verify' ||
+      url.searchParams.get('type') !== 'recovery'
+    )
+      return null;
+    const token = url.searchParams.get('token');
+    return token && /^[a-zA-Z0-9_-]{32,256}$/.test(token) ? token : null;
+  } catch {
+    return null;
+  }
+}

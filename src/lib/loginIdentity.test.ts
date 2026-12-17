@@ -13,3 +13,17 @@ test('A troca por link exige o fluxo de recuperação e o token da sessão', () 
   assert.equal(recoveryToken('#type=signup&access_token=xyz'), null);
   assert.equal(recoveryToken('#type=recovery'), null);
 });
+import { originalRecoveryHash } from './loginIdentity';
+test('A recuperação direta só aceita o endereço de verificação do projeto e ignora redirecionamentos', () => {
+  const project = 'https://local.example.org';
+  const hash = 'x'.repeat(64);
+  const path = '/auth/v1/verify?token=' + hash + '&type=recovery&redirect_to=http://localhost:3000';
+  assert.equal(originalRecoveryHash(project + path, project), hash);
+  for (const raw of [
+    project + '.other.org' + path,
+    project + path.replace('recovery', 'invite'),
+    'http://localhost:3000/#error=access_denied',
+    'invalid',
+  ])
+    assert.equal(originalRecoveryHash(raw, project), null);
+});
