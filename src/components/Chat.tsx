@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { MessagesSquare, Minus, ArrowLeft, Send } from 'lucide-react';
+import { MessagesSquare, Minus, ArrowLeft, Paperclip, Send } from 'lucide-react';
 import { supabase } from '../lib/supabase';
-import { mail } from './Communication';
+import { mail, ChatImage } from './Communication';
 function OnlineDot() {
   return (
     <span role="img" aria-label="Online" title="Online" className="relative flex w-2.5 h-2.5 shrink-0">
@@ -12,7 +12,7 @@ function OnlineDot() {
 }
 type Contact = { id: string; name: string; username: string };
 type Alert = { id: string; name: string; sender: string; total: number };
-type Message = { id: string; body: string; mine: boolean; sent: string; seen: string | null };
+type Message = { attached?: boolean; id: string; body: string; mine: boolean; sent: string; seen: string | null };
 export default function Chat({ canSend }: { canSend: boolean }) {
   const [open, O] = useState(false),
     [peer, P] = useState(''),
@@ -75,6 +75,35 @@ export default function Chat({ canSend }: { canSend: boolean }) {
       leave();
     };
   }, []);
+  const [photos, setPhotos] = useState<Record<string,string>>({});
+  const photo = photos[peer];
+  function attach(target: string, value: string) {
+    setPhotos(prev => ({ ...prev, [target]: value }));
+    attempt.current.body = '';
+  }
+  async function prepare(file: File) {
+    B(true);
+    E('');
+    try {
+      if (!['image/jpeg','image/png','image/webp'].includes(file.type) || file.size > 10485760)
+        throw new Error();
+      const bitmap = await createImageBitmap(file);
+      const canvas = document.createElement('canvas');
+      const scale = Math.min(1, 1200 / Math.max(bitmap.width, bitmap.height));
+      canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+      canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+      const ctx = canvas.getContext('2d')!;
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(0,0,canvas.width,canvas.height);
+      ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);
+      bitmap.close();
+      const encoded = canvas.toDataURL('image/jpeg',0.76).split(',')[1];
+      if (!encoded || encoded.length > 1048576) throw new Error();
+      attach(peer,encoded);
+    } catch {
+      E('Escolha uma imagem JPG, PNG ou WebP de até 10 MB. Se necessário, reduza a resolução.');
+    } finally { B(false); }
+  }
   const draft = drafts[peer] || '';
   function select(id: string) {
     if (!open) {
@@ -152,11 +181,12 @@ export default function Chat({ canSend }: { canSend: boolean }) {
     try {
       if (id) await mail('read', { id });
       else {
-        const body = draft.trim();
+        const body = draft.trim() || (photo ? 'Imagem' : '');
         if (!body) return;
         if (attempt.current.peer !== peer || attempt.current.body !== body)
           attempt.current = { peer, body, nonce: crypto.randomUUID() };
-        await mail('send', { kind: 'direct', body, target: peer, nonce: attempt.current.nonce });
+        await mail('send', { kind: 'direct', image: photo || undefined, body, target: peer, nonce: attempt.current.nonce });
+        attach(peer, '');
         attempt.current.nonce = '';
         attempt.current.body = '';
         D((d) => ({ ...d, [peer]: '' }));
@@ -267,6 +297,7 @@ export default function Chat({ canSend }: { canSend: boolean }) {
                     }
                   >
                     <p className="whitespace-pre-wrap break-words">{m.body}</p>
+                    {m.attached && <ChatImage id={m.id} />}
                     <small className="block mt-1 text-slate-600">
                       {new Date(m.sent).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}
                       {m.mine && m.seen ? ' · Lida' : ''}
@@ -284,6 +315,10 @@ export default function Chat({ canSend }: { canSend: boolean }) {
                 ))}
                 <div ref={bottom} />
               </div>
+              {photo && <div className="flex items-center gap-3 px-3">
+                <img className="h-16 max-w-32 object-contain" src={'data:image/jpeg;base64,'+photo} alt="Prévia" />
+                <button disabled={busy} onClick={() => attach(peer,'')}>Remover imagem</button>
+              </div>}
               {canSend && current ? (
                 <form
                   className="p-2 flex gap-2"
@@ -292,6 +327,15 @@ export default function Chat({ canSend }: { canSend: boolean }) {
                     void act();
                   }}
                 >
+                  <label className="cursor-pointer self-center p-1 focus-within:ring" title="Anexar imagem">
+                    <Paperclip size={20}/>
+                    <input type="file" aria-label="Anexar imagem" className="sr-only" disabled={busy}
+                      accept="image/jpeg,image/png,image/webp" onChange={e => {
+                        const file = e.target.files?.[0];
+                        e.target.value = '';
+                        if (file) void prepare(file);
+                      }}/>
+                  </label>
                   <textarea
                     aria-label="Mensagem"
                     placeholder="Digite sua mensagem"
@@ -311,7 +355,7 @@ export default function Chat({ canSend }: { canSend: boolean }) {
                   <button
                     aria-label="Enviar"
                     className="rounded-xl bg-teal-800 px-3 text-white disabled:opacity-40"
-                    disabled={busy || !draft.trim()}
+                    disabled={busy || (!draft.trim() && !photo)}
                   >
                     <Send size={18} />
                   </button>

@@ -11,6 +11,7 @@ type Item = {
   id: string;
   sender: string;
   author: string;
+  attached?: boolean;
   body: string;
   sent: string;
   kind: string;
@@ -24,7 +25,7 @@ const date = (s: string) => new Date(s).toLocaleString('pt-BR');
 const kinds: Record<string, string> = {
   direct: 'Mensagem privada',
   sector: 'Comunicado de setor',
-  all: 'Comunicado geral',
+  all: 'Enviar a todos',
 };
 export default function Communication({ catalog }: { catalog: CatalogData | null }) {
   const { user } = useAuth();
@@ -113,7 +114,7 @@ export default function Communication({ catalog }: { catalog: CatalogData | null
           .filter(([k]) =>
             k === 'direct'
               ? p.direct !== false
-              : admin || (k === 'sector' ? p.announce_sector && user?.sector_id : p.announce_all),
+              : admin || (k === 'sector' && p.announce_sector && user?.sector_id),
           )
           .map(([k, label]) => (
             <button
@@ -232,6 +233,7 @@ export default function Communication({ catalog }: { catalog: CatalogData | null
               <span className="text-slate-500">{date(m.sent)}</span>
             </header>
             <p className="whitespace-pre-wrap break-words">{m.body}</p>
+            {m.attached && <ChatImage key={m.id} id={m.id} />}
             {m.mine ? (
               <details>
                 <summary className="cursor-pointer text-blue-800">
@@ -272,4 +274,20 @@ export default function Communication({ catalog }: { catalog: CatalogData | null
       </div>
     </div>
   );
+}
+
+export function ChatImage({ id }: { id: string }) {
+  const [src, setSrc] = useState('');
+  const [status, setStatus] = useState('Carregando imagem…');
+  useEffect(() => {
+    let active = true;
+    mail('image', { id }).then(data => {
+      if (!data) throw new Error();
+      if (active) setSrc('data:image/jpeg;base64,' + data);
+    }).catch(() => { if (active) setStatus('Imagem indisponível'); });
+    return () => { active = false; };
+  }, [id]);
+  return src ? <a href={src} download="imagem.jpg">
+    <img className="rounded-lg mt-2 max-h-64 object-contain" src={src} alt="Imagem anexada. Clique para baixar" />
+  </a> : <small>{status}</small>;
 }
