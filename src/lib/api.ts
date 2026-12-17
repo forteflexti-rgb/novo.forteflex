@@ -81,6 +81,11 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   return data as T;
 }
 
+async function manageAccount(body:object){
+ const {data,error}=await supabase!.functions.invoke('portal-accounts',{body})
+ if(error||data?.problem) throw new Error(data?.problem||'Falha ao acessar a administração. Entre novamente.')
+ return data
+}
 export const api = {
   health: async () => {
     if (isSupabaseConfigured) {
@@ -98,21 +103,11 @@ export const api = {
     if (isSupabaseConfigured && supabase) {
       let email = identifier.trim().toLowerCase();
 
-      // Se for username sem @, converte para o e-mail corporativo ou busca na tabela
-      if (!email.includes('@')) {
-        const { data: profile } = await supabase
-          .from('profiles')
-          .select('email')
-          .eq('username', email)
-          .maybeSingle();
-
-        email = profile?.email || `${email}@forteflex.com.br`;
+      const login=(address:string)=>supabase!.auth.signInWithPassword({email:address,password})
+      let {data,error}=await login(email.includes('@')?email:email+'@login.invalid')
+      if(!email.includes('@') && error?.code==='invalid_credentials'){
+        ;({data,error}=await login(email+'@forteflex.com.br'))
       }
-
-      const { data, error } = await supabase.auth.signInWithPassword({
-        email,
-        password,
-      });
 
       if (error) {
         throw new Error(error.message === 'Invalid login credentials' ? 'Usuário ou senha inválidos. Verifique se digitou corretamente.' : error.message);
@@ -129,33 +124,11 @@ export const api = {
         .eq('id', data.user.id)
         .maybeSingle();
 
-      if (pData) {
-        profileRow = pData;
-      } else {
-        const fallbackProfile = {
-          id: data.user.id,
-          username: data.user.user_metadata?.username || email.split('@')[0],
-          email: data.user.email || email,
-          full_name: data.user.user_metadata?.full_name || 'Usuário',
-          role: (data.user.user_metadata?.role as 'admin' | 'operator') || (email.startsWith('admin') ? 'admin' : 'operator'),
-          sector_id: null,
-          is_active: true,
-          permissions: {
-            can_create_records: true,
-            can_edit_own_records: true,
-            can_view_own_records: true,
-            can_view_sector_records: false,
-            can_export_own_records: false,
-          },
-        };
-        await supabase.from('profiles').upsert(fallbackProfile);
-        profileRow = fallbackProfile;
+      if(!pData?.is_active){
+        await supabase.auth.signOut({scope:'local'})
+        throw new Error('Perfil indisponível ou bloqueado. Consulte a administração.')
       }
-
-      if (!profileRow.is_active) {
-        await supabase.auth.signOut();
-        throw new Error('Seu acesso está bloqueado pelo administrador.');
-      }
+      profileRow=pData
 
       const user: UserProfile = {
         id: profileRow.id,
@@ -201,28 +174,11 @@ export const api = {
         .eq('id', currentUser.id)
         .maybeSingle();
 
-      if (pData) {
-        profileRow = pData;
-      } else {
-        const fallbackProfile = {
-          id: currentUser.id,
-          username: currentUser.user_metadata?.username || currentUser.email?.split('@')[0] || 'usuario',
-          email: currentUser.email || '',
-          full_name: currentUser.user_metadata?.full_name || 'Usuário',
-          role: (currentUser.user_metadata?.role as 'admin' | 'operator') || 'operator',
-          sector_id: null,
-          is_active: true,
-          permissions: {
-            can_create_records: true,
-            can_edit_own_records: true,
-            can_view_own_records: true,
-            can_view_sector_records: false,
-            can_export_own_records: false,
-          },
-        };
-        await supabase.from('profiles').upsert(fallbackProfile);
-        profileRow = fallbackProfile;
+      if(!pData?.is_active){
+        await supabase.auth.signOut({scope:'local'})
+        throw new Error('Perfil indisponível ou bloqueado. Consulte a administração.')
       }
+      profileRow=pData
 
       const user: UserProfile = {
         id: profileRow.id,
@@ -246,15 +202,7 @@ export const api = {
   recoverPassword: async (identifier: string) => {
     if (isSupabaseConfigured && supabase) {
       let email = identifier.trim().toLowerCase();
-      if (!email.includes('@')) {
-        const { data: profile } = await supabase
-          .from('profiles')
-          .select('email')
-          .eq('username', email)
-          .maybeSingle();
-        email = profile?.email || `${email}@forteflex.com.br`;
-      }
-
+      if (!email.includes('@') || email.endsWith('@login.invalid')) throw new Error('Para contas sem e-mail, solicite a troca de senha ao administrador.')
       await supabase.auth.resetPasswordForEmail(email);
       return {
         accepted: true,
@@ -740,7 +688,7 @@ export const api = {
 
   createUser: async (payload: {
     username: string;
-    email: string;
+    email?: string;
     full_name: string;
     password: string;
     role: UserProfile['role'];
@@ -748,47 +696,8 @@ export const api = {
     permissions?: UserProfile['permissions'];
   }) => {
     if (isSupabaseConfigured && supabase) {
-      const { data: authData, error: aErr } = await supabase.auth.signUp({
-        email: payload.email,
-        password: payload.password,
-        options: {
-          data: {
-            username: payload.username,
-            full_name: payload.full_name,
-            role: payload.role,
-          },
-        },
-      });
-      if (aErr) throw new Error(aErr.message);
-
-      const userId = authData.user?.id;
-      if (!userId) throw new Error('Não foi possível gerar usuário');
-
-      const { data: user, error: pErr } = await supabase
-        .from('profiles')
-        .upsert({
-          id: userId,
-          username: payload.username,
-          email: payload.email,
-          full_name: payload.full_name,
-          role: payload.role,
-          sector_id: payload.sector_id || null,
-          permissions: payload.permissions || {
-            can_create_records: true,
-            can_edit_own_records: true,
-            can_view_own_records: true,
-            can_view_sector_records: false,
-            can_export_own_records: false,
-          },
-          is_active: true,
-        })
-        .select()
-        .single();
-
-      if (pErr) throw new Error(pErr.message);
-      return { user: user as UserProfile };
+      return manageAccount(payload)
     }
-
     return request<{ user: UserProfile }>('/api/admin/users', {
       method: 'POST',
       body: JSON.stringify(payload),
@@ -797,21 +706,8 @@ export const api = {
 
   updateUser: async (id: string, payload: Partial<UserProfile & { password?: string }>) => {
     if (isSupabaseConfigured && supabase) {
-      const updateData: any = { ...payload };
-      delete updateData.password;
-      delete updateData.sector_name;
-
-      const { data: user, error } = await supabase
-        .from('profiles')
-        .update(updateData)
-        .eq('id', id)
-        .select()
-        .single();
-
-      if (error) throw new Error(error.message);
-      return { user: user as UserProfile };
+      return manageAccount({...payload,id})
     }
-
     return request<{ user: UserProfile }>(`/api/admin/users/${id}`, {
       method: 'PUT',
       body: JSON.stringify(payload),

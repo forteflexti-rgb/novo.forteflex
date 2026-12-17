@@ -214,6 +214,7 @@ const guides: Record<AppRoute, Guide> = {
     ...operator,
   ],
   'admin-shifts': [['Tempo disponível','Duração do turno menos o intervalo em minutos. O crédito de um turno compartilhado é proporcional ao tempo apontado por operador.']],
+  'communication': [['Mensagens e comunicados','Apenas o remetente e os destinatários têm acesso. Confirme a leitura para avisar o remetente. Respostas são individuais.']],
   'mine': [...rhythm, ['Atingimento e cobertura','Atingimento divide os quilos comparáveis pelos quilos previstos para os minutos rateados. Cobertura é o percentual do peso com tempo e meta válidos. A comparação usa duas janelas de sete dias.']],
   'admin-links': [['Identidade','A administração confirma um código por conta. O vínculo permite consultar a produção pessoal importada do Iniflex.']],
   'service-orders': [

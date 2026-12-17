@@ -23,7 +23,7 @@ export function LoginScreen() {
   const [recoveryMessage, setRecoveryMessage] = useState<string | null>(null);
   const [recoverySubmitting, setRecoverySubmitting] = useState(false);
 
-  const [showDemoHelper, setShowDemoHelper] = useState(false);
+
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -61,13 +61,6 @@ export function LoginScreen() {
     } finally {
       setRecoverySubmitting(false);
     }
-  };
-
-  const fillDemoAccount = (user: string, pass: string) => {
-    setRecoveryMode(false);
-    setError(null);
-    setIdentifier(user);
-    setPassword(pass);
   };
 
   return (
@@ -274,74 +267,7 @@ export function LoginScreen() {
             </form>
           )}
 
-          {/* Transparent Demo Accounts Helper */}
-          <div className="mt-7 pt-5 border-t border-slate-200">
-            <button
-              type="button"
-              onClick={() => setShowDemoHelper((v) => !v)}
-              className="w-full flex items-center justify-between text-xs font-medium text-slate-600 hover:text-[#0a3832] py-1 cursor-pointer"
-            >
-              <span>Acessos iniciais de demonstração</span>
-              <ChevronDown className={`w-4 h-4 transition-transform ${showDemoHelper ? 'rotate-180' : ''}`} />
-            </button>
-
-            {showDemoHelper && (
-              <div className="mt-3 space-y-2 text-xs">
-                <p className="text-slate-500 leading-relaxed">
-                  Credenciais criadas para validação inicial do sistema (senhas armazenadas com hash criptográfico no banco).
-                </p>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
-                  <button
-                    type="button"
-                    onClick={() => fillDemoAccount('ti', 'TI@2026')}
-                    className="text-left p-2.5 rounded-lg border border-teal-300 bg-teal-50/70 hover:bg-teal-100/70 transition-colors cursor-pointer sm:col-span-2"
-                  >
-                    <div className="flex items-center justify-between">
-                      <div className="font-semibold text-teal-950 flex items-center gap-1.5">
-                        <span>Equipe de TI &amp; Suporte</span>
-                        <span className="text-[10px] px-1.5 py-0.2 bg-teal-700 text-white rounded font-normal">Central de OS</span>
-                      </div>
-                      <span className="text-[10px] text-teal-700 font-medium">Acesso Rápido</span>
-                    </div>
-                    <div className="font-mono text-[11px] text-teal-800 mt-0.5">ti / TI@2026 (ou ti@forteflex.com.br)</div>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => fillDemoAccount('admin', 'Forte@2026')}
-                    className="text-left p-2.5 rounded-lg border border-slate-200 hover:border-teal-300 hover:bg-teal-50/50 transition-colors cursor-pointer"
-                  >
-                    <div className="font-semibold text-[#0a3832]">Administrador</div>
-                    <div className="font-mono text-[11px] text-slate-600 mt-0.5">admin / Forte@2026</div>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => fillDemoAccount('carlos.silva', 'Prod@2026')}
-                    className="text-left p-2.5 rounded-lg border border-slate-200 hover:border-teal-300 hover:bg-teal-50/50 transition-colors cursor-pointer"
-                  >
-                    <div className="font-semibold text-[#0a3832]">Extrusão (Operador)</div>
-                    <div className="font-mono text-[11px] text-slate-600 mt-0.5">carlos.silva / Prod@2026</div>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => fillDemoAccount('mariana.costa', 'Prod@2026')}
-                    className="text-left p-2.5 rounded-lg border border-slate-200 hover:border-teal-300 hover:bg-teal-50/50 transition-colors cursor-pointer"
-                  >
-                    <div className="font-semibold text-[#0a3832]">Corte e Solda (Operador)</div>
-                    <div className="font-mono text-[11px] text-slate-600 mt-0.5">mariana.costa / Prod@2026</div>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => fillDemoAccount('joao.santos', 'Prod@2026')}
-                    className="text-left p-2.5 rounded-lg border border-slate-200 hover:border-teal-300 hover:bg-teal-50/50 transition-colors cursor-pointer"
-                  >
-                    <div className="font-semibold text-[#0a3832]">Impressão (Operador)</div>
-                    <div className="font-mono text-[11px] text-slate-600 mt-0.5">joao.santos / Prod@2026</div>
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
+          <p className="mt-5 text-xs text-slate-500">Use seu usuário e senha. Para redefinir uma senha sem e-mail, procure o administrador.</p>
         </div>
       </div>
     </div>

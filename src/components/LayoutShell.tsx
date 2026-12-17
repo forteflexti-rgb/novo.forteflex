@@ -1,3 +1,5 @@
+import {mail} from './Communication';
+import {Mail} from 'lucide-react';
 import { portal } from '../lib/tickets';
 import { CalculationHelp } from './CalculationHelp';
 import React, { useState } from 'react';
@@ -54,7 +56,7 @@ export type AppRoute =
   | 'my-records'
   | 'commercial'
   | 'admin-shifts'
-  | 'mine' | 'admin-links'
+  | 'communication' | 'mine' | 'admin-links'
   | 'service-orders'
   | 'admin-dashboard'
   | 'admin-records'
@@ -116,6 +118,7 @@ const ROUTE_TITLES: Record<AppRoute, { section: string; title: string }> = {
   'my-records': { section: 'Produção', title: 'Meus Registros' },
   commercial:{section:'Planejamento e análises',title:'Prazos por cliente'},
   'admin-shifts': {section:'Administração',title:'Turnos dos operadores'},
+  'communication':{section:'Comunicação interna',title:'Mensagens e comunicados'},
   'mine': {section:'IROG e eficiência',title:'Minha produção'},
   'admin-links': {section:'Administração',title:'Contas dos operadores'},
   'service-orders': { section: 'Tecnologia & Suporte', title: 'Central de TI' },
@@ -171,6 +174,17 @@ export function LayoutShell({ activeRoute, onNavigate, children }: LayoutShellPr
     window.addEventListener('tickets:change',update);window.addEventListener('focus',update);
     return ()=>{alive=false;clearInterval(timer);window.removeEventListener('tickets:change',update);window.removeEventListener('focus',update)};
   },[user?.id]);
+  const [pending,setPending]=useState(0)
+  React.useEffect(()=>{
+    setPending(0)
+    if(!user||user.permissions.communication===false)return
+    let alive=true
+    const update=()=>{if(!document.hidden)mail('count').then(n=>{if(alive)setPending(n)}).catch(()=>{})}
+    update()
+    const timer=setInterval(update,30000)
+    window.addEventListener('mail:change',update)
+    return ()=>{alive=false;clearInterval(timer);window.removeEventListener('mail:change',update)}
+  },[user?.id,user?.permissions.communication])
   if (!user) return null;
 
   const isAdmin = isAdminUser(user);
@@ -198,10 +212,11 @@ export function LayoutShell({ activeRoute, onNavigate, children }: LayoutShellPr
       ['irog-drilldown', 'Setores e linhas', Network, irog],
       ['admin-tv', 'Modo TV', Tv, isAdmin],
     ]),
+    section('Comunicação interna',[['communication','Mensagens'+(pending?' ('+pending+')':''),Mail,user.permissions.communication!==false]]),
     section('Suporte de TI', [['service-orders',isAdmin?'Fila de chamados':'Meus chamados',LifeBuoy]]),
     section('Contingência', [
       ['mes-session', 'Diário de execução', CalendarClock],
-      ['production-entry', 'Registrar produção', ClipboardPlus],
+      ['production-entry', 'Registrar produção', ClipboardPlus,!!user.permissions.can_create_records],
       ['downtimes', 'Apontar parada', PauseCircle],
       ['losses', 'Registrar perda', PackageX],
       ['my-records', 'Meus registros', ClipboardList, !isAdmin && ownRecords],
@@ -245,7 +260,7 @@ export function LayoutShell({ activeRoute, onNavigate, children }: LayoutShellPr
       ['admin-shifts','Turnos dos operadores',CalendarClock,user.role==='admin'],
       ['admin-links','Contas dos operadores',UserCheck,user.role==='admin'],
       ['admin-catalog', 'Cadastros industriais', Settings2, isAdmin],
-      ['admin-users', 'Usuários e permissões', Users, isAdmin],
+      ['admin-users', 'Usuários e permissões', Users, user.role==='admin'],
       ['admin-settings', 'Configurações', SlidersHorizontal, isAdmin],
     ]),
 

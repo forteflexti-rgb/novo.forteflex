@@ -2,6 +2,10 @@
 export type UserRole = 'admin' | 'industrial_manager' | 'sector_manager' | 'director' | 'operator' | 'ti';
 
 export interface UserPermissions {
+  communication?: boolean;
+  direct?: boolean;
+  announce_sector?: boolean;
+  announce_all?: boolean;
   can_create_records: boolean;
   can_edit_own_records: boolean;
   can_view_own_records: boolean;

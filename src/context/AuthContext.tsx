@@ -1,3 +1,4 @@
+import {supabase} from '../lib/supabase';
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { api, getStoredToken, setStoredToken } from '../lib/api';
 import type { UserProfile } from '../types';
@@ -47,6 +48,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const logout = useCallback(() => {
+    void supabase?.auth.signOut({scope:'local'})
     setStoredToken(null);
     setUser(null);
   }, []);

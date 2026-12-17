@@ -39,7 +39,7 @@ export function AdminUsersView({ catalog, onCatalogUpdated }: AdminUsersViewProp
 
   const [fullName, setFullName] = useState('');
   const [username, setUsername] = useState('');
-  const [email, setEmail] = useState('');
+  const [filter, setFilter] = useState('');
   const [password, setPassword] = useState('');
   const [role, setRole] = useState<UserRole>('operator');
   const [sectorId, setSectorId] = useState('');
@@ -66,10 +66,10 @@ export function AdminUsersView({ catalog, onCatalogUpdated }: AdminUsersViewProp
     setEditingUser(null);
     setFullName('');
     setUsername('');
-    setEmail('');
+
     setPassword('');
     setRole('operator');
-    setSectorId(catalog.sectors[0]?.id || '');
+    setSectorId('');
     setPermissions(DEFAULT_PERMISSIONS);
     setError(null);
     setModalOpen(true);
@@ -79,7 +79,7 @@ export function AdminUsersView({ catalog, onCatalogUpdated }: AdminUsersViewProp
     setEditingUser(u);
     setFullName(u.full_name);
     setUsername(u.username);
-    setEmail(u.email);
+
     setPassword('');
     setRole(u.role);
     setSectorId(u.sector_id || '');
@@ -98,18 +98,18 @@ export function AdminUsersView({ catalog, onCatalogUpdated }: AdminUsersViewProp
         await api.updateUser(editingUser.id, {
           full_name: fullName,
           username,
-          email,
+
           role,
           sector_id: sectorId || null,
           permissions,
-          ...(password.trim().length >= 6 ? { password } : {}),
+          ...(password.length > 0 ? { password } : {}),
         });
         setFeedback(`Usuário ${fullName} atualizado com sucesso.`);
       } else {
         await api.createUser({
           full_name: fullName,
           username,
-          email,
+
           password,
           role,
           sector_id: sectorId || null,
@@ -144,9 +144,7 @@ export function AdminUsersView({ catalog, onCatalogUpdated }: AdminUsersViewProp
     <div className="space-y-5">
       <div className="bg-white border border-slate-200 rounded-xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h2 className="text-base font-display font-bold text-[#0f2544]">
-            Gestão de Usuários e Permissões
-          </h2>
+          <h2 className="text-base font-display font-bold text-[#0f2544]">Gestão de Usuários e Permissões</h2>
           <p className="text-xs text-slate-500 mt-0.5">
             Cadastre funcionários da produção e administradores, defina acessos e controle bloqueios.
           </p>
@@ -162,6 +160,14 @@ export function AdminUsersView({ catalog, onCatalogUpdated }: AdminUsersViewProp
         </button>
       </div>
 
+      <input
+        type="search"
+        aria-label="Buscar usuários"
+        className="bg-white border rounded-lg p-3 w-full text-sm"
+        placeholder="Buscar por nome, usuário, setor ou perfil"
+        value={filter}
+        onChange={(e) => setFilter(e.target.value)}
+      />
       {feedback && (
         <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center gap-2 text-sm text-emerald-800">
           <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
@@ -197,68 +203,80 @@ export function AdminUsersView({ catalog, onCatalogUpdated }: AdminUsersViewProp
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {users.map((u) => {
-                  const isSelf = u.id === currentUser?.id;
-                  return (
-                    <tr key={u.id} className="hover:bg-slate-50/80">
-                      <td className="px-4 py-3">
-                        <div className="font-medium text-slate-900">{u.full_name}</div>
-                        <div className="text-xs font-mono text-slate-500">
-                          {u.username} · {u.email}
-                        </div>
-                      </td>
-                      <td className="px-4 py-3 text-slate-800 font-medium">
-                        {ROLE_LABELS[u.role] ?? u.role}
-                      </td>
-                      <td className="px-4 py-3 text-slate-600">{u.sector_name || 'Geral'}</td>
-                      <td className="px-4 py-3 text-xs text-slate-600">
-                        {u.role === 'admin'
-                          ? 'Acesso total administrativo'
-                          : [
-                              u.permissions.can_create_records && 'Lançar',
-                              u.permissions.can_edit_own_records && 'Editar próprios',
-                              u.permissions.can_view_own_records && 'Consultar próprios',
-                              u.permissions.can_view_sector_records && 'Ver setor',
-                            ]
-                              .filter(Boolean)
-                              .join(' · ') || 'Restrito'}
-                      </td>
-                      <td className="px-4 py-3">
-                        <span
-                          className={`inline-flex items-center gap-1.5 text-xs font-semibold ${
-                            u.is_active ? 'text-emerald-700' : 'text-red-700'
-                          }`}
-                        >
-                          {u.is_active ? <Shield className="w-3.5 h-3.5" /> : <ShieldOff className="w-3.5 h-3.5" />}
-                          <span>{u.is_active ? 'Ativo' : 'Bloqueado'}</span>
-                        </span>
-                      </td>
-                      <td className="px-4 py-3 text-right whitespace-nowrap">
-                        <button
-                          type="button"
-                          onClick={() => openEditModal(u)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-blue-700 hover:bg-blue-50 rounded-md cursor-pointer"
-                        >
-                          <Pencil className="w-3.5 h-3.5" />
-                          <span>Editar</span>
-                        </button>
-                        {!isSelf && (
-                          <button
-                            type="button"
-                            onClick={() => handleToggleActive(u)}
-                            className={`ml-1 inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-md cursor-pointer ${
-                              u.is_active
-                                ? 'text-red-700 hover:bg-red-50'
-                                : 'text-emerald-700 hover:bg-emerald-50'
+                {users
+                  .filter((u) =>
+                    [u.username, u.full_name, u.sector_name, ROLE_LABELS[u.role]]
+                      .join(' ')
+                      .toLowerCase()
+                      .includes(filter.trim().toLowerCase()),
+                  )
+                  .map((u) => {
+                    const isSelf = u.id === currentUser?.id;
+                    return (
+                      <tr key={u.id} className="hover:bg-slate-50/80">
+                        <td className="px-4 py-3">
+                          <div className="font-medium text-slate-900">{u.full_name}</div>
+                          <div className="text-xs font-mono text-slate-500">
+                            {u.username}
+                            {u.email && !u.email.endsWith('@login.invalid') ? ' · ' + u.email : ''}
+                          </div>
+                        </td>
+                        <td className="px-4 py-3 text-slate-800 font-medium">
+                          {ROLE_LABELS[u.role] ?? u.role}
+                        </td>
+                        <td className="px-4 py-3 text-slate-600">{u.sector_name || 'Geral'}</td>
+                        <td className="px-4 py-3 text-xs text-slate-600">
+                          {u.role === 'admin'
+                            ? 'Acesso total administrativo'
+                            : [
+                                u.permissions.can_create_records && 'Lançar',
+                                u.permissions.can_edit_own_records && 'Editar próprios',
+                                u.permissions.can_view_own_records && 'Consultar próprios',
+                                u.permissions.can_view_sector_records && 'Ver setor',
+                              ]
+                                .filter(Boolean)
+                                .join(' · ') || 'Restrito'}
+                        </td>
+                        <td className="px-4 py-3">
+                          <span
+                            className={`inline-flex items-center gap-1.5 text-xs font-semibold ${
+                              u.is_active ? 'text-emerald-700' : 'text-red-700'
                             }`}
                           >
-                            {u.is_active ? 'Bloquear' : 'Desbloquear'}
+                            {u.is_active ? (
+                              <Shield className="w-3.5 h-3.5" />
+                            ) : (
+                              <ShieldOff className="w-3.5 h-3.5" />
+                            )}
+                            <span>{u.is_active ? 'Ativo' : 'Bloqueado'}</span>
+                          </span>
+                        </td>
+                        <td className="px-4 py-3 text-right whitespace-nowrap">
+                          <button
+                            type="button"
+                            onClick={() => openEditModal(u)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-blue-700 hover:bg-blue-50 rounded-md cursor-pointer"
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                            <span>Editar</span>
                           </button>
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })}
+                          {!isSelf && (
+                            <button
+                              type="button"
+                              onClick={() => handleToggleActive(u)}
+                              className={`ml-1 inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-md cursor-pointer ${
+                                u.is_active
+                                  ? 'text-red-700 hover:bg-red-50'
+                                  : 'text-emerald-700 hover:bg-emerald-50'
+                              }`}
+                            >
+                              {u.is_active ? 'Bloquear' : 'Desbloquear'}
+                            </button>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
               </tbody>
             </table>
           </div>
@@ -283,7 +301,9 @@ export function AdminUsersView({ catalog, onCatalogUpdated }: AdminUsersViewProp
             </div>
 
             {error && (
-              <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-800">{error}</div>
+              <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-800">
+                {error}
+              </div>
             )}
 
             <form onSubmit={handleSave} className="space-y-4">
@@ -303,24 +323,18 @@ export function AdminUsersView({ catalog, onCatalogUpdated }: AdminUsersViewProp
                   <input
                     type="text"
                     required
+                    disabled={!!editingUser}
+                    autoComplete="off"
+                    placeholder="Ex. ana.silva"
                     value={username}
                     onChange={(e) => setUsername(e.target.value)}
                     className="w-full min-h-[42px] px-3 py-2 text-sm font-mono border border-slate-300 rounded-lg"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">E-mail corporativo *</label>
-                  <input
-                    type="email"
-                    required
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    className="w-full min-h-[42px] px-3 py-2 text-sm border border-slate-300 rounded-lg"
-                  />
-                </div>
-                <div>
                   <label className="block text-xs font-medium text-slate-700 mb-1">Perfil de acesso *</label>
                   <select
+                    disabled={editingUser?.id === currentUser?.id}
                     value={role}
                     onChange={(e) => setRole(e.target.value as UserRole)}
                     className="w-full min-h-[42px] px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
@@ -336,6 +350,7 @@ export function AdminUsersView({ catalog, onCatalogUpdated }: AdminUsersViewProp
                 <div>
                   <label className="block text-xs font-medium text-slate-700 mb-1">Setor principal</label>
                   <select
+                    required={role === 'sector_manager'}
                     value={sectorId}
                     onChange={(e) => setSectorId(e.target.value)}
                     className="w-full min-h-[42px] px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
@@ -350,12 +365,16 @@ export function AdminUsersView({ catalog, onCatalogUpdated }: AdminUsersViewProp
                 </div>
                 <div className="sm:col-span-2">
                   <label className="block text-xs font-medium text-slate-700 mb-1">
-                    {editingUser ? 'Nova senha (deixe em branco para manter a atual)' : 'Senha inicial (mín. 6 caracteres) *'}
+                    {editingUser
+                      ? 'Nova senha (deixe em branco para manter a atual)'
+                      : 'Senha inicial (mín. 10 caracteres) *'}
                   </label>
                   <input
                     type="password"
                     required={!editingUser}
-                    minLength={editingUser ? undefined : 6}
+                    minLength={10}
+                    maxLength={72}
+                    autoComplete="new-password"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder={editingUser ? 'Opcional' : 'Digite a senha inicial'}
@@ -364,54 +383,72 @@ export function AdminUsersView({ catalog, onCatalogUpdated }: AdminUsersViewProp
                 </div>
               </div>
 
-              {role === 'operator' && (
-                <div className="pt-3 border-t border-slate-100 space-y-2.5">
-                  <div className="text-xs font-semibold text-[#0f2544]">Permissões do operador</div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs text-slate-700">
-                    <label className="flex items-center gap-2 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={permissions.can_create_records}
-                        onChange={(e) =>
-                          setPermissions((p) => ({ ...p, can_create_records: e.target.checked }))
-                        }
-                      />
-                      <span>Registrar nova produção</span>
-                    </label>
-                    <label className="flex items-center gap-2 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={permissions.can_view_own_records}
-                        onChange={(e) =>
-                          setPermissions((p) => ({ ...p, can_view_own_records: e.target.checked }))
-                        }
-                      />
-                      <span>Consultar próprios registros</span>
-                    </label>
-                    <label className="flex items-center gap-2 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={permissions.can_edit_own_records}
-                        onChange={(e) =>
-                          setPermissions((p) => ({ ...p, can_edit_own_records: e.target.checked }))
-                        }
-                      />
-                      <span>Editar próprios registros</span>
-                    </label>
-                    <label className="flex items-center gap-2 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={permissions.can_view_sector_records}
-                        onChange={(e) =>
-                          setPermissions((p) => ({ ...p, can_view_sector_records: e.target.checked }))
-                        }
-                      />
-                      <span>Consultar registros do setor</span>
-                    </label>
-                  </div>
-                </div>
-              )}
-
+              <p className="text-xs text-slate-600">
+                O login é permanente e dispensa e-mail. Só administradores gerenciam contas. TI tem acesso à
+                fila de chamados e às áreas técnicas.
+              </p>
+              {(
+                [
+                  [
+                    'Produção e contingência',
+                    [
+                      ['can_create_records', 'Registrar produção'],
+                      ['can_view_own_records', 'Consultar próprios registros'],
+                      ['can_edit_own_records', 'Editar próprios registros'],
+                      ['can_view_sector_records', 'Consultar setor'],
+                      ...(role === 'operator'
+                        ? [
+                            ['can_register_downtime', 'Registrar parada', true],
+                            ['can_register_losses', 'Registrar perda', true],
+                          ]
+                        : []),
+                    ],
+                  ],
+                  [
+                    'Indicadores e relatórios',
+                    [
+                      ['can_view_irog_dashboards', 'Painéis IROG', false, role !== 'operator'],
+                      [
+                        'can_use_ai_reports',
+                        'Relatórios com IA',
+                        false,
+                        ['admin', 'ti', 'director'].includes(role),
+                      ],
+                    ],
+                  ],
+                  [
+                    'Comunicação interna',
+                    [
+                      ['communication', 'Acessar e receber', true],
+                      ['direct', 'Enviar mensagens privadas', true],
+                      ['announce_sector', 'Publicar no próprio setor', false, role === 'admin'],
+                      ['announce_all', 'Publicar para toda a empresa', false, role === 'admin'],
+                    ],
+                  ],
+                ] as [string, [keyof UserPermissions, string, boolean?, boolean?][]][]
+              ).map(([title, rows]) => (
+                <fieldset key={title} className="border rounded-xl p-3 grid sm:grid-cols-2 gap-3 text-sm">
+                  <legend className="font-semibold px-2">{title}</legend>
+                  {rows.map(([key, label, initial = false, fixed = false]) => {
+                    const off =
+                      title === 'Comunicação interna' &&
+                      key !== 'communication' &&
+                      permissions.communication === false;
+                    return (
+                      <label key={key} className="flex gap-2 items-center">
+                        <input
+                          type="checkbox"
+                          disabled={fixed || off}
+                          checked={!off && (fixed || (permissions[key] ?? initial))}
+                          onChange={(e) => setPermissions({ ...permissions, [key]: e.target.checked })}
+                        />
+                        {label}
+                        {fixed ? ' (perfil)' : ''}
+                      </label>
+                    );
+                  })}
+                </fieldset>
+              ))}
               <div className="flex justify-end gap-2.5 pt-2">
                 <button
                   type="button"
