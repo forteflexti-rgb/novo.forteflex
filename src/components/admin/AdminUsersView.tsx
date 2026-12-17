@@ -1,7 +1,7 @@
 import { ScreenPermissions } from './ScreenPermissions';
 import { routeIds } from '../../lib/navigation';
 import React, { useCallback, useEffect, useState } from 'react';
-import { UserPlus, Shield, ShieldOff, Pencil, X, CheckCircle2, AlertCircle } from 'lucide-react';
+import { Trash2, UserPlus, Shield, ShieldOff, Pencil, X, CheckCircle2, AlertCircle } from 'lucide-react';
 import { api } from '../../lib/api';
 import { useAuth } from '../../context/AuthContext';
 import type { CatalogData, UserPermissions, UserProfile, UserRole } from '../../types';
@@ -205,6 +205,42 @@ export function AdminUsersView({ catalog, onCatalogUpdated }: AdminUsersViewProp
     }
   };
 
+  const [removing, selectRemoval] = useState<UserProfile | null>(null);
+  const [typed, setTyped] = useState('');
+  const [removalError, setRemovalError] = useState('');
+  const removeDialog = React.useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    if (!removing) return;
+    const node = removeDialog.current!;
+    node.showModal();
+    return () => node.close();
+  }, [removing]);
+  async function removeAccount(e: React.FormEvent) {
+    e.preventDefault();
+    if (
+      !removing ||
+      saving ||
+      typed !== removing.username ||
+      removing.is_master ||
+      removing.id === currentUser?.id
+    )
+      return;
+    setSaving(true);
+    setRemovalError('');
+    setFeedback(null);
+    setError(null);
+    try {
+      await api.deleteUser(removing.id, typed);
+      selectRemoval(null);
+      setUsers((prev) => prev.filter((u) => u.id !== removing.id));
+      setFeedback('Conta de ' + removing.full_name + ' excluída. Histórico preservado.');
+      onCatalogUpdated();
+    } catch (err: any) {
+      setRemovalError(err.message || 'Falha ao excluir a conta.');
+    } finally {
+      setSaving(false);
+    }
+  }
   const handleToggleActive = async (u: UserProfile) => {
     setError(null);
     setFeedback(null);
@@ -333,7 +369,7 @@ export function AdminUsersView({ catalog, onCatalogUpdated }: AdminUsersViewProp
                             <span>{u.is_active ? 'Ativo' : 'Bloqueado'}</span>
                           </span>
                         </td>
-                        <td className="px-4 py-3 text-right whitespace-nowrap">
+                        <td className="px-4 py-3 text-right">
                           {u.is_master && !isSelf ? (
                             <span className="text-xs text-slate-500">Conta protegida</span>
                           ) : (
@@ -360,6 +396,20 @@ export function AdminUsersView({ catalog, onCatalogUpdated }: AdminUsersViewProp
                                   {u.is_active ? 'Bloquear' : 'Desbloquear'}
                                 </button>
                               )}
+                              {!isSelf && !u.is_master && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setTyped('');
+                                    setRemovalError('');
+                                    selectRemoval(u);
+                                  }}
+                                  className="inline-flex items-center gap-1 rounded-md px-2.5 py-2 text-xs font-semibold text-red-700 hover:bg-red-50"
+                                >
+                                  <Trash2 className="h-4 w-4" />
+                                  Excluir
+                                </button>
+                              )}
                             </>
                           )}{' '}
                         </td>
@@ -372,6 +422,61 @@ export function AdminUsersView({ catalog, onCatalogUpdated }: AdminUsersViewProp
         )}
       </div>
 
+      {removing && (
+        <dialog
+          ref={removeDialog}
+          aria-labelledby="delete-title"
+          className="m-auto w-[min(92vw,28rem)] rounded-2xl bg-white p-5 text-slate-900 backdrop:bg-slate-950/60"
+          onCancel={(e) => {
+            e.preventDefault();
+            if (!saving) selectRemoval(null);
+          }}
+        >
+          <form className="space-y-4 text-sm" onSubmit={removeAccount}>
+            <h3 id="delete-title" className="text-lg font-bold">
+              Excluir usuário?
+            </h3>
+            <p className="break-words">
+              <strong>{removing.full_name}</strong> perderá o acesso e sairá da lista. O histórico será
+              preservado e o login ficará reservado. Esta ação não pode ser desfeita no portal.
+            </p>
+            <p>Para suspender temporariamente, use Bloquear.</p>
+            <label className="block">
+              Digite <strong className="break-all">{removing.username}</strong> para confirmar
+              <input
+                autoComplete="off"
+                required
+                disabled={saving}
+                className="mt-2 w-full rounded-lg border p-3"
+                value={typed}
+                onChange={(e) => setTyped(e.target.value)}
+              />
+            </label>
+            {removalError && (
+              <p role="alert" className="text-red-800">
+                {removalError}
+              </p>
+            )}
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                className="rounded-lg bg-slate-100 p-3"
+                disabled={saving}
+                onClick={() => selectRemoval(null)}
+              >
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                className="rounded-lg bg-red-700 p-3 font-semibold text-white disabled:opacity-40"
+                disabled={saving || typed !== removing.username}
+              >
+                {saving ? 'Excluindo…' : 'Excluir usuário'}
+              </button>
+            </div>
+          </form>
+        </dialog>
+      )}
       {/* Create / Edit Modal */}
       {modalOpen && (
         <dialog

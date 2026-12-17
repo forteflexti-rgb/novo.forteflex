@@ -79,7 +79,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           .select('role,permissions,is_active,sector_id,password_required_at')
           .eq('id', user!.id)
           .single();
-        if (!alive || error || !data) return;
+        if (!alive) return;
+        if (error?.code === 'PT401') {
+          setStoredToken(null);
+          setUser(null);
+          void supabase!.auth.signOut({scope:'local'});
+          return;
+        }
+        if (error || !data) return;
         if (!data.is_active) {
           setUser(null);
           setStoredToken(null);

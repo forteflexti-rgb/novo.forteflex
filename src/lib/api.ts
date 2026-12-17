@@ -680,11 +680,13 @@ export const api = {
   },
 
   // Admin Users
+  deleteUser: async (id:string,confirmation:string) => manageAccount({action:'delete',id,confirmation}),
   getUsers: async () => {
     if (isSupabaseConfigured && supabase) {
       const { data, error } = await supabase
         .from('profiles')
         .select('*, sector:sectors(name)')
+        .is('deleted_at',null)
         .order('full_name');
 
       if (error) throw new Error(error.message);

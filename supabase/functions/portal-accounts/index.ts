@@ -61,15 +61,32 @@ Deno.serve(async (req) => {
     if (actor.role !== 'admin' || actor.password_required_at)
       return reply('Apenas administradores ativos com senha atualizada');
     const { id, username, full_name, role, sector_id, permissions, password, is_active } = input;
+    if (input.action === 'delete' && (!id || id === user.id))
+      return reply('Você não pode excluir sua própria conta.');
     if (id !== undefined) {
       if (typeof id !== 'string' || !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(id))
         return reply('Identificador inválido');
       const { data: target, error } = await client
         .from('profiles')
-        .select('id,is_master')
+        .select('id,is_master,username,deleted_at')
         .eq('id', id)
         .single();
-      if (error || !target) return reply('Conta não localizada');
+      if (error || !target || target.deleted_at) return reply('Conta não localizada ou já excluída.');
+      if (input.action === 'delete') {
+        if (target.is_master || target.id === user.id) return reply('Conta protegida.');
+        if (input.confirmation !== target.username) return reply('Digite o login exato da conta.');
+        const removed = await client.auth.admin.deleteUser(target.id, true);
+        if (removed.error)
+          return reply('Não foi possível excluir a conta. Verifique se existem arquivos vinculados.');
+        const archived = await client
+          .from('profiles')
+          .select('deleted_at,is_active')
+          .eq('id', target.id)
+          .single();
+        if (!archived.data?.deleted_at || archived.data.is_active)
+          return reply('Confira o estado da conta antes de repetir a operação.');
+        return reply();
+      }
       if (
         target.is_master &&
         (target.id !== user.id ||
