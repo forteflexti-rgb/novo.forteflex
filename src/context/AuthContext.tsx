@@ -1,4 +1,4 @@
-import {supabase} from '../lib/supabase';
+import { supabase } from '../lib/supabase';
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { api, getStoredToken, setStoredToken } from '../lib/api';
 import type { UserProfile } from '../types';
@@ -40,6 +40,47 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     refreshUser();
   }, [refreshUser]);
 
+  useEffect(() => {
+    if (!user || !supabase) return;
+    let alive = true,
+      busy = false;
+    async function sync() {
+      if (document.hidden || busy) return;
+      busy = true;
+      try {
+        const { data, error } = await supabase!
+          .from('profiles')
+          .select('role,permissions,is_active,sector_id')
+          .eq('id', user!.id)
+          .single();
+        if (!alive || error || !data) return;
+        if (!data.is_active) {
+          setUser(null);
+          setStoredToken(null);
+          void supabase!.auth.signOut({ scope: 'local' });
+        } else if (
+          data.role !== user!.role ||
+          data.sector_id !== user!.sector_id ||
+          JSON.stringify(data.permissions) !== JSON.stringify(user!.permissions)
+        ) {
+          const res = await api.me();
+          if (alive && res.user.id === user!.id) setUser(res.user);
+        }
+      } catch {
+        /* Tentar novamente ao recuperar a conexão. */
+      } finally {
+        busy = false;
+      }
+    }
+    const timer = setInterval(sync, 30000);
+    window.addEventListener('focus', sync);
+    return () => {
+      alive = false;
+      clearInterval(timer);
+      window.removeEventListener('focus', sync);
+    };
+  }, [user]);
+
   const login = useCallback(async (identifier: string, password: string) => {
     const res = await api.login(identifier, password);
     setStoredToken(res.token);
@@ -48,7 +89,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const logout = useCallback(() => {
-    void supabase?.auth.signOut({scope:'local'})
+    void supabase?.auth.signOut({ scope: 'local' });
     setStoredToken(null);
     setUser(null);
   }, []);

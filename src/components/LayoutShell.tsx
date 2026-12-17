@@ -1,108 +1,18 @@
 import Chat from './Chat';
 import {mail} from './Communication';
-import {Mail} from 'lucide-react';
+
 import { portal } from '../lib/tickets';
 import { CalculationHelp } from './CalculationHelp';
 import React, { useState } from 'react';
-import {
-  Search,
-  ChevronDown,
-  BarChart3,
-  ClipboardPlus,
-  ClipboardList,
-  Users,
-  Settings2,
-  FileSpreadsheet,
-  UploadCloud,
-  SlidersHorizontal,
-  LogOut,
-  Menu,
-  X,
-  Tv,
-  LifeBuoy,
-  Gauge,
-  Factory,
-  PauseCircle,
-  PackageX,
-  BellRing,
-  UserCheck,
-  Activity,
-  Briefcase,
-  Network,
-  Sparkles,
-  Calculator,
-  BookOpen,
-  CalendarClock,
-  DollarSign,
-  LayoutGrid,
-  ShieldCheck,
-  Layers,
-  Sun,
-  Moon,
-  MonitorPlay,
-} from 'lucide-react';
+import {Search,ChevronDown,LogOut,Menu,X,Tv,Sun,Moon} from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
-import { canUseAiReports, canViewIrog, isAdminUser } from '../lib/access';
+
 import { BrandMark } from './BrandMark';
 import { usePortalConfig, DEFAULT_PORTAL_CONFIG } from '../lib/portalConfig';
 
-export type AppRoute =
-  | 'irog-balance'
-  | 'irog-iniflex'
-  | 'quality-log'
-  | 'maintenance-log'
-  | 'mes-session'
-  | 'production-entry'
-  | 'my-records'
-  | 'commercial'
-  | 'admin-shifts'
-  | 'communication' | 'mine' | 'admin-links'
-  | 'service-orders'
-  | 'admin-dashboard'
-  | 'admin-records'
-  | 'admin-reports'
-  | 'admin-users'
-  | 'admin-catalog'
-  | 'admin-imports'
-  | 'admin-settings'
-  | 'admin-tv'
-  | 'irog-factory'
-  | 'irog-drilldown'
-  | 'irog-machines'
-  | 'board'
-  | 'orders-analytics'
-  | 'loss-analytics'
-  | 'downtime-analytics'
-  | 'irog-history101'
-  | 'irog-operators'
-  | 'irog-efficiency'
-  | 'irog-resource-panel'
-  | 'downtimes'
-  | 'losses'
-  | 'admin-alerts'
-  | 'ai-reports'
-  | 'ai-formulas'
-  | 'indicator-dictionary'
-  | 'data-quality'
-  | 'aps-planning'
-  | 'economic-impact'
-  | 'dashboard-builder'
-  | 'platform-hub';
-
-interface NavItem {
-  id: AppRoute;
-  label: string;
-  icon: React.ComponentType<{ className?: string }>;
-  /** Mostra a etiqueta "Novo" no menu (abas lançadas recentemente). */
-  isNew?: boolean;
-}
-
-interface NavGroup {
-  title: string;
-  items: NavItem[];
-}
-
+export type {AppRoute} from '../lib/navigation';
+import {visibleGroups,routeIds,type AppRoute} from '../lib/navigation';
 interface LayoutShellProps {
   activeRoute: AppRoute;
   onNavigate: (route: AppRoute) => void;
@@ -165,107 +75,34 @@ export function LayoutShell({ activeRoute, onNavigate, children }: LayoutShellPr
   const [search, setSearch] = useState('');
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   React.useEffect(() => setExpanded({}), [activeRoute]);
+  const allowed=routeIds(user)
+  const tickets=allowed.includes('service-orders')
+  const communication=allowed.includes('communication')
   const [unread,setUnread]=useState(0);
   React.useEffect(()=>{
     setUnread(0);
-    if(!user)return;
+    if(!user||!tickets)return;
     let alive=true;
     const update=()=>{if(!document.hidden)portal<{count:number}>('badge').then(v=>{if(alive)setUnread(v.count)}).catch(()=>{})};
     update();const timer=setInterval(update,60000);
     window.addEventListener('tickets:change',update);window.addEventListener('focus',update);
     return ()=>{alive=false;clearInterval(timer);window.removeEventListener('tickets:change',update);window.removeEventListener('focus',update)};
-  },[user?.id]);
+  },[user?.id,tickets]);
   const [pending,setPending]=useState(0)
   React.useEffect(()=>{
     setPending(0)
-    if(!user||user.permissions.communication===false)return
+    if(!communication)return
     let alive=true
     const update=()=>{if(!document.hidden)mail('count').then(n=>{if(alive)setPending(n)}).catch(()=>{})}
     update()
     const timer=setInterval(update,30000)
     window.addEventListener('mail:change',update)
     return ()=>{alive=false;clearInterval(timer);window.removeEventListener('mail:change',update)}
-  },[user?.id,user?.permissions.communication])
+  },[user?.id,communication])
   if (!user) return null;
 
-  const isAdmin = isAdminUser(user);
-  const irog = canViewIrog(user);
-  const ai = canUseAiReports(user);
 
-  const ownRecords = user.permissions.can_view_own_records || user.permissions.can_view_sector_records;
-  type Link = [AppRoute, string, NavItem['icon'], boolean?];
-  function section(title: string, entries: Link[]): NavGroup {
-    return {
-      title,
-      items: entries.filter((e) => e[3] !== false).map(([id, label, icon]) => ({ id, label, icon })),
-    };
-  }
-  const sections = [
-    section('IROG e eficiência', [
-      ['mine','Minha produção',Gauge,user.role==='operator'],
-      ['irog-factory', 'IROG da fábrica', Gauge, irog],
-      ['irog-balance','Desempenho por máquina',BarChart3,irog],
-      ['irog-operators','Eficiência individual (IEO)',UserCheck,irog],
-      ['board', 'Diretoria', Briefcase, irog],
-      ['admin-dashboard', 'Resumo da produção', BarChart3, isAdmin],
-      ['irog-iniflex', 'Apontamentos Iniflex', ClipboardList, irog],
-      ['admin-records', 'Todos os registros', ClipboardList, isAdmin],
-      ['irog-drilldown', 'Setores e linhas', Network, irog],
-      ['admin-tv', 'Modo TV', Tv, isAdmin],
-    ]),
-    section('Comunicação interna',[['communication','Mensagens'+(pending?' ('+pending+')':''),Mail,user.permissions.communication!==false]]),
-    section('Suporte de TI', [['service-orders',isAdmin?'Fila de chamados':'Meus chamados',LifeBuoy]]),
-    section('Contingência', [
-      ['mes-session', 'Diário de execução', CalendarClock],
-      ['production-entry', 'Registrar produção', ClipboardPlus,!!user.permissions.can_create_records],
-      ['downtimes', 'Apontar parada', PauseCircle],
-      ['losses', 'Registrar perda', PackageX],
-      ['my-records', 'Meus registros', ClipboardList, !isAdmin && ownRecords],
-    ]),
-    section('Máquinas', [
-
-      ['irog-resource-panel', 'Painel do turno', MonitorPlay, irog],
-      ['irog-machines', 'Indicadores industriais', Factory, irog],
-      ['irog-efficiency', 'Eficiência por equipamento', Activity, irog],
-    ]),
-    section('Operadores', [
-      ['irog-history101', 'Evolução da 101', CalendarClock, irog],
-
-    ]),
-    section('Qualidade e manutenção', [
-      ['quality-log', 'Inspeções e lotes', ShieldCheck],
-      ['maintenance-log', 'Manutenção industrial', Settings2],
-    ]),
-    section('Planejamento e análises', [
-      ['commercial','Prazos por cliente',Briefcase,['admin','director','industrial_manager'].includes(user.role)],
-      ['aps-planning', 'PCP e Gantt', CalendarClock, irog],
-      ['orders-analytics', 'Produção por OP', ClipboardList, irog],
-      ['downtime-analytics', 'Análise de paradas', PauseCircle, irog],
-      ['loss-analytics', 'Análise de perdas', PackageX, irog],
-      ['economic-impact', 'Impacto econômico', DollarSign, irog],
-    ]),
-    section('Relatórios e painéis', [
-      ['admin-reports', 'Relatórios', FileSpreadsheet, isAdmin],
-      ['ai-reports', 'Relatórios com IA', Sparkles, ai],
-      ['dashboard-builder', 'Criar painéis', LayoutGrid, irog],
-      ['ai-formulas', 'Fórmulas e metas', Calculator, ai],
-      ['indicator-dictionary', 'Guia de indicadores', BookOpen, irog],
-    ]),
-    section('Dados e integração', [
-      ['data-quality', 'Qualidade dos dados', ShieldCheck, irog],
-      ['admin-imports', 'Integração Iniflex', UploadCloud, isAdmin],
-      ['admin-alerts', 'Alertas e auditoria', BellRing, irog],
-      ['platform-hub', 'MES, IoT e segurança', Layers, irog],
-    ]),
-    section('Administração', [
-      ['admin-shifts','Turnos dos operadores',CalendarClock,user.role==='admin'],
-      ['admin-links','Contas dos operadores',UserCheck,user.role==='admin'],
-      ['admin-catalog', 'Cadastros industriais', Settings2, isAdmin],
-      ['admin-users', 'Usuários e permissões', Users, user.role==='admin'],
-      ['admin-settings', 'Configurações', SlidersHorizontal, isAdmin],
-    ]),
-
-  ].filter((g) => g.items.length);
+  const sections=visibleGroups(user,pending)
   const normalize = (v: string) =>
     v
       .normalize('NFD')
@@ -442,9 +279,9 @@ export function LayoutShell({ activeRoute, onNavigate, children }: LayoutShellPr
               <span className="text-slate-300" aria-hidden="true">
                 ·
               </span>
-              <span>{isAdmin ? 'Administrador' : 'Produção'}</span>
+              <span>{{admin:'Administrador',ti:'TI',operator:'Operador',director:'Diretoria',industrial_manager:'Gestor industrial',sector_manager:'Gestor de setor'}[user.role]}</span>
             </div>
-            {isAdmin && (
+            {allowed.includes('admin-tv') && (
               <button
                 type="button"
                 onClick={() => handleSelect('admin-tv')}
@@ -470,7 +307,7 @@ export function LayoutShell({ activeRoute, onNavigate, children }: LayoutShellPr
             <div className="mt-3">{children}</div>
           </CalculationHelp>
         </main>
-        {activeRoute!=='admin-tv' && user.permissions.communication!==false && <Chat key={user.id} canSend={user.permissions.direct!==false}/>}
+        {activeRoute!=='admin-tv' && communication && <Chat key={user.id} canSend={user.permissions.direct!==false}/>}
       </div>
     </div>
   );

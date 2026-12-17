@@ -2,6 +2,8 @@
 export type UserRole = 'admin' | 'industrial_manager' | 'sector_manager' | 'director' | 'operator' | 'ti';
 
 export interface UserPermissions {
+  custom_menu?: boolean;
+  [key: `screen_${string}`]: boolean | undefined;
   communication?: boolean;
   direct?: boolean;
   announce_sector?: boolean;

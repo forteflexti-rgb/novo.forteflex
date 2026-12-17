@@ -1,3 +1,4 @@
+import {routeIds} from './lib/navigation';
 import Communication from './components/Communication';
 import ShiftSetup from './components/ShiftSetup';
 import {LinkOperators, PersonalProduction} from './components/PersonalProduction';
@@ -59,7 +60,7 @@ const AiReportsView = lazy(() => import('./components/ai/AiReportsView').then((m
 const FormulasView = lazy(() => import('./components/ai/FormulasView').then((m) => ({ default: m.FormulasView })));
 
 function Workspace() {
-  const { user, loading: authLoading } = useAuth();
+  const { user, logout, loading: authLoading } = useAuth();
   const [route, setRoute] = useState<AppRoute>('service-orders');
   const [catalog, setCatalog] = useState<CatalogData | null>(null);
   const [catalogError, setCatalogError] = useState<string | null>(null);
@@ -101,28 +102,10 @@ function Workspace() {
   const isAdmin = isAdminUser(user);
   const irog = canViewIrog(user);
   const ai = canUseAiReports(user);
-  const blocked =
-    (route==='communication' && user.permissions.communication===false) ||
-    (route==='production-entry' && !user.permissions.can_create_records) ||
-    (route==='my-records' && !(user.permissions.can_view_own_records||user.permissions.can_view_sector_records)) ||
-    (route==='admin-users' && user.role!=='admin') ||
-    (route==='commercial' && !['admin','director','industrial_manager'].includes(user.role)) ||
-    (route === 'mine' && user.role !== 'operator') ||
-    ((route === 'admin-links'||route==='admin-shifts') && user.role !== 'admin') ||
-    ((route === 'ai-reports' || route === 'ai-formulas') && !ai) ||
-    (route.startsWith('irog-') && !irog) ||
-    ((route === 'admin-alerts' ||
-      route === 'board' ||
-      route === 'indicator-dictionary' ||
-      route === 'data-quality' ||
-      route === 'aps-planning' ||
-      route === 'economic-impact' ||
-      route === 'dashboard-builder' ||
-      route === 'platform-hub' ||
-      route.endsWith('-analytics')) &&
-      !irog) ||
-    (route.startsWith('admin-') && route !== 'admin-alerts' && !isAdmin);
-  const safeRoute: AppRoute = blocked ? 'service-orders' : route;
+  const allowed=routeIds(user)
+  const can=(id:AppRoute)=>allowed.includes(id)
+  if(!allowed.length)return <main className="p-8 text-center">Nenhuma tela liberada. Solicite acesso ao administrador. <button className="underline" onClick={logout}>Sair</button></main>
+  const safeRoute=can(route)?route:allowed.find(id=>id!=='admin-tv')??allowed[0]
 
   const handleDrilldown = (target: { level: 'sector' | 'line' | 'machine'; id: string }) => {
     setDrilldownTarget(target);
@@ -134,7 +117,7 @@ function Workspace() {
       <Suspense fallback={<div className="min-h-screen bg-slate-950 flex items-center justify-center text-sm text-slate-300">Carregando Modo TV...</div>}>
         <TvProjectionView
           catalog={catalog}
-          onExit={() => setRoute('admin-dashboard')}
+          onExit={allowed.length===1?logout:() => setRoute('admin-dashboard')}
         />
       </Suspense>
     );
@@ -166,10 +149,10 @@ function Workspace() {
           {irog && safeRoute === 'irog-factory' && (
             <IrogFactoryDashboard
               catalog={catalog}
-              onOpenTvMode={isAdmin ? () => setRoute('admin-tv') : undefined}
-              onDrilldown={handleDrilldown}
-              onOpenPerformance={() => setRoute('irog-balance')}
-              onOpenOperators={() => setRoute('irog-operators')}
+              onOpenTvMode={can('admin-tv') ? () => setRoute('admin-tv') : undefined}
+              onDrilldown={handleDrilldown} showMachines={can('irog-machines')} showSectors={can('irog-drilldown')}
+              onOpenPerformance={can('irog-balance') ? () => setRoute('irog-balance') : undefined}
+              onOpenOperators={can('irog-operators') ? () => setRoute('irog-operators') : undefined}
             />
           )}
 
@@ -220,14 +203,14 @@ function Workspace() {
           {safeRoute === 'my-records' && (
             <MyRecordsView
               catalog={catalog}
-              onGoToEntry={() => setRoute('production-entry')}
+              onGoToEntry={can('production-entry') ? () => setRoute('production-entry') : undefined}
             />
           )}
 
           {isAdmin && safeRoute === 'admin-dashboard' && (
             <AdminDashboard
               catalog={catalog}
-              onOpenTvMode={() => setRoute('admin-tv')}
+              onOpenTvMode={can('admin-tv') ? () => setRoute('admin-tv') : undefined}
             />
           )}
 

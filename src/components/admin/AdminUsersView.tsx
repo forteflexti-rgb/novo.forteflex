@@ -1,3 +1,5 @@
+import { ScreenPermissions } from './ScreenPermissions';
+import { routeIds } from '../../lib/navigation';
 import React, { useCallback, useEffect, useState } from 'react';
 import { UserPlus, Shield, ShieldOff, Pencil, X, CheckCircle2, AlertCircle } from 'lucide-react';
 import { api } from '../../lib/api';
@@ -128,7 +130,7 @@ export function AdminUsersView({ catalog, onCatalogUpdated }: AdminUsersViewProp
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (newSector || creating) return;
+    if (newSector || creating || !routeIds({ role, permissions }).length) return;
     setError(null);
     setFeedback(null);
     setSaving(true);
@@ -265,16 +267,8 @@ export function AdminUsersView({ catalog, onCatalogUpdated }: AdminUsersViewProp
                         </td>
                         <td className="px-4 py-3 text-slate-600">{u.sector_name || 'Geral'}</td>
                         <td className="px-4 py-3 text-xs text-slate-600">
-                          {u.role === 'admin'
-                            ? 'Acesso total administrativo'
-                            : [
-                                u.permissions.can_create_records && 'Lançar',
-                                u.permissions.can_edit_own_records && 'Editar próprios',
-                                u.permissions.can_view_own_records && 'Consultar próprios',
-                                u.permissions.can_view_sector_records && 'Ver setor',
-                              ]
-                                .filter(Boolean)
-                                .join(' · ') || 'Restrito'}
+                          <strong>{routeIds(u).length} telas</strong> ·{' '}
+                          {u.permissions.custom_menu ? 'Personalizado' : 'Padrão do perfil'}
                         </td>
                         <td className="px-4 py-3">
                           <span
@@ -297,7 +291,7 @@ export function AdminUsersView({ catalog, onCatalogUpdated }: AdminUsersViewProp
                             className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-blue-700 hover:bg-blue-50 rounded-md cursor-pointer"
                           >
                             <Pencil className="w-3.5 h-3.5" />
-                            <span>Editar</span>
+                            <span>Editar acessos</span>
                           </button>
                           {!isSelf && (
                             <button
@@ -325,7 +319,7 @@ export function AdminUsersView({ catalog, onCatalogUpdated }: AdminUsersViewProp
       {/* Create / Edit Modal */}
       {modalOpen && (
         <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4 overflow-y-auto">
-          <div className="bg-white border border-slate-200 rounded-xl w-full max-w-xl p-6 space-y-5 my-8">
+          <div className="bg-white border border-slate-200 rounded-xl w-full max-w-3xl p-6 space-y-5 my-8">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <h3 className="text-base font-display font-bold text-[#0f2544]">
                 {editingUser ? `Editar usuário: ${editingUser.full_name}` : 'Novo usuário'}
@@ -548,6 +542,7 @@ export function AdminUsersView({ catalog, onCatalogUpdated }: AdminUsersViewProp
                   })}
                 </fieldset>
               ))}
+              <ScreenPermissions user={{ role, permissions }} change={setPermissions} />
               <div className="flex justify-end gap-2.5 pt-2">
                 <button
                   type="button"
@@ -559,7 +554,7 @@ export function AdminUsersView({ catalog, onCatalogUpdated }: AdminUsersViewProp
                 </button>
                 <button
                   type="submit"
-                  disabled={saving || creating || newSector}
+                  disabled={saving || creating || newSector || !routeIds({ role, permissions }).length}
                   className="min-h-[42px] px-5 py-2 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-lg cursor-pointer"
                 >
                   {saving ? 'Salvando...' : editingUser ? 'Salvar alterações' : 'Cadastrar usuário'}

@@ -45,6 +45,7 @@ import { scopedQueryFilters } from '../GlobalFilterBar';
 interface IrogFactoryDashboardProps {
   catalog: CatalogData;
   onOpenTvMode?: () => void;
+  showMachines?: boolean; showSectors?: boolean;
   onDrilldown?: (target: { level: 'sector' | 'line' | 'machine'; id: string }) => void;
   onOpenPerformance?: () => void;
   onOpenOperators?: () => void;
@@ -174,7 +175,7 @@ function pendingHint(reasons: string[]): string {
   return reasons.length ? 'Dados incompletos — ver memória de cálculo' : 'Sem dados no período';
 }
 
-export function IrogFactoryDashboard({ catalog, onOpenTvMode, onDrilldown, onOpenPerformance, onOpenOperators }: IrogFactoryDashboardProps) {
+export function IrogFactoryDashboard({ catalog, showMachines=true, showSectors=true, onOpenTvMode, onDrilldown, onOpenPerformance, onOpenOperators }: IrogFactoryDashboardProps) {
   const { filters: global } = useGlobalFilters();
   const request = React.useRef(0);
   const filters: DashboardFilters = useMemo(() => ({ ...scopedQueryFilters('irog-factory', global), includeDemo: false }), [global]);
@@ -713,7 +714,7 @@ export function IrogFactoryDashboard({ catalog, onOpenTvMode, onDrilldown, onOpe
                         >
                           <Calculator className="w-3.5 h-3.5 inline" />
                         </button>
-                        {onDrilldown && (
+                        {showSectors && onDrilldown && (
                           <button
                             type="button"
                             onClick={() => onDrilldown({ level: 'sector', id: s.id })}
@@ -794,7 +795,7 @@ export function IrogFactoryDashboard({ catalog, onOpenTvMode, onDrilldown, onOpe
                           >
                             <Calculator className="w-3.5 h-3.5 inline" />
                           </button>
-                          {onDrilldown && (
+                          {showMachines && onDrilldown && (
                             <button
                               type="button"
                               onClick={() => onDrilldown({ level: 'machine', id: m.id })}
