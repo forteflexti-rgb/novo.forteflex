@@ -27,3 +27,14 @@ test('A recuperação direta só aceita o endereço de verificação do projeto 
   ])
     assert.equal(originalRecoveryHash(raw, project), null);
 });
+
+test('Outlook preserva a verificação do projeto e do tipo de link', () => {
+  const project = 'https://local.example.org';
+  const hash = 'x'.repeat(64);
+  const wrap = (value: string) =>
+    'https://nam01.safelinks.protection.outlook.com/?url=' + encodeURIComponent(value);
+  const path = '/auth/v1/verify?type=recovery&token=' + hash;
+  assert.equal(originalRecoveryHash(wrap(project + path), project), hash);
+  assert.equal(originalRecoveryHash(wrap('https://other.example.org' + path), project), null);
+  assert.equal(originalRecoveryHash(wrap('http://localhost:3000/#access_token=x'), project), null);
+});

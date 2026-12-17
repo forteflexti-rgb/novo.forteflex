@@ -35,7 +35,9 @@ export function LoginScreen() {
   );
   const [imgFailed, setImgFailed] = useState(false);
 
-  const [recoveryMode, setRecoveryMode] = useState(false);
+  const [recoveryMode, setRecoveryMode] = useState(
+    () => new URLSearchParams(window.location.search).has('recuperar'),
+  );
   const [recoveryIdentifier, setRecoveryIdentifier] = useState('');
   const [recoveryMessage, setRecoveryMessage] = useState<string | null>(null);
   const [recoverySubmitting, setRecoverySubmitting] = useState(false);
@@ -150,7 +152,9 @@ export function LoginScreen() {
             </h2>
             <p className="text-sm text-slate-500 mt-1.5">
               {recoveryMode
-                ? 'Informe o e-mail corporativo cadastrado para receber o link de redefinição.'
+                ? useLink
+                  ? 'Volte ao e-mail e copie o link sem abrir. Cole abaixo para validar neste portal.'
+                  : 'Informe o e-mail cadastrado. Mantenha esta página aberta e não clique no botão do e-mail.'
                 : 'Entre com seu usuário ou e-mail individual para acessar sua área de trabalho.'}
             </p>
           </div>
@@ -285,8 +289,7 @@ export function LoginScreen() {
                 <label className="block text-sm font-medium text-slate-800">
                   Link original de recuperação
                   <span className="block text-xs mt-1 mb-2">
-                    No e-mail mais recente, clique com o botão direito em Reset Password e copie o endereço do
-                    link sem abrir. Cole aqui apenas o link que você solicitou.
+                    No e-mail mais recente, clique com o botão direito em Reset Password e selecione Copiar endereço do link. No celular, pressione e segure para copiar. Não cole endereços localhost.
                   </span>
                   <input
                     type="password"
@@ -312,6 +315,7 @@ export function LoginScreen() {
                   onClick={() => {
                     setLink('');
                     chooseLink(false);
+                    window.history.replaceState(null, '', window.location.pathname);
                     setRecoveryMode(false);
                     setError(null);
                     setRecoveryMessage(null);

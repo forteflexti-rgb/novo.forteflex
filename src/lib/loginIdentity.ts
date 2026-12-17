@@ -10,7 +10,11 @@ export function recoveryToken(hash: string) {
 
 export function originalRecoveryHash(raw: string, project: string) {
   try {
-    const url = new URL(raw.trim());
+    // Unwrap Outlook links locally. Never navigate to the supplied URL.
+    const outer = new URL(raw.trim());
+    const url = outer.protocol === 'https:' && outer.hostname.endsWith('.safelinks.protection.outlook.com')
+      ? new URL(outer.searchParams.get('url') || '')
+      : outer;
     if (
       url.origin !== new URL(project).origin ||
       url.protocol !== 'https:' ||
