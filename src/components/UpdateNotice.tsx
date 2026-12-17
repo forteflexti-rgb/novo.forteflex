@@ -35,10 +35,14 @@ export function UpdateNotice() {
     };
   }, [user, available]);
   if (!user || !available || recovery || user.password_required_at) return null;
+  function requestUpdate() {
+    if (!window.confirm('Já salvou seu trabalho? Atualizar agora descarta alterações e mensagens que ainda não foram salvas ou enviadas. Clique em Cancelar para continuar trabalhando.')) return;
+    window.location.reload();
+  }
   return (
     <aside role="status" className="fixed top-3 left-1/2 -translate-x-1/2 z-[100] w-max max-w-[95vw] rounded-xl bg-teal-950 text-white shadow-xl px-4 py-3 text-sm">
       {!dismissed && <p className="mb-2">Nova versão disponível. Salve seu trabalho antes de atualizar.</p>}
-      <button className="font-semibold underline" onClick={() => window.location.reload()}>Atualizar página</button>
+      <button className="font-semibold underline" onClick={requestUpdate}>Atualizar página</button>
       {!dismissed && <button className="ml-5" onClick={() => setDismissed(true)}>Mais tarde</button>}
     </aside>
   );
