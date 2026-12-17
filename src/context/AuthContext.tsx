@@ -1,5 +1,6 @@
+import { takeReloadSession } from '../lib/reloadSession';
 import { originalRecoveryHash } from '../lib/loginIdentity';
-import { endPortalSession, supabase, supabaseUrl, takeRecoveryToken } from '../lib/supabase';
+import { prepareReload, endPortalSession, supabase, supabaseUrl, takeRecoveryToken } from '../lib/supabase';
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { api, getStoredToken, setStoredToken } from '../lib/api';
 import type { UserProfile } from '../types';
@@ -43,6 +44,22 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     const incoming = takeRecoveryToken();
+    const saved = takeReloadSession();
+    if (!incoming && saved && supabase) {
+      void (async () => {
+        try {
+          const { data, error } = await supabase.auth.setSession(saved);
+          if (error || !data.session) throw new Error();
+          setStoredToken(data.session.access_token);
+          await refreshUser();
+        } catch {
+          endPortalSession();
+          setStoredToken(null);
+          setLoading(false);
+        }
+      })();
+      return;
+    }
     if (!incoming || !supabase) {
       setLoading(false);
       return;
@@ -153,8 +170,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     function leave() {
       // Never show a snapshot of the authenticated workspace on Back/Forward.
       document.documentElement.hidden = true;
+      if (user && !recovery && getStoredToken()) prepareReload();
+      else endPortalSession();
       setStoredToken(null);
-      endPortalSession();
     }
     function restore(event: PageTransitionEvent) {
       if (event.persisted) window.location.replace('/');
@@ -165,7 +183,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       window.removeEventListener('pagehide', leave);
       window.removeEventListener('pageshow', restore);
     };
-  }, []);
+  }, [user, recovery]);
 
   const logout = useCallback(() => {
     setRecovery(false);

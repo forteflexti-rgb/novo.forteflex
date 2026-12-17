@@ -1,3 +1,4 @@
+import { UpdateNotice } from './components/UpdateNotice';
 import PasswordChange from './components/PasswordChange';
 import {routeIds} from './lib/navigation';
 import Communication from './components/Communication';
@@ -80,12 +81,23 @@ function Workspace() {
 
   useEffect(() => {
     if (user && !recovery && !user.password_required_at) {
-      setRoute(user.role==='operator'?'mine':user.role==='ti'?'service-orders':canViewIrog(user)?'irog-factory':'service-orders');
+      const previous = window.history.state?.portalRoute;
+      const fallback = user.role==='operator'?'mine':user.role==='ti'?'service-orders':canViewIrog(user)?'irog-factory':'service-orders';
+      setRoute(previous?.userId === user.id && routeIds(user).includes(previous.route) ? previous.route : fallback);
       loadCatalog();
     } else {
       setCatalog(null);
     }
   }, [user, recovery, loadCatalog]);
+
+  useEffect(() => {
+    if (!user || recovery || user.password_required_at) return;
+    function rememberScreen() {
+      window.history.replaceState({ ...window.history.state, portalRoute: { userId: user!.id, route } }, '');
+    }
+    window.addEventListener('pagehide', rememberScreen);
+    return () => window.removeEventListener('pagehide', rememberScreen);
+  }, [user, route, recovery]);
 
   if (authLoading) {
     return (
@@ -253,6 +265,7 @@ export default function App() {
         <AuthProvider>
           <GlobalFiltersProvider>
             <Workspace />
+            <UpdateNotice />
           </GlobalFiltersProvider>
         </AuthProvider>
       </ThemeProvider>
