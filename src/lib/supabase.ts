@@ -19,6 +19,39 @@ export function takeRecoveryToken(){
  incoming=null
  return token
 }
+// Discard credentials saved by older portal versions, without touching other apps.
+if (typeof window !== 'undefined' && isSupabaseConfigured) {
+  const key = 'sb-' + new URL(supabaseUrl).hostname.split('.')[0] + '-auth-token';
+  try {
+    for (const name of ['novo_forteflex_token', key, key + '-user', key + '-code-verifier']) {
+      window.localStorage.removeItem(name);
+    }
+  } catch {
+    // Storage can be disabled. Authentication still works in memory.
+  }
+}
+
 export const supabase: SupabaseClient | null = isSupabaseConfigured
-  ? createClient(supabaseUrl, supabaseAnonKey)
+  ? createClient(supabaseUrl, supabaseAnonKey, {
+      auth: { persistSession: false, detectSessionInUrl: Boolean(incoming) },
+    })
   : null;
+
+// Track refreshes synchronously so pagehide never has to await getSession().
+let activeToken: string | null = null;
+supabase?.auth.onAuthStateChange((_event, session) => {
+  activeToken = session?.access_token ?? null;
+});
+
+export function endPortalSession() {
+  const token = activeToken;
+  activeToken = null;
+  if (!token) return;
+  // Closing the tab can interrupt ordinary requests. A fresh document always
+  // starts signed out, even if the network is unavailable during teardown.
+  void fetch(new URL('/auth/v1/logout?scope=local', supabaseUrl), {
+    method: 'POST',
+    keepalive: true,
+    headers: { apikey: supabaseAnonKey, Authorization: 'Bearer ' + token },
+  }).catch(() => {});
+}

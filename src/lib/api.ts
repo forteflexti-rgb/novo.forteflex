@@ -32,26 +32,15 @@ const EMPTY_IROG_CATALOG = {
   irogGoals: [],
 } satisfies Partial<CatalogData>;
 
-const TOKEN_KEY = 'novo_forteflex_token';
+// Only the current document can use this token.
+let currentToken: string | null = null;
 
 export function getStoredToken(): string | null {
-  try {
-    return localStorage.getItem(TOKEN_KEY);
-  } catch {
-    return null;
-  }
+  return currentToken;
 }
 
 export function setStoredToken(token: string | null): void {
-  try {
-    if (token) {
-      localStorage.setItem(TOKEN_KEY, token);
-    } else {
-      localStorage.removeItem(TOKEN_KEY);
-    }
-  } catch {
-    // ignore storage errors
-  }
+  currentToken = token;
 }
 
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
