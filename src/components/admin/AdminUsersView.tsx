@@ -44,6 +44,42 @@ export function AdminUsersView({ catalog, onCatalogUpdated }: AdminUsersViewProp
   const [role, setRole] = useState<UserRole>('operator');
   const [sectorId, setSectorId] = useState('');
   const [permissions, setPermissions] = useState<UserPermissions>(DEFAULT_PERMISSIONS);
+  const [newSector, showSector] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [code, C] = useState('');
+  const [name, N] = useState('');
+  const [added, add] = useState<{ id: string; name: string; code: string }[]>([]);
+  const sectors = [...catalog.sectors, ...added.filter((a) => !catalog.sectors.some((s) => s.id === a.id))];
+  function resetSector() {
+    showSector(false);
+    C('');
+    N('');
+  }
+  async function createSector() {
+    const data = { code: code.trim().toUpperCase(), name: name.trim() };
+    if (!data.code || !data.name) return setError('Informe o código e o nome do setor.');
+    if (
+      sectors.some(
+        (s) =>
+          s.code.trim().toUpperCase() === data.code ||
+          s.name.trim().toUpperCase() === data.name.toUpperCase(),
+      )
+    )
+      return setError('Código ou nome já cadastrado. Selecione o setor existente.');
+    setCreating(true);
+    setError(null);
+    try {
+      const { id } = await api.createSector(data);
+      add((prev) => [...prev, { id, ...data }]);
+      setSectorId(id);
+      resetSector();
+      onCatalogUpdated();
+    } catch {
+      setError('Não foi possível cadastrar o setor. Confira o código e tente novamente.');
+    } finally {
+      setCreating(false);
+    }
+  }
   const [saving, setSaving] = useState(false);
 
   const loadUsers = useCallback(async () => {
@@ -72,6 +108,7 @@ export function AdminUsersView({ catalog, onCatalogUpdated }: AdminUsersViewProp
     setSectorId('');
     setPermissions(DEFAULT_PERMISSIONS);
     setError(null);
+    resetSector();
     setModalOpen(true);
   };
 
@@ -85,11 +122,13 @@ export function AdminUsersView({ catalog, onCatalogUpdated }: AdminUsersViewProp
     setSectorId(u.sector_id || '');
     setPermissions({ ...DEFAULT_PERMISSIONS, ...u.permissions });
     setError(null);
+    resetSector();
     setModalOpen(true);
   };
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (newSector || creating) return;
     setError(null);
     setFeedback(null);
     setSaving(true);
@@ -293,6 +332,7 @@ export function AdminUsersView({ catalog, onCatalogUpdated }: AdminUsersViewProp
               </h3>
               <button
                 type="button"
+                disabled={creating}
                 onClick={() => setModalOpen(false)}
                 className="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg cursor-pointer"
               >
@@ -356,12 +396,71 @@ export function AdminUsersView({ catalog, onCatalogUpdated }: AdminUsersViewProp
                     className="w-full min-h-[42px] px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
                   >
                     <option value="">Geral / Sem setor fixo</option>
-                    {catalog.sectors.map((s) => (
+                    {sectors.map((s) => (
                       <option key={s.id} value={s.id}>
                         {s.name}
                       </option>
                     ))}
                   </select>
+                  {!newSector ? (
+                    <button
+                      type="button"
+                      className="text-blue-700 text-sm font-semibold mt-2"
+                      onClick={() => {
+                        setError(null);
+                        showSector(true);
+                      }}
+                    >
+                      + Cadastrar setor
+                    </button>
+                  ) : (
+                    <fieldset
+                      disabled={creating}
+                      className="mt-2 grid gap-2 text-sm bg-blue-50 rounded-lg p-3"
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          if (!creating) void createSector();
+                        }
+                      }}
+                    >
+                      <label>
+                        Código
+                        <input
+                          className="bg-white border rounded p-2 w-full uppercase"
+                          value={code}
+                          onChange={(e) => C(e.target.value)}
+                        />
+                      </label>
+                      <label>
+                        Nome do setor
+                        <input
+                          className="bg-white border rounded p-2 w-full"
+                          value={name}
+                          onChange={(e) => N(e.target.value)}
+                        />
+                      </label>
+                      <p className="text-xs">
+                        O setor ficará disponível no sistema mesmo se você cancelar o cadastro do usuário.
+                      </p>
+                      <button
+                        type="button"
+                        className="bg-blue-700 rounded p-2 text-white"
+                        onClick={createSector}
+                      >
+                        {creating ? 'Salvando…' : 'Salvar e selecionar setor'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          resetSector();
+                          setError(null);
+                        }}
+                      >
+                        Cancelar setor
+                      </button>
+                    </fieldset>
+                  )}
                 </div>
                 <div className="sm:col-span-2">
                   <label className="block text-xs font-medium text-slate-700 mb-1">
@@ -452,6 +551,7 @@ export function AdminUsersView({ catalog, onCatalogUpdated }: AdminUsersViewProp
               <div className="flex justify-end gap-2.5 pt-2">
                 <button
                   type="button"
+                  disabled={creating}
                   onClick={() => setModalOpen(false)}
                   className="min-h-[42px] px-4 py-2 text-sm font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg cursor-pointer"
                 >
@@ -459,7 +559,7 @@ export function AdminUsersView({ catalog, onCatalogUpdated }: AdminUsersViewProp
                 </button>
                 <button
                   type="submit"
-                  disabled={saving}
+                  disabled={saving || creating || newSector}
                   className="min-h-[42px] px-5 py-2 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-lg cursor-pointer"
                 >
                   {saving ? 'Salvando...' : editingUser ? 'Salvar alterações' : 'Cadastrar usuário'}

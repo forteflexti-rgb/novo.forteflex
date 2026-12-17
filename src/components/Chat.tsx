@@ -1,0 +1,253 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { MessagesSquare, Minus, ArrowLeft, Send } from 'lucide-react';
+import { supabase } from '../lib/supabase';
+import { mail } from './Communication';
+type Contact = { id: string; name: string; username: string };
+type Alert = { id: string; name: string; sender: string; total: number };
+type Message = { id: string; body: string; mine: boolean; sent: string; seen: string | null };
+export default function Chat({ canSend }: { canSend: boolean }) {
+  const [open, O] = useState(false),
+    [peer, P] = useState(''),
+    [contacts, C] = useState<Contact[]>([]),
+    [alerts, A] = useState<Alert[]>([]),
+    [messages, M] = useState<Message[]>([]);
+  const [drafts, D] = useState<Record<string, string>>({}),
+    [filter, F] = useState(''),
+    [error, E] = useState(''),
+    [offline, H] = useState(false),
+    [busy, B] = useState(false),
+    [revision, R] = useState(0);
+  const notified = useRef(new Set<string>()),
+    bottom = useRef<HTMLDivElement>(null),
+    attempt = useRef({ peer: '', body: '', nonce: '' });
+  const draft = drafts[peer] || '';
+  function select(id: string) {
+    P(id);
+    M([]);
+    E('');
+    F('');
+    O(true);
+  }
+  function refresh() {
+    R((n) => n + 1);
+    window.dispatchEvent(new Event('mail:change'));
+  }
+  useEffect(() => {
+    let alive = true,
+      loading = false;
+    async function sync() {
+      if (!alive || loading || document.hidden) return;
+      loading = true;
+      try {
+        const { data, error } = await supabase!.rpc('portal_chat', { peer: peer || null, expanded: open });
+        if (!alive) return;
+        if (error) throw error;
+        H(false);
+        const unread: Alert[] = data.alerts;
+        A(unread);
+        if (open) {
+          C(data.contacts);
+          M(data.thread || []);
+        }
+        const incoming = unread.find((a) => !notified.current.has(a.id));
+        if (incoming) {
+          unread.forEach((a) => notified.current.add(a.id));
+          window.dispatchEvent(new Event('mail:change'));
+          if (!open) select(incoming.sender);
+        }
+      } catch {
+        if (alive) {
+          H(true);
+          M([]);
+          C([]);
+          A([]);
+        }
+      } finally {
+        loading = false;
+      }
+    }
+    sync();
+    const timer = setInterval(sync, open ? 3000 : 6000);
+    document.addEventListener('visibilitychange', sync);
+    window.addEventListener('mail:change', sync);
+    return () => {
+      alive = false;
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', sync);
+      window.removeEventListener('mail:change', sync);
+    };
+  }, [open, peer, revision]);
+  useEffect(() => {
+    bottom.current?.scrollIntoView({ block: 'nearest' });
+  }, [messages.at(-1)?.id, open]);
+  async function act(id?: string) {
+    if (busy) return;
+    B(true);
+    E('');
+    try {
+      if (id) await mail('read', { id });
+      else {
+        const body = draft.trim();
+        if (!body) return;
+        if (attempt.current.peer !== peer || attempt.current.body !== body)
+          attempt.current = { peer, body, nonce: crypto.randomUUID() };
+        await mail('send', { kind: 'direct', body, target: peer, nonce: attempt.current.nonce });
+        attempt.current.nonce = '';
+        attempt.current.body = '';
+        D((d) => ({ ...d, [peer]: '' }));
+      }
+      refresh();
+    } catch (e: any) {
+      E(e.message);
+    } finally {
+      B(false);
+    }
+  }
+  const current = contacts.find((c) => c.id === peer);
+  const other = alerts.find((a) => a.sender !== peer);
+  const count = alerts.reduce((n, a) => n + a.total, 0);
+  const badge = (n: number) =>
+    n > 0 ? <span className="rounded-full bg-amber-300 text-slate-950 text-xs px-2 py-1">{n}</span> : null;
+  return (
+    <aside aria-label="Chat interno" className="fixed z-[60] bottom-3 right-3 text-sm text-slate-800">
+      {!open ? (
+        <button
+          onClick={() => select('')}
+          className="flex items-center gap-2 bg-teal-900 text-white rounded-full shadow-lg px-4 py-3"
+        >
+          <MessagesSquare size={18} />
+          Chat {badge(count)}
+        </button>
+      ) : (
+        <section className="w-[min(23rem,calc(100vw-1.5rem))] h-[min(32rem,85dvh)] rounded-2xl overflow-hidden border bg-white shadow-2xl flex flex-col">
+          <header className="flex gap-3 bg-teal-900 text-white items-center p-3">
+            {peer && (
+              <button aria-label="Ver contatos" disabled={busy} onClick={() => select('')}>
+                <ArrowLeft />
+              </button>
+            )}
+            <strong className="truncate flex-1">
+              {peer
+                ? current?.name || alerts.find((a) => a.sender === peer)?.name || 'Conversa'
+                : 'Chat interno'}
+            </strong>
+            {badge(count)}
+            <button aria-label="Minimizar chat" onClick={() => O(false)}>
+              <Minus />
+            </button>
+          </header>
+          {offline && <p className="p-3 text-red-800">Chat indisponível. Tentando reconectar…</p>}
+          {error && (
+            <p role="alert" className="p-2 text-red-800">
+              {error}
+            </p>
+          )}
+          {!peer ? (
+            <>
+              <input
+                className="border rounded-lg m-3 p-2"
+                type="search"
+                placeholder="Buscar pessoa"
+                value={filter}
+                onChange={(e) => F(e.target.value)}
+              />
+              <div className="overflow-y-auto">
+                {contacts
+                  .filter((c) => (c.name + ' ' + c.username).toLowerCase().includes(filter.toLowerCase()))
+                  .sort(
+                    (a, b) =>
+                      Number(alerts.some((v) => v.sender === b.id)) -
+                      Number(alerts.some((v) => v.sender === a.id)),
+                  )
+                  .map((c) => (
+                    <button
+                      key={c.id}
+                      className="p-3 w-full text-left border-b hover:bg-teal-50 flex items-center"
+                      onClick={() => select(c.id)}
+                    >
+                      <span className="flex-1">
+                        {c.name}
+                        <small className="block text-slate-500">{c.username}</small>
+                      </span>
+                      {badge(alerts.find((a) => a.sender === c.id)?.total || 0)}
+                    </button>
+                  ))}
+              </div>
+            </>
+          ) : (
+            <>
+              {other && (
+                <button disabled={busy} className="bg-amber-50 p-2" onClick={() => select(other.sender)}>
+                  Nova mensagem de {other.name} →
+                </button>
+              )}
+              <div className="flex-1 min-h-0 overflow-y-auto bg-slate-100 p-3 space-y-2" role="log">
+                {messages.length === 60 && <p className="text-xs text-center">Últimas 60 mensagens</p>}
+                {messages.map((m) => (
+                  <div
+                    key={m.id}
+                    className={
+                      'rounded-xl p-3 w-fit max-w-[90%] shadow-sm ' +
+                      (m.mine ? 'ml-auto bg-teal-100' : 'bg-white')
+                    }
+                  >
+                    <p className="whitespace-pre-wrap break-words">{m.body}</p>
+                    <small className="block mt-1 text-slate-600">
+                      {new Date(m.sent).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}
+                      {m.mine && m.seen ? ' · Lida' : ''}
+                    </small>
+                    {!m.mine && !m.seen && (
+                      <button
+                        disabled={busy}
+                        className="text-teal-800 text-xs font-semibold"
+                        onClick={() => act(m.id)}
+                      >
+                        Confirmar leitura
+                      </button>
+                    )}
+                  </div>
+                ))}
+                <div ref={bottom} />
+              </div>
+              {canSend && current ? (
+                <form
+                  className="p-2 flex gap-2"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    void act();
+                  }}
+                >
+                  <textarea
+                    aria-label="Mensagem"
+                    placeholder="Digite sua mensagem"
+                    className="border rounded-lg p-2 flex-1 min-w-0 resize-none"
+                    rows={2}
+                    disabled={busy}
+                    maxLength={4000}
+                    value={draft}
+                    onChange={(e) => D({ ...drafts, [peer]: e.target.value })}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                        e.preventDefault();
+                        void act();
+                      }
+                    }}
+                  />
+                  <button
+                    aria-label="Enviar"
+                    className="rounded-xl bg-teal-800 px-3 text-white disabled:opacity-40"
+                    disabled={busy || !draft.trim()}
+                  >
+                    <Send size={18} />
+                  </button>
+                </form>
+              ) : (
+                <p className="p-2">Envio indisponível</p>
+              )}
+            </>
+          )}
+        </section>
+      )}
+    </aside>
+  );
+}

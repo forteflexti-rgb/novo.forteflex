@@ -1,3 +1,4 @@
+import Chat from './Chat';
 import {mail} from './Communication';
 import {Mail} from 'lucide-react';
 import { portal } from '../lib/tickets';
@@ -469,6 +470,7 @@ export function LayoutShell({ activeRoute, onNavigate, children }: LayoutShellPr
             <div className="mt-3">{children}</div>
           </CalculationHelp>
         </main>
+        {activeRoute!=='admin-tv' && user.permissions.communication!==false && <Chat key={user.id} canSend={user.permissions.direct!==false}/>}
       </div>
     </div>
   );
