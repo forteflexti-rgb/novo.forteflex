@@ -330,12 +330,17 @@ export function analyzeOperators(
   const keyDay = (id:string,day:string)=>JSON.stringify([id,day]);
   const keyPerson = (id:string,day:string,name:string)=>JSON.stringify([id,day,name.trim()]);
   const worked = new Set(events.map(e=>keyPerson(e.resource_id,e.production_date,e.operator_name??'')));
+  const verifiedDays = new Set(losses.filter(l=>l.source==='iniflex_api' && l.evidence==='matched')
+    .map(l=>keyDay(l.resource_id,l.production_date)));
+  const lossDays = new Set(losses.filter(l=>l.source==='iniflex_api').map(l=>keyDay(l.resource_id,l.production_date)));
+  const check101 = (id:string) => resourceCode.get(id)?.trim()==='101';
   const pendingLoss = new Set<string>();
   const lossResources = new Set<string>();
   for (const l of losses) {
     if (l.source !== 'iniflex_api') continue;
     lossResources.add(l.resource_id);
     const name=l.machine_operator_name?.trim();
+    if(check101(l.resource_id) && l.evidence!=='matched') pendingLoss.add(keyDay(l.resource_id,l.production_date));
     if(l.weight_kg==null || Number(l.weight_kg)<0 || (Number(l.weight_kg)>0 &&
         (!name || !worked.has(keyPerson(l.resource_id,l.production_date,name))))) {
       pendingLoss.add(keyDay(l.resource_id,l.production_date));
@@ -343,9 +348,11 @@ export function analyzeOperators(
   }
   const pendingDays = (a:Analyzed)=>new Set(a.events.filter(e=>
     pendingLoss.has(keyDay(e.resource_id,e.production_date)) ||
+    (check101(e.resource_id) && (!lossDays.has(keyDay(e.resource_id,e.production_date)) || !e.badgeVerified)) ||
     (scheduled.has(e.resource_id) && resourceCode.get(e.resource_id)?.trim()!=='101' && !lossResources.has(e.resource_id))
   ).map(e=>e.production_date));
   for (const l of losses) {
+    if (check101(l.resource_id) && l.evidence !== 'matched') continue;
     const a = l.machine_operator_name ? ops.get(l.machine_operator_name.trim()) : undefined;
     if (!a || l.source!=='iniflex_api' || l.weight_kg==null || Number(l.weight_kg)<0 ||
       !worked.has(keyPerson(l.resource_id,l.production_date,a.name))) continue;
@@ -447,7 +454,9 @@ export function analyzeOperators(
       new Set(a.events.flatMap(e => e.operator_id ? [e.operator_id] : [])).size <= 1;
     const quality = days || !validQuality ? null : q;
     const hasLossData = a.events.every(e=>lossResources.has(e.resource_id) || resourceCode.get(e.resource_id)?.trim()==='101');
-    const previewQuality = days && validQuality && hasLossData ? pct(q) : null;
+    const canEstimate = a.events.every(e => !check101(e.resource_id) ||
+      (e.badgeVerified && verifiedDays.has(keyDay(e.resource_id,e.production_date))));
+    const previewQuality = days && validQuality && hasLossData && canEstimate ? pct(q) : null;
     const complete = withStd === a.events.length && a.events.every(e => e.startMs != null && e.endMs != null && e.endMs > e.startMs);
     const calculated = complete && q != null && performance != null && utilization != null
       ? pct(performance * utilization * q) : null;
@@ -665,7 +674,7 @@ export function analyzeOperators(
         ...(summary.preview?.efficiencyIndexPercent != null && unresolved.has(date) && perf != null && util != null && apiKg > 0 && d.loss >= 0 && d.loss <= apiKg
           ? { previewIEO: pct(perf * util * (1 - d.loss / apiKg)) } : {}),
         performancePercent: pct(perf), utilizationPercent: pct(util), qualityPercent: pct(q),
-        efficiencyIndexPercent: perf !== null && util !== null && q !== null ? pct(perf * util * q) : null,
+        efficiencyIndexPercent: !a.events.some(e=>e.production_date===date && e.stdMinutes===null) && perf !== null && util !== null && q !== null ? pct(perf * util * q) : null,
       };
     });
 
@@ -684,6 +693,7 @@ export function analyzeOperators(
     const shiftStops = resourceIds.length === 1 ? shiftContext(data.downtime ?? [], resourceIds[0], ws) : [];
     const issues: string[] = [];
     if (missingSchedule(a)) issues.push('Há produção fora da vigência dos turnos da máquina');
+    if (a.events.some(e=>check101(e.resource_id) && !e.badgeVerified)) issues.push('Matrícula da API não conferida');
     if (unresolved.size) issues.push('Conferir perdas em ' + unresolved.size + ' dia(s) sem registro de perdas, peso ou vínculo confirmado');
     const missing = a.events.filter(e => e.stdMinutes === null).length;
     if (missing) issues.push(missing + ' apontamento(s) sem meta válida');

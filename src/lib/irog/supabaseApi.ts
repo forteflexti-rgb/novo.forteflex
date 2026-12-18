@@ -1,3 +1,4 @@
+import { applyEvidence101 } from './evidence101';
 /**
  * Funções de API do IROG, paradas, perdas, alertas e auditoria — direto no Supabase (RLS).
  * Substituem as rotas Express da versão importada (/api/irog, /api/downtimes, /api/losses,
@@ -170,7 +171,22 @@ async function loadIrogSourceData(filters: Partial<DashboardFilters> = {}, pilot
       fetchAll('loss_reasons', '*'), // inclui counts_for_operator quando a fase 4a estiver aplicada
       fetchAll('production_goals', 'metric,target_percent,sector_id,line_id,resource_id,active'),
     ]);
-  return { sectors, lines, shifts, products, resources, events, losses, downtime, calendars, exceptions, standards, downtimeReasons, lossReasons, goals, orders, orderOperations, operatorShifts } as any;
+  const source: IrogSourceData = { sectors, lines, shifts, products, resources, events, losses, downtime, calendars, exceptions, standards, downtimeReasons, lossReasons, goals, orders, orderOperations, operatorShifts };
+  const machine = resources.find(r => r.active && r.code.trim() === '101');
+  if (machine && (!pilotId || pilotId === machine.id)) {
+    const dates = [...events, ...losses].filter(x => x.resource_id === machine.id && x.source === 'iniflex_api')
+      .map(x => x.production_date).sort();
+    if (dates.length) {
+      // Keep machine totals available on RPC failure, but never approve an unverified IEO.
+      try {
+        const { data, error } = await db().rpc('evidence_101',{p_start: dates[0], p_end: dates.at(-1)});
+        applyEvidence101(source,machine.id,error ? null : data);
+      } catch {
+        applyEvidence101(source,machine.id,null);
+      }
+    }
+  }
+  return source;
 }
 
 export async function getIrogOverview(filters: Partial<DashboardFilters> = {}): Promise<IrogFactoryOverview> {

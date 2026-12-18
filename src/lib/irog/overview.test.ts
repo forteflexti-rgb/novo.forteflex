@@ -11,7 +11,7 @@ const base = (): IrogSourceData => ({
   resources: [{ id: 'r1', code: '101', name: 'Extrusora', sector_id: 's1', line_id: 'l1', active: true }],
   events: [
     {
-      id: 'e1', resource_id: 'r1', step_id: null, product_id: 'p1', shift_id: 't1', operator_id: null, order_id: 'op',
+      badgeVerified:true, id: 'e1', resource_id: 'r1', step_id: null, product_id: 'p1', shift_id: 't1', operator_id: null, order_id: 'op',
       production_date: '2026-10-05', started_at: '2026-10-05T06:00:00-03:00', ended_at: '2026-10-05T10:00:00-03:00',
       worked_minutes: 240, quantity: 240, unit: 'kg', net_weight_kg: 240, source: 'iniflex_api',
     },
@@ -89,7 +89,7 @@ test('ranking por operador: horas sem dupla contagem, desempenho pelo padrão e 
     { ...data.events[0], id: 'a2', operator_name: 'ANA', source: 'iniflex_api', started_at: '2026-10-05T07:00:00-03:00', ended_at: '2026-10-05T09:00:00-03:00', worked_minutes: 120, quantity: 60, net_weight_kg: 60 },
     { ...data.events[0], id: 'b1', operator_name: 'BRUNO', source: 'iniflex_report', started_at: '2026-10-05T10:00:00-03:00', ended_at: '2026-10-05T11:00:00-03:00', worked_minutes: 60, quantity: 30, net_weight_kg: 30 },
   ];
-  data.losses = [{ id: 'l1', resource_id: 'r1', production_date: '2026-10-05', quantity: 9, unit: 'kg', weight_kg: 9, reason_id: null, reason_text: null, source: 'iniflex_api', created_at: '', operator_name: 'QUEM LANÇOU', machine_operator_name: 'ANA' }];
+  data.losses = [{ evidence:'matched', id: 'l1', resource_id: 'r1', production_date: '2026-10-05', quantity: 9, unit: 'kg', weight_kg: 9, reason_id: null, reason_text: null, source: 'iniflex_api', created_at: '', operator_name: 'QUEM LANÇOU', machine_operator_name: 'ANA' }];
   data.shifts = [{ id: 't1', name: '1º Turno', start_time: '06:00:00', end_time: '14:00:00', break_minutes: 60 }];
   const ov = buildIrogOverview(data, { startDate: '2026-10-05', endDate: '2026-10-05', includeDemo: true });
   const [ana, bruno] = ov.operatorRanking!;
@@ -115,6 +115,7 @@ test('índice do operador: turno da máquina cruza meia-noite e o apontamento se
     { ...data.events[0], id: 'n1', operator_name: 'CARLA', source: 'iniflex_api', started_at: '2026-10-05T22:00:00-03:00', ended_at: '2026-10-06T06:00:00-03:00', worked_minutes: 480, quantity: 420, net_weight_kg: 420 },
     { ...data.events[0], id: 'n2', operator_name: 'CARLA', source: 'iniflex_api', production_date: '2026-10-06', started_at: '2026-10-06T06:00:00-03:00', ended_at: '2026-10-06T06:30:00-03:00', worked_minutes: 30, quantity: 0, net_weight_kg: 0 },
   ];
+  data.losses = data.events.map(e=>({...e, machine_operator_name:'CARLA', evidence:'matched', weight_kg:0,quantity:0,reason_id:null,reason_text:null,created_at:''}));
   const ov = buildIrogOverview(data, { startDate: '2026-10-05', endDate: '2026-10-06', includeDemo: true });
   const carla = ov.operatorRanking![0];
   assert.equal(carla.shiftCount, 2); // escala específica credita todo turno com atividade
@@ -129,7 +130,7 @@ test('índice do operador com planilha + API: qualidade vem da parte com perda p
     { ...data.events[0], id: 'p1', operator_name: 'DANI', source: 'iniflex_report', production_date: '2026-10-05', started_at: '2026-10-05T06:00:00-03:00', ended_at: '2026-10-05T13:00:00-03:00', worked_minutes: 420, quantity: 420, net_weight_kg: 420 },
     { ...data.events[0], id: 'p2', operator_name: 'DANI', source: 'iniflex_api', production_date: '2026-10-06', started_at: '2026-10-06T06:00:00-03:00', ended_at: '2026-10-06T13:00:00-03:00', worked_minutes: 420, quantity: 420, net_weight_kg: 420 },
   ];
-  data.losses = [{ id: 'l1', resource_id: 'r1', production_date: '2026-10-06', quantity: 42, unit: 'kg', weight_kg: 42, reason_id: null, reason_text: null, source: 'iniflex_api', created_at: '', operator_name: 'X', machine_operator_name: 'DANI' }];
+  data.losses = [{ evidence:'matched', id: 'l1', resource_id: 'r1', production_date: '2026-10-06', quantity: 42, unit: 'kg', weight_kg: 42, reason_id: null, reason_text: null, source: 'iniflex_api', created_at: '', operator_name: 'X', machine_operator_name: 'DANI' }];
   const ov = buildIrogOverview(data, { startDate: '2026-10-05', endDate: '2026-10-06', includeDemo: true });
   const dani = ov.operatorRanking![0];
   assert.equal(dani.qualityPercent, 90); // 42 kg de perda sobre os 420 kg da API
