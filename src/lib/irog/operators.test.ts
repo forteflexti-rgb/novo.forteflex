@@ -20,11 +20,12 @@ type Ev = { id: string; res: string; a: string; b: string; kg: number | null; me
 /** Cada apontamento numa OP própria; `meta` (padrão true) = OP com meta de 100 kg/h. */
 function run(list: Ev[], name = 'MARCOS') {
   const events = list.map((e) => ({
-    id: e.id, resource_id: e.res, step_id: null, product_id: `p-${e.id}`, shift_id: null, operator_id: null, order_id: `o-${e.id}`,
+    badgeVerified: true, id: e.id, resource_id: e.res, step_id: null, product_id: `p-${e.id}`, shift_id: null, operator_id: null, order_id: `o-${e.id}`,
     production_date: e.a.slice(0, 10), started_at: iso(e.a), ended_at: iso(e.b), worked_minutes: null,
     quantity: e.kg ?? 0, unit: 'kg', net_weight_kg: e.kg, source: 'iniflex_api', operator_name: name,
   }));
-  const r = analyzeOperators(events as any, [], {
+  const confirmed = events.map(e=>({...e,weight_kg:0,machine_operator_name:name,evidence:'matched'}));
+  const r = analyzeOperators(events as any, confirmed as any, {
     standards: [], shifts: [], products: [], resources: RESOURCES, lossReasons: [],
     orders: events.map((e) => ({ id: e.order_id, order_number: e.order_id })),
     orderOperations: list
@@ -308,10 +309,10 @@ test('recorrência distingue motivos, ignora períodos parciais e conta cada per
 
 import { action101 } from './progress';
 test('101 mantém peso individual e reparte turno sem duplicar ordens simultâneas',()=>{
- const event={production_date:'2026-12-01',resource_id:'res-101',source:'iniflex_api',net_weight_kg:40,order_id:'o',product_id:'p'};
+ const event={badgeVerified:true,production_date:'2026-12-01',resource_id:'res-101',source:'iniflex_api',net_weight_kg:40,order_id:'o',product_id:'p'};
  const events=['A','A','B'].map((operator_name,i)=>({...event,operator_name,id:String(i),started_at:iso('2026-12-01T0'+(i===2?8:6)+':00:00'),ended_at:iso(i===2?'2026-12-01T09:00:00':'2026-12-01T08:00:00')}));
  const op={resource_id:'res-101',order_number:'1',planned_weight_kg:100,planned_minutes:60};
- const data={events,losses:[],resources:RESOURCES,shifts:[],standards:[],products:[{id:'p',name:'Perfil'}],lossReasons:[],operatorShifts:SCHED,orders:[{id:'o',order_number:'1'}],orderOperations:[op]} as any;
+ const data={events,losses:[{...event,machine_operator_name:'A',weight_kg:0,evidence:'matched'}],resources:RESOURCES,shifts:[],standards:[],products:[{id:'p',name:'Perfil'}],lossReasons:[],operatorShifts:SCHED,orders:[{id:'o',order_number:'1'}],orderOperations:[op]} as any;
  const read=()=>series101(data,periods('2026-12-01','dia')).at(-1)!.result;
  const result=read(), a=result.detail('A')!, b=result.detail('B')!;
  const plan=action101(a,false);
@@ -348,10 +349,10 @@ test('101 exclui rateio igual estimado da comparação e explica pendências',()
 });
 
 test('101 não exibe qualidade perfeita com perda sem vínculo e preserva dias conferidos',()=>{
- const base={resource_id:'res-101',source:'iniflex_api',operator_name:'A',net_weight_kg:100,order_id:'o'};
+ const base={badgeVerified:true,evidence:'matched',resource_id:'res-101',source:'iniflex_api',operator_name:'A',net_weight_kg:100,order_id:'o'};
  const events=['2026-12-01','2026-12-02'].map(d=>({...base,id:d,production_date:d,started_at:iso(d+'T06:00:00'),ended_at:iso(d+'T07:00:00')}));
  const data={standards:[],shifts:[],products:[],resources:RESOURCES,lossReasons:[],operatorShifts:SCHED,orders:[{id:'o',order_number:'1'}],orderOperations:[{resource_id:'res-101',order_number:'1',planned_weight_kg:100,planned_minutes:60}]} as any;
- const read=(name:string|null)=>analyzeOperators(events as any,[{...base,id:'l',production_date:'2026-12-02',weight_kg:10,machine_operator_name:name}] as any,data).detail('A')!;
+ const read=(name:string|null)=>analyzeOperators(events as any,[{...base,id:'zero',production_date:'2026-12-01',weight_kg:0,machine_operator_name:'A'},{...base,id:'l',production_date:'2026-12-02',weight_kg:10,machine_operator_name:name}] as any,data).detail('A')!;
  for(const n of [null,'B',' ']){
   const d=read(n);
   assert.equal(d.summary.qualityPercent,null);
@@ -394,13 +395,13 @@ test('janela móvel termina no dia escolhido e não sobrepõe a anterior',()=>{
  }
 });
 test('painel compara o mesmo produto, preserva déficit e restringe perda à data correta',()=>{
- const base={source:'iniflex_api',resource_id:'res-101',product_id:'p',order_id:'o',unit:'kg'};
+ const base={badgeVerified:true,source:'iniflex_api',resource_id:'res-101',product_id:'p',order_id:'o',unit:'kg'};
  const events=['A','B'].map((operator_name,i)=>{
  const production_date='2026-12-0'+(i+1);
  return {...base,id:operator_name,production_date,operator_name,net_weight_kg:i?110:80,quantity:i?110:80,started_at:iso(production_date+'T06:00:00'),ended_at:iso(production_date+'T07:00:00')};
  });
  const stop={resource_id:'res-101',source:'iniflex_api',status:'closed',reason_id:'x',started_at:iso('2026-12-01T09:00:00'),ended_at:iso('2026-12-01T10:00:00')};
- const data={events,losses:[{...base,id:'l',production_date:'2026-12-02',weight_kg:10}],standards:[],shifts:[],products:[{id:'p',name:'Produto'}],resources:RESOURCES,lossReasons:[],operatorShifts:SCHED,orders:[{id:'o',order_number:'1'}],orderOperations:[{resource_id:'res-101',order_number:'1',planned_weight_kg:100,planned_minutes:60}],downtime:[stop,{...stop,started_at:iso('2026-12-01T09:30:00')}],downtimeReasons:[{id:'x',is_planned:false}]} as any;
+ const data={events,losses:[{...base,id:'zero',production_date:'2026-12-01',weight_kg:0,machine_operator_name:'A',evidence:'matched'},{...base,id:'l',production_date:'2026-12-02',weight_kg:10}],standards:[],shifts:[],products:[{id:'p',name:'Produto'}],resources:RESOURCES,lossReasons:[],operatorShifts:SCHED,orders:[{id:'o',order_number:'1'}],orderOperations:[{resource_id:'res-101',order_number:'1',planned_weight_kg:100,planned_minutes:60}],downtime:[stop,{...stop,started_at:iso('2026-12-01T09:30:00')}],downtimeReasons:[{id:'x',is_planned:false}]} as any;
  const periods=series101(data,[{startDate:'2026-12-01',endDate:'2026-12-02',partial:false}]);
  const d=executive101(data,periods,0,['A','B']);
  assert.equal(d.minutes,60);
@@ -418,7 +419,7 @@ test('painel compara o mesmo produto, preserva déficit e restringe perda à dat
 
 test('prévia usa só perda vinculada e não entra no IEO confirmado ou na classificação',()=>{
  const date='2026-12-02';
- const base={resource_id:'res-101',source:'iniflex_api',operator_name:'A',net_weight_kg:100,order_id:'o',production_date:date};
+ const base={badgeVerified:true,evidence:'matched',resource_id:'res-101',source:'iniflex_api',operator_name:'A',net_weight_kg:100,order_id:'o',production_date:date};
  const events=[{...base,id:'a',started_at:iso(date+'T06:00:00'),ended_at:iso(date+'T07:00:00')}];
  const data={standards:[],shifts:[],products:[],resources:RESOURCES,lossReasons:[],operatorShifts:SCHED,orders:[{id:'o',order_number:'1'}],orderOperations:[{resource_id:'res-101',order_number:'1',planned_weight_kg:100,planned_minutes:60}]} as any;
  const losses=[{...base,id:'l',weight_kg:10,machine_operator_name:'A'},{...base,id:'m',weight_kg:30,machine_operator_name:null}];
@@ -440,13 +441,13 @@ test('prévia usa só perda vinculada e não entra no IEO confirmado ou na class
  assert.equal(resolved.teamPreview,undefined);
 });
 
-test('qualidade parcial continua disponível sem meta, mas IEO exige tempo e produção válida',()=>{
+test('sem nenhuma perda conferida a 101 não estima qualidade perfeita',()=>{
  const day='2026-12-02';
  const event={resource_id:'res-101',source:'iniflex_api',operator_name:'A',production_date:day,id:'a',started_at:iso(day+'T06:00:00'),ended_at:iso(day+'T07:00:00'),net_weight_kg:100};
  const data={standards:[],shifts:[],products:[],resources:RESOURCES,lossReasons:[],operatorShifts:SCHED,orders:[],orderOperations:[]} as any;
  const read=()=>analyzeOperators([event] as any,[{...event,id:'x',weight_kg:12,machine_operator_name:null}] as any,data).ranking[0];
- assert.equal(read().preview?.qualityPercent,100);
- assert.equal(read().preview?.efficiencyIndexPercent,null);
+ assert.equal(read().preview,undefined);
+ assert.equal(read().efficiencyIndexPercent,null);
  event.net_weight_kg=0;
  assert.equal(read().preview,undefined);
  assert.equal(read().qualityPercent,null);
@@ -466,4 +467,65 @@ test('escalas independentes usam a referência da máquina e isolam perdas pende
  assert.equal(result.lossKg,10);
  assert.ok(result.efficiencyIndexPercent);
  assert.equal(get([l,{...l,id:'x',machine_operator_name:null}]).preview?.qualityPercent,97.5);
+});
+
+import { applyEvidence101, audit101 } from './evidence101';
+
+function pilotEvidence() {
+  const date='2026-12-02';
+  const event={id:'a',resource_id:'res-101',source:'iniflex_api',operator_name:'A',net_weight_kg:100,
+    order_id:'o',production_date:date,started_at:iso(date+'T06:00:00'),ended_at:iso(date+'T07:00:00')};
+  return {events:[event],losses:[{...event,id:'l',weight_kg:10,machine_operator_name:'A'}],
+    standards:[],shifts:[],products:[],resources:RESOURCES,lossReasons:[],operatorShifts:SCHED,
+    orders:[{id:'o',order_number:'10'},{id:'p',order_number:'11'}],
+    orderOperations:[{resource_id:'res-101',order_number:'10',planned_weight_kg:100,planned_minutes:60}]} as any;
+}
+
+test('101 mantém a perda da máquina sem debitar uma ocorrência fora do horário',()=>{
+  const data=pilotEvidence();
+  applyEvidence101(data,'res-101',{events:{a:true},losses:{l:'interval'}});
+  const audit=audit101(data,data);
+  assert.equal(audit.reviewKg,10);
+  assert.equal(audit.review[0].order,'10');
+  const result=analyzeOperators(data.events,data.losses,data);
+  assert.equal(result.ranking[0].efficiencyIndexPercent,null);
+  assert.equal(result.ranking[0].preview,undefined);
+  assert.equal(result.detail('A')!.losses.length,0);
+  assert.equal(result.detail('A')!.daily[0].qualityPercent,null);
+  assert.equal(data.losses[0].weight_kg,10);
+});
+
+test('101 falha de conferência e matrícula ambígua bloqueiam IEO, sem perder a produção',()=>{
+  const data=pilotEvidence();
+  for (const evidence of [null,{events:{a:false},losses:{l:'matched' as const}}]) {
+    applyEvidence101(data,'res-101',evidence);
+    const row=analyzeOperators(data.events,data.losses,data).ranking[0];
+    assert.equal(row.producedKg,100);
+    assert.equal(row.qualityPercent,null);
+    assert.equal(row.efficiencyIndexPercent,null);
+    assert.equal(row.preview,undefined);
+  }
+});
+
+test('101 dia sem lançamento não é perda zero e OP contígua não é simultânea',()=>{
+  const data=pilotEvidence();
+  data.losses=[];
+  applyEvidence101(data,'res-101',{events:{a:true},losses:{}});
+  assert.deepEqual(audit101(data,data).missingDays,['2026-12-02']);
+  assert.equal(analyzeOperators(data.events,[],data).ranking[0].qualityPercent,null);
+  data.events.push({...data.events[0],id:'b',order_id:'p',started_at:iso('2026-12-02T07:00:00'),ended_at:iso('2026-12-02T08:00:00')});
+  assert.equal(audit101(data,data).concurrent.size,0);
+  assert.deepEqual(audit101(data,data).noTarget,['11']);
+  data.events[1].started_at=iso('2026-12-02T06:59:00');
+  assert.deepEqual([...audit101(data,data).concurrent.values()][0],new Set(['10','11']));
+});
+
+test('101 vínculo e meta válidos liberam IEO e meta ausente impede o índice diário',()=>{
+  const data=pilotEvidence();
+  applyEvidence101(data,'res-101',{events:{a:true},losses:{l:'matched'}});
+  const detail=()=>analyzeOperators(data.events,data.losses,data).detail('A')!;
+  assert.equal(detail().summary.qualityPercent,90);
+  assert.equal(detail().summary.efficiencyIndexPercent,10.78);
+  data.orderOperations=[];
+  assert.equal(detail().daily[0].efficiencyIndexPercent,null);
 });

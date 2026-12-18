@@ -32,7 +32,7 @@ export default function ExtruderHistory({ catalog, admin = false }: { catalog: C
   const id = only101(catalog.machines);
   const [scale, setScale] = useState<Scale>('semana');
   const [end, setEnd] = useState(() => lastClosed());
-  const [name, setName] = useState('');
+  const [name, setName] = useState('__all__');
   const [selection, setSelection] = useState<{ key: string; index: number }>();
   const [refresh, setRefresh] = useState(0);
   const ranges = useMemo(() => periods(end, scale), [end, scale]);

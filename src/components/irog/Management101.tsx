@@ -1,3 +1,6 @@
+import { Conference101 } from './Conference101';
+import { audit101 } from '../../lib/irog/evidence101';
+import { buildIrogOverview } from '../../lib/irog/overview';
 import { previewText, previewNote } from '../../lib/irog/preview';
 import React, { useEffect, useMemo, useState } from 'react';
 import { LineChart, Line, ResponsiveContainer, XAxis, YAxis, Tooltip, Legend } from 'recharts';
@@ -114,10 +117,17 @@ export function Management101(props: Props) {
   const headers = ['Operador', 'Kg', 'Min', 'Real kg/h', 'Meta kg/h', 'Atingido', 'OP'];
   const pending = reviewLosses101(source, current);
   const machineId = only101(source.resources);
+  const audit = useMemo(()=>audit101(source,current),[source,current]);
+  const report = useMemo(()=>buildIrogOverview(source, {
+    startDate:span.startDate, endDate:span.endDate, machineId:machineId ?? undefined, includeDemo:false
+  }),[source,span,machineId]);
   const activeOrders = new Set(current.events.map(e => e.order_id));
   const numbers = new Set(source.orders?.filter(o => activeOrders.has(o.id)).map(o => o.order_number));
   const operations = source.orderOperations ?? [];
   const notices = [
+    'Indicadores em conferência. Perdas sem confirmação ficam fora da atribuição individual.',
+    audit.missingDays.length ? audit.missingDays.length+' dia(s) com produção sem lançamento de perda. Verificar antes de confirmar qualidade.' : '',
+    audit.noTarget.length ? 'OPs sem meta válida para o operador · '+audit.noTarget.join(', ') : '',
     current.reportOnly ? 'Período parcial. Os totais desta ficha incluem apenas a API. Dias de relatório estão excluídos.' : '',
     ...operations.filter(o => o.resource_id === machineId && numbers.has(o.order_number) &&
       Number(o.planned_minutes) === 0).map(o => {
@@ -149,11 +159,18 @@ export function Management101(props: Props) {
           ['Indicador', 'Resultado'],
           [
             ...cards,
+            ['IROG da máquina em conferência',fmt(report.machines[0]?.irogPercent,'%')],
+            ['Matrículas coerentes na API',audit.verified+' de '+current.events.length],
+            ['Perdas para conferir',audit.review.length+' · '+fmt(audit.reviewKg,' kg')],
             ['Déficit bruto por OP', fmt(measures.below, ' kg')],
             ['Ritmo', outcome],
             ['Comparação', priorLabel],
             ...changes,
           ],
+        ],
+        [
+          ['Dia','OP','Kg','Motivo da conferência'],
+          audit.review.map(r=>[date(r.day),r.order,fmt(r.kg),r.issue]),
         ],
         [
           ['Operador', 'Kg', 'Kg/h', 'Meta kg/h', 'Qualidade', 'IEO', 'Variação', 'Pendências'],
@@ -234,6 +251,7 @@ export function Management101(props: Props) {
   }
   return (
     <>
+      <Conference101 audit={audit} report={report} records={current.events.length} losses={current.losses.length}/>
       <section className={box}>
         <div className="flex flex-wrap justify-between items-center gap-3">
           <div>

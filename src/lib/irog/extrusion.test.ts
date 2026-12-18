@@ -55,7 +55,7 @@ test('IEO na extrusora: meta da OP, turno repartido e setup dentro da qualidade 
   const ev = (id: string, op: string, a: string, b: string, kg: number, name: string) => ({
     id, resource_id: 'res-101', step_id: null, product_id: 'p1', shift_id: null, operator_id: null, order_id: op,
     production_date: a.slice(0, 10), started_at: iso(a), ended_at: iso(b), worked_minutes: null, quantity: kg * 40, unit: 'mt',
-    net_weight_kg: kg, source: 'iniflex_api', operator_name: name,
+    badgeVerified: true, net_weight_kg: kg, source: 'iniflex_api', operator_name: name,
   });
   const events = [
     // ANA: 5 h com meta de 100 kg/h produzindo 400 kg → desempenho 80%
@@ -64,8 +64,8 @@ test('IEO na extrusora: meta da OP, turno repartido e setup dentro da qualidade 
     ev('e2', 'o2', '2026-11-10T11:00:00', '2026-11-10T14:21:00', 200, 'BIA'),
   ];
   const losses = [
-    { id: 'l1', resource_id: 'res-101', production_date: '2026-11-10', quantity: 0, unit: 'mt', weight_kg: 8, reason_id: 'lr-proc', reason_text: null, source: 'iniflex_api', created_at: '', machine_operator_name: 'ANA' },
-    { id: 'l2', resource_id: 'res-101', production_date: '2026-11-10', quantity: 0, unit: 'mt', weight_kg: 30, reason_id: 'lr-setup', reason_text: null, source: 'iniflex_api', created_at: '', machine_operator_name: 'ANA' },
+    { id: 'l1', resource_id: 'res-101', production_date: '2026-11-10', quantity: 0, unit: 'mt', weight_kg: 8, reason_id: 'lr-proc', reason_text: null, source: 'iniflex_api', created_at: '', evidence:'matched', machine_operator_name: 'ANA' },
+    { id: 'l2', resource_id: 'res-101', production_date: '2026-11-10', quantity: 0, unit: 'mt', weight_kg: 30, reason_id: 'lr-setup', reason_text: null, source: 'iniflex_api', created_at: '', evidence:'matched', machine_operator_name: 'ANA' },
   ];
   const r = analyzeOperators(events as any, losses as any, {
     standards: [], shifts: [], products: [{ id: 'p1', name: 'Filme' }],
@@ -116,7 +116,7 @@ test('06/10/2026: 2 OPs simultâneas (11391, 11392) em 03:35-05:50 BRT (T3 = 135
   const ev = (id: string, op: string, prod: string, kg: number) => ({
     id, resource_id: 'res-101', step_id: null, product_id: prod, shift_id: null, operator_id: null, order_id: op,
     production_date: '2026-10-06', started_at: iso('2026-10-06T03:35:00'), ended_at: iso('2026-10-06T05:50:00'),
-    worked_minutes: 135, quantity: kg * 40, unit: 'mt', net_weight_kg: kg, source: 'iniflex_api', operator_name: 'OPERADOR A',
+    worked_minutes: 135, quantity: kg * 40, unit: 'mt', badgeVerified: true, net_weight_kg: kg, source: 'iniflex_api', operator_name: 'OPERADOR A',
   });
   const events = [ev('e1', 'o1', 'p1', 110), ev('e2', 'o2', 'p2', 73)];
   const r = analyzeOperators(events as any, [], {

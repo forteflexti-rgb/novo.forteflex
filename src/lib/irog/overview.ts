@@ -41,9 +41,10 @@ export interface IrogSourceData {
     id: string; resource_id: string; step_id: string | null; product_id: string | null; shift_id: string | null;
     operator_id: string | null; order_id: string | null; production_date: string; started_at: string | null;
     ended_at: string | null; worked_minutes: number | null; quantity: number; unit: string; net_weight_kg: number | null; source: string;
+    badgeVerified?: boolean;
     operator_name?: string | null;
   }>;
-  losses: Array<{ id: string; resource_id: string; order_id?: string | null; production_date: string; quantity: number | null; unit: string | null; weight_kg: number | null; reason_id: string | null; reason_text: string | null; source: string; created_at: string; operator_name?: string | null; machine_operator_name?: string | null }>;
+  losses: Array<{ evidence?: import('./evidence101').LossEvidence; id: string; resource_id: string; order_id?: string | null; production_date: string; quantity: number | null; unit: string | null; weight_kg: number | null; reason_id: string | null; reason_text: string | null; source: string; created_at: string; operator_name?: string | null; machine_operator_name?: string | null }>;
   downtime: Array<{ id: string; resource_id: string | null; production_date: string | null; duration_minutes: number; reason: string; reason_id: string | null; status: string; started_at: string | null; ended_at?: string | null; created_at: string; source: string | null }>;
   calendars: Array<{ resource_id: string; weekday: number; shift_id: string; planned_minutes: number; valid_from: string; valid_to: string | null }>;
   exceptions: Array<{ resource_id: string | null; exception_date: string; shift_id: string | null; kind: string; minutes: number | null }>;
