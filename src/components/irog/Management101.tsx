@@ -1,3 +1,4 @@
+import {PilotStatus101} from './PilotStatus101';
 import { Conference101 } from './Conference101';
 import { audit101 } from '../../lib/irog/evidence101';
 import { buildIrogOverview } from '../../lib/irog/overview';
@@ -251,6 +252,7 @@ export function Management101(props: Props) {
   }
   return (
     <>
+      <PilotStatus101/>
       <Conference101 audit={audit} report={report} records={current.events.length} losses={current.losses.length}/>
       <section className={box}>
         <div className="flex flex-wrap justify-between items-center gap-3">

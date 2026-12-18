@@ -17,6 +17,8 @@ import { useAuth } from '../../context/AuthContext';
 import type { CatalogData, UserPermissions, UserProfile, UserRole } from '../../types';
 
 interface AdminUsersViewProps {
+  initialOperator?: string;
+  onLinks?: ()=>void;
   catalog: CatalogData;
   onCatalogUpdated: () => void;
 }
@@ -39,7 +41,7 @@ const ROLE_LABELS: Record<string, string> = {
   ti: 'TI',
 };
 
-export function AdminUsersView({ catalog, onCatalogUpdated }: AdminUsersViewProps) {
+export function AdminUsersView({ initialOperator, onLinks, catalog, onCatalogUpdated }: AdminUsersViewProps) {
   const { user: currentUser } = useAuth();
   const [users, setUsers] = useState<UserProfile[]>([]);
   const [loading, setLoading] = useState(true);
@@ -136,6 +138,13 @@ export function AdminUsersView({ catalog, onCatalogUpdated }: AdminUsersViewProp
   useEffect(() => {
     loadUsers();
   }, [loadUsers]);
+
+  useEffect(()=>{
+    if(initialOperator){
+      openCreateModal();
+      setFullName(initialOperator);
+    }
+  },[initialOperator]);
 
   const openCreateModal = () => {
     setRotate(true);
@@ -329,6 +338,7 @@ export function AdminUsersView({ catalog, onCatalogUpdated }: AdminUsersViewProp
         <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center gap-2 text-sm text-emerald-800">
           <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
           <span>{feedback}</span>
+          {initialOperator && <button className="underline" onClick={onLinks}>Voltar e conferir a matrícula</button>}
         </div>
       )}
 

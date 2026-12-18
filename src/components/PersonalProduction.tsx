@@ -23,7 +23,9 @@ async function read<T>(args: Record<string, string>): Promise<T> {
   if (error || !data) throw Error();
   return data;
 }
-export function LinkOperators() {
+import {PilotStatus101} from './irog/PilotStatus101';
+import {matchingAccount} from '../lib/irog/pilotStatus';
+export function LinkOperators({onCreate}:{onCreate:(name:string)=>void}) {
   const [list, setList] = useState<Directory>();
   const [id, select] = useState('');
   const [code, choose] = useState('');
@@ -87,6 +89,28 @@ export function LinkOperators() {
         Confira a identidade com o cadastro da empresa. Cada conta pode consultar o histórico de um único
         código do Iniflex. As alterações ficam registradas.
       </p>
+      {list && <PilotStatus101>{({roster})=><>
+        <p>Histórico completo da empresa 1 · {list.accounts.length} contas disponíveis. Confira o nome e a matrícula antes de liberar o histórico.</p>
+        {!roster?.length && <p>Nenhuma matrícula disponível.</p>}
+        {roster?.map(b=>{
+          const linked=b.code && list.accounts.find(a=>a.code===b.code);
+          const people=list.people.filter(p=>p.code===b.code);
+          const name=people[0]?.name;
+          const valid=b.code && b.code!=='0' && b.names===1 && people.length===1 && name?.trim();
+          const suggested=valid?matchingAccount(name,list.accounts):'';
+          return <div key={b.code??'missing'} className="flex flex-wrap justify-between items-center gap-2 border-t pt-2">
+            <div><strong>{b.code||'Sem código'} · {valid?name:'Conferir cadastro no Iniflex'}</strong>
+              <p>{b.records} apontamentos · último em {day(b.last_day)}</p></div>
+            {linked?<span>Vinculada a {linked.login}</span>:valid?<div className="flex gap-3 items-center flex-wrap">
+              <span>Pendente</span>
+              {list.accounts.some(a=>!a.code) && <button disabled={busy} className={btn} onClick={()=>{
+                select(suggested); choose(b.code!); setStatus('Confira a conta e a matrícula '+b.code+' abaixo.');
+              }}>{code===b.code?'Selecionada':'Selecionar matrícula'}</button>}
+              {!suggested && <button disabled={busy} className="underline text-teal-800" onClick={()=>onCreate(name)}>Cadastrar operador</button>}
+            </div>:<span>Requer revisão</span>}
+          </div>
+        })}
+      </>}</PilotStatus101>}
       {list && (
         <div className="flex flex-col items-start gap-3">
           <label>
@@ -97,7 +121,7 @@ export function LinkOperators() {
               disabled={busy}
               onChange={(e) => {
                 select(e.target.value);
-                choose('');
+                if(id) choose('');
                 setStatus('');
               }}
             >

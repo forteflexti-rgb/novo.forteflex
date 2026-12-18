@@ -462,7 +462,27 @@ function recentWindow() {
 // ---------------------------------------------------------------------- main
 const [cmd = 'uma-vez', a1, a2] = process.argv.slice(2);
 try {
-  if (cmd === 'testar') {
+  if (cmd === 'diagnostico-paradas') {
+    checkConfig({ needSupabase: false });
+    const day = a1 || isoDate(new Date());
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || !Number.isFinite(Date.parse(day)) || addDays(day, 0) !== day)
+      throw new Error('Informe uma data válida no formato AAAA-MM-DD.');
+    for (const ref of new Set(['2026-05-08', day])) {
+      const dates = { data_inicio: fmtIniflex(addDays(ref, -1)), data_fim: fmtIniflex(addDays(ref, 2)) };
+      log('Somente leitura · empresa', cfg.empresa, dates.data_inicio, 'até', dates.data_fim);
+      for (const filter of [{}, { recurso: 101 }]) {
+        const label = filter.recurso ? 'Com filtro 101' : 'Todas as máquinas';
+        try {
+          const rows = await iniflex(COMMANDS.parada, { ...dates, ...filter });
+          log(label, '· total', rows.length, '· da 101', rows.filter(r => Number(r.recurso) === 101).length);
+        } catch (error) {
+          process.exitCode = 1;
+          log(label, error.notEnabled ? 'Confira a liberação na PINT002.' : 'Falha na consulta ao Iniflex.');
+        }
+      }
+    }
+    log('Compare as janelas com a aba Paradas do PPCP026. Retorno vazio não comprova ausência de paradas.');
+  } else if (cmd === 'testar') {
     await testar();
   } else if (cmd === 'uma-vez') {
     checkConfig({ needSupabase: cfg.commit });

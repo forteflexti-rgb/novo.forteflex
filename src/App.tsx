@@ -63,7 +63,10 @@ const FormulasView = lazy(() => import('./components/ai/FormulasView').then((m) 
 
 function Workspace() {
   const { user, recovery, logout, loading: authLoading } = useAuth();
+  const [operatorDraft,setOperatorDraft]=useState('');
   const [route, setRoute] = useState<AppRoute>('service-orders');
+  useEffect(()=>{if(route!=='admin-users') setOperatorDraft('')},[route]);
+  useEffect(()=>setOperatorDraft(''),[user?.id]);
   const [catalog, setCatalog] = useState<CatalogData | null>(null);
   const [catalogError, setCatalogError] = useState<string | null>(null);
   const [drilldownTarget, setDrilldownTarget] = useState<{ level: 'sector' | 'line' | 'machine'; id: string } | null>(null);
@@ -146,7 +149,7 @@ function Workspace() {
         </div>
       )}
 
-      {safeRoute==='communication'?<Communication key={user.id} catalog={catalog}/>:safeRoute==='mine'? <PersonalProduction key={user.id}/> : safeRoute==='admin-links'? <LinkOperators key={user.id}/> : safeRoute==='service-orders' ? <ServiceOrdersView key={user.id}/> : !catalog ? (
+      {safeRoute==='communication'?<Communication key={user.id} catalog={catalog}/>:safeRoute==='mine'? <PersonalProduction key={user.id}/> : safeRoute==='admin-links'? <LinkOperators key={user.id} onCreate={name=>{setOperatorDraft(name);setRoute('admin-users')}}/> : safeRoute==='service-orders' ? <ServiceOrdersView key={user.id}/> : !catalog ? (
         <div className="space-y-4">
           <div className="h-24 bg-white border border-slate-200 rounded-xl animate-pulse" />
           <div className="h-64 bg-white border border-slate-200 rounded-xl animate-pulse" />
@@ -237,7 +240,7 @@ function Workspace() {
           )}
 
           {isAdmin && safeRoute === 'admin-users' && (
-            <AdminUsersView catalog={catalog} onCatalogUpdated={loadCatalog} />
+            <AdminUsersView initialOperator={operatorDraft} onLinks={()=>setRoute('admin-links')} catalog={catalog} onCatalogUpdated={loadCatalog} />
           )}
 
           {isAdmin && safeRoute === 'admin-catalog' && (

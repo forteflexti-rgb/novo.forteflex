@@ -81,3 +81,20 @@ test('aviso antigo de catálogo só é separado após os três fluxos voltarem',
  assert.equal(summarizeSync([...cycle(3),old,run('EXP_AP_PERDA_V1',1,'failed')],NOW).health,'falha');
  assert.equal(summarizeSync([...cycle(3),old,run(old.command!,1)],NOW).optionalWarning,undefined);
 });
+
+import {matchingAccount,stopDiagnosis,type PilotStatus} from './pilotStatus';
+test('101 distingue retorno vazio, atraso e diferença de data local',()=>{
+  const sample:PilotStatus={roster:null,lastProduction:'2026-12-03',lastStop:'2026-12-02',lastManual:null,
+    lastRaw:'2026-12-03T01:00:00Z',sync:{successes:2,empty:2,failures:0,lastAttempt:null,lastStatus:'success',lastSuccess:new Date(NOW).toISOString()}};
+  assert.equal(stopDiagnosis(sample,NOW).rawDay,'2026-12-02');
+  assert.equal(stopDiagnosis(sample,NOW).issues.length,2);
+  assert.equal(stopDiagnosis({...sample,lastStop:null},NOW+3600000).issues.length,4);
+  assert.equal(stopDiagnosis({...sample,lastProduction:null,sync:{...sample.sync,empty:0}},NOW).issues.length,0);
+});
+test('101 só sugere uma conta livre com nome completo único',()=>{
+  const account={name:'João Silva',code:null,id:'A'};
+  assert.equal(matchingAccount(' JOÃO  SILVA ',[account]),'A');
+  assert.equal(matchingAccount('João Silva',[account,account]),'');
+  assert.equal(matchingAccount('João Silva',[{...account,code:'2'}]),'');
+  assert.equal(matchingAccount('João',[account]),'');
+});
