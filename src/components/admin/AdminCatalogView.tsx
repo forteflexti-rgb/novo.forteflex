@@ -1,3 +1,4 @@
+import { IndustrialLimits } from './IndustrialLimits';
 import { StopPolicies } from './StopPolicies';
 import { useAuth } from '../../context/AuthContext';
 import React, { useState } from 'react';
@@ -13,6 +14,7 @@ interface AdminCatalogViewProps {
 
 type CatalogTab =
   | 'stop-policies'
+  | 'limits'
   | 'sectors'
   | 'lines'
   | 'machines'
@@ -123,6 +125,7 @@ export function AdminCatalogView({ catalog, onCatalogUpdated }: AdminCatalogView
     { id: 'calendars', label: 'Calendário' },
     { id: 'reasons', label: 'Motivos Parada/Perda' },
     ...(admin ? [{ id: 'stop-policies' as const, label: 'Regras de parada e setup' }] : []),
+    ...(admin ? [{ id: 'limits' as const, label: 'Metas e perdas · Simulação' }] : []),
     { id: 'irog_goals', label: 'Metas IROG' },
     { id: 'goals', label: 'Metas Volume' },
   ];
@@ -184,6 +187,7 @@ export function AdminCatalogView({ catalog, onCatalogUpdated }: AdminCatalogView
       )}
 
       {admin && tab === 'stop-policies' && <StopPolicies catalog={catalog} />}
+      {admin && tab === 'limits' && <IndustrialLimits catalog={catalog} />}
 
       {/* SETORES */}
       {tab === 'sectors' && (
