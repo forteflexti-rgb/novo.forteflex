@@ -178,3 +178,15 @@ test('evolução exige mesmo produto e operador com bases completas',()=>{
  assert.equal(progression([row],[row],true)[0].delta,null);
  assert.equal(progression([row],[{...row,target:null}],false)[0].delta,null);
 });
+
+import {cardValue} from '../personalDashboard';
+test('Dashboard usa horas apontadas sem duplicar tempo e avisa se faltar horário',()=>{
+  const data=base();
+  const factory=()=>buildIrogOverview(data,{startDate:'2026-10-05',endDate:'2026-10-05',includeDemo:true}).factory;
+  data.events.push({...data.events[0],id:'e2'});
+  assert.equal(factory().observedRunMinutes,240);
+  assert.equal(cardValue('PROD_KGH',factory()),'120');
+  assert.equal(cardValue('STOP',factory()),'Sem registro');
+  data.events[1].ended_at=null;
+  assert.equal(cardValue('PROD_KGH',factory()),'Pendente');
+});

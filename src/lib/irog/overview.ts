@@ -88,6 +88,7 @@ interface Grain {
   date: string;
   result: IrogResult;
   eventIds: string[];
+  validRun: boolean;
   /** Volume acabado na unidade do apontamento (mt, mil, kg…): quantidade somada por unidade. */
   volumes: Record<string, number>;
   producedKg: number;
@@ -273,6 +274,9 @@ export function buildIrogOverview(data: IrogSourceData, filters: Partial<Dashboa
       resourceId,
       date,
       result,
+      validRun: gEvents.every(e=>e.net_weight_kg != null && !!e.started_at && !!e.ended_at &&
+        Date.parse(e.ended_at)>Date.parse(e.started_at)) &&
+        !result.warnings.some(w=>w.code==='APONTAMENTO_DURACAO_IGNORADA'),
       eventIds: gEvents.map((e) => e.id),
       volumes: gEvents.reduce<Record<string, number>>((acc, e) => {
         const u = (e.unit || '').toLowerCase();
@@ -339,6 +343,8 @@ export function buildIrogOverview(data: IrogSourceData, filters: Partial<Dashboa
       approvedQuantity: Number((produced - loss).toFixed(3)),
       lossQuantity: Number(loss.toFixed(3)),
       plannedTimeMinutes: Math.round(sumT((g) => g.result.totals.scheduledMinutes)),
+      observedRunMinutes: gs.every(g=>g.validRun && (!g.eventIds.length || g.result.totals.observedRunMinutes !== null))
+        ? sumT(g=>g.result.totals.observedRunMinutes) : null,
       operatingTimeMinutes: Math.round(sumT((g) => g.result.totals.operatingMinutes ?? g.result.totals.observedRunMinutes)),
       downtimeMinutes: Math.round(gs.reduce((s, g) => s + g.downtimeMinutes, 0)),
       targetIrogPercent: target,

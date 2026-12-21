@@ -118,6 +118,7 @@ export function LayoutShell({ activeRoute, onNavigate, children }: LayoutShellPr
           [
             g.title,
             i.label,
+            i.id==='dashboard-builder' ? 'criar painéis' : '',
             ROUTE_TITLES[i.id].title,
             i.id,
             i.id === 'irog-balance' ? '101 201 301 501 502' : '',
@@ -126,11 +127,10 @@ export function LayoutShell({ activeRoute, onNavigate, children }: LayoutShellPr
       ),
     }))
     .filter((g) => g.items.length);
+  const activeGroup = sections.find(g=>g.items.some(i=>i.id===activeRoute));
   const meta = {
-    ...ROUTE_TITLES[activeRoute],
-    section:
-      sections.find((g) => g.items.some((i) => i.id === activeRoute))?.title ??
-      ROUTE_TITLES[activeRoute].section,
+    section: activeGroup?.title ?? ROUTE_TITLES[activeRoute].section,
+    title: activeGroup?.items.find(i=>i.id===activeRoute)?.label ?? ROUTE_TITLES[activeRoute].title,
   };
 
   const handleSelect = (route: AppRoute) => {
@@ -190,8 +190,16 @@ export function LayoutShell({ activeRoute, onNavigate, children }: LayoutShellPr
           {!groups.length && <p className="p-3 text-sm">Nenhuma opção encontrada.</p>}
           {groups.map((g) => {
             const current = g.items.some((i) => i.id === activeRoute);
-            const open = !!term || (expanded[g.title] ?? current);
             const Icon = g.items[0].icon;
+            if (g.items[0].id === 'dashboard-builder') return (
+              <button key={g.title} type="button" aria-current={current?'page':undefined}
+                onClick={()=>handleSelect('dashboard-builder')}
+                className={'flex w-full text-left gap-2 items-center rounded-lg px-2 py-3 text-sm font-semibold '+(current?'bg-teal-600 text-white':'bg-white/10 hover:bg-white/20')}>
+                <Icon className="w-4 h-4 shrink-0"/>{g.title}
+              </button>
+            );
+            const open = !!term || (expanded[g.title] ?? current);
+
             return (
               <div key={g.title} className="border-b border-white/10 pb-1">
                 <button
@@ -256,10 +264,12 @@ export function LayoutShell({ activeRoute, onNavigate, children }: LayoutShellPr
               <Menu className="w-5 h-5" />
             </button>
             <div className="flex items-center gap-2 text-sm min-w-0">
+              {meta.section!==meta.title && <>
               <span className="text-slate-400 hidden sm:inline whitespace-nowrap">{meta.section}</span>
               <span className="text-slate-300 hidden sm:inline" aria-hidden="true">
                 /
               </span>
+              </>}
               <h1 className="font-display font-semibold text-[#0f2544] truncate">{meta.title}</h1>
             </div>
           </div>

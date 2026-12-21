@@ -549,6 +549,7 @@ export interface IrogEntityMetrics {
   approvedQuantity: number;
   lossQuantity: number;
   plannedTimeMinutes: number;
+  observedRunMinutes?: number | null;
   operatingTimeMinutes: number;
   downtimeMinutes: number;
   targetIrogPercent: number | null;
