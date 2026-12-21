@@ -277,17 +277,68 @@ export default function Communication({ catalog }: { catalog: CatalogData | null
 }
 
 export function ChatImage({ id }: { id: string }) {
-  const [src, setSrc] = useState('');
-  const [status, setStatus] = useState('Carregando imagem…');
+  const [revision, retry] = useState(0);
+  const [photo, setPhoto] = useState<{id:string; url:string; loaded:boolean}>();
+  const [failed, setFailed] = useState(false);
   useEffect(() => {
     let active = true;
-    mail('image', { id }).then(data => {
-      if (!data) throw new Error();
-      if (active) setSrc('data:image/jpeg;base64,' + data);
-    }).catch(() => { if (active) setStatus('Imagem indisponível'); });
-    return () => { active = false; };
-  }, [id]);
-  return src ? <a href={src} download="imagem.jpg">
-    <img className="rounded-lg mt-2 max-h-64 object-contain" src={src} alt="Imagem anexada. Clique para baixar" />
-  </a> : <small>{status}</small>;
+    let url = '';
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let controller: AbortController | undefined;
+    let attempts = 0;
+    setPhoto(undefined);
+    setFailed(false);
+    async function load() {
+      if (!active || controller) return;
+      if (timer) clearTimeout(timer);
+      setFailed(false);
+      controller = new AbortController();
+      const timeout = setTimeout(() => controller?.abort(), 15000);
+      try {
+        const {data,error} = await supabase!.rpc('portal_mail',{action:'image',args:{id}})
+          .abortSignal(controller.signal);
+        if (!active) return;
+        if (error || typeof data !== 'string' || !data) throw Error();
+        // PostgreSQL wraps Base64 on multiple lines.
+        const raw = atob(data.replace(/\s/g,''));
+        if (raw.length<4 || !raw.startsWith('\xff\xd8\xff')) throw Error();
+        const bytes = Uint8Array.from(raw, c => c.charCodeAt(0));
+        url = URL.createObjectURL(new Blob([bytes], {type:'image/jpeg'}));
+        setPhoto({id,url,loaded:false});
+      } catch {
+        if (!active) return;
+        if (++attempts < 3 && navigator.onLine) timer=setTimeout(load, attempts*1200);
+        else setFailed(true);
+      } finally {
+        clearTimeout(timeout);
+        controller=undefined;
+      }
+    }
+    const reconnect=()=>{ if(!url && !controller){attempts=0;void load()} };
+    window.addEventListener('online',reconnect);
+    void load();
+    return () => {
+      active=false;
+      window.removeEventListener('online',reconnect);
+      if(timer) clearTimeout(timer);
+      controller?.abort();
+      if(url) URL.revokeObjectURL(url);
+    };
+  }, [id,revision]);
+  const image=photo?.id===id ? photo : undefined;
+  if(failed) return <div role="status" className="mt-2 rounded-lg border p-2">
+    <p>Imagem anexada. Falha ao carregar.</p>
+    <button type="button" className="text-teal-800 underline" onClick={()=>retry(n=>n+1)}>Tentar novamente</button>
+  </div>;
+  return <div className="mt-2">
+    {!image?.loaded && <small role="status">Carregando imagem…</small>}
+    {image && <>
+      <a href={image.url} target="_blank" rel="noopener noreferrer">
+        <img className="rounded-lg max-h-56 max-w-full object-contain" src={image.url}
+          alt="Abrir imagem anexada" onError={()=>setFailed(true)}
+          onLoad={()=>setPhoto({...image,loaded:true})}/>
+      </a>
+      {image.loaded && <a className="inline-block text-xs font-semibold underline mt-1" href={image.url} download="imagem.jpg">Baixar imagem</a>}
+    </>}
+  </div>;
 }
