@@ -73,7 +73,10 @@ export default function Chat({ canSend }: { canSend: boolean }) {
   }, []);
   const [photos, setPhotos] = useState<Record<string,string>>({});
   const photo = photos[peer];
-  function attach(target: string, value: string) {
+  const [failedFiles,setFailedFiles]=useState<Record<string,boolean>>({});
+  const missingPhoto=failedFiles[peer]===true;
+  function attach(target: string, value: string, failed=false) {
+    setFailedFiles(prev=>({...prev,[target]:failed}));
     setPhotos(prev => ({ ...prev, [target]: value }));
     attempt.current.body = '';
   }
@@ -83,21 +86,29 @@ export default function Chat({ canSend }: { canSend: boolean }) {
     try {
       if (!['image/jpeg','image/png','image/webp'].includes(file.type) || file.size > 10485760)
         throw new Error();
-      const bitmap = await createImageBitmap(file);
-      const canvas = document.createElement('canvas');
-      const scale = Math.min(1, 1200 / Math.max(bitmap.width, bitmap.height));
-      canvas.width = Math.max(1, Math.round(bitmap.width * scale));
-      canvas.height = Math.max(1, Math.round(bitmap.height * scale));
-      const ctx = canvas.getContext('2d')!;
-      ctx.fillStyle = '#fff';
-      ctx.fillRect(0,0,canvas.width,canvas.height);
-      ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);
-      bitmap.close();
-      const encoded = canvas.toDataURL('image/jpeg',0.76).split(',')[1];
-      if (!encoded || encoded.length > 1048576) throw new Error();
+      const source = new Image();
+      const url=URL.createObjectURL(file);
+      let encoded='';
+      try {
+        source.src=url;
+        await source.decode();
+        const canvas=document.createElement('canvas');
+        const ctx=canvas.getContext('2d')!;
+        for(const max of [1200,960,720]){
+          const scale=Math.min(1,max/Math.max(source.naturalWidth,source.naturalHeight));
+          canvas.width=Math.max(1,Math.round(source.naturalWidth*scale));
+          canvas.height=Math.max(1,Math.round(source.naturalHeight*scale));
+          ctx.fillStyle='#fff';
+          ctx.fillRect(0,0,canvas.width,canvas.height);
+          ctx.drawImage(source,0,0,canvas.width,canvas.height);
+          encoded=canvas.toDataURL('image/jpeg',0.76).split(',')[1];
+          if(encoded && encoded.length<=1048576) break;
+        }
+      } finally { URL.revokeObjectURL(url); }
+      if(!encoded || encoded.length>1048576) throw new Error();
       attach(peer,encoded);
     } catch {
-      E('Escolha uma imagem JPG, PNG ou WebP de até 10 MB. Se necessário, reduza a resolução.');
+      attach(peer,'',true);
     } finally { B(false); }
   }
   const broadcast = peer === 'all' && admin;
@@ -187,7 +198,7 @@ export default function Chat({ canSend }: { canSend: boolean }) {
     bottom.current?.scrollIntoView({ block: 'nearest' });
   }, [messages.at(-1)?.id, open]);
   async function act(id?: string) {
-    if (busy || offline) return;
+    if (busy || offline || (!id && missingPhoto)) return;
     B(true);
     E('');
     try {
@@ -319,7 +330,7 @@ export default function Chat({ canSend }: { canSend: boolean }) {
                   >
                     {m.kind === 'all' && <strong className="text-xs text-teal-800">Comunicado geral</strong>}
                     <p className="whitespace-pre-wrap break-words">{m.body}</p>
-                    {m.attached && <ChatImage id={m.id} />}
+                    {m.attached && <ChatImage key={m.id} id={m.id} />}
                     <small className="block mt-1 text-slate-600">
                       {new Date(m.sent).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}
                       {m.mine && m.seen ? ' · Lida' : ''}
@@ -337,6 +348,10 @@ export default function Chat({ canSend }: { canSend: boolean }) {
                 ))}
                 <div ref={bottom} />
               </div>
+              {missingPhoto && <div role="alert" className="p-3 text-red-800 bg-red-50">
+                A imagem não foi anexada. Tente novamente com JPG, PNG ou WebP de até 10 MB.
+                <button type="button" disabled={busy} className="block underline font-semibold" onClick={()=>attach(peer,'')}>Continuar sem imagem</button>
+              </div>}
               {photo && <div className="flex items-center gap-3 px-3">
                 <img className="h-16 max-w-32 object-contain" src={'data:image/jpeg;base64,'+photo} alt="Prévia" />
                 <button disabled={busy} onClick={() => attach(peer,'')}>Remover imagem</button>
@@ -359,6 +374,10 @@ export default function Chat({ canSend }: { canSend: boolean }) {
                       }}/>
                   </label>
                   <textarea
+                    onPaste={e=>{
+                      const file=Array.from(e.clipboardData.files).find(f=>f.type.startsWith('image/'));
+                      if(file && !busy){ e.preventDefault(); void prepare(file); }
+                    }}
                     aria-label="Mensagem"
                     placeholder="Digite sua mensagem"
                     className="border rounded-lg p-2 flex-1 min-w-0 resize-none"
@@ -377,7 +396,7 @@ export default function Chat({ canSend }: { canSend: boolean }) {
                   <button
                     aria-label="Enviar"
                     className="rounded-xl bg-teal-800 px-3 text-white disabled:opacity-40"
-                    disabled={offline || busy || (!draft.trim() && !photo)}
+                    disabled={offline || busy || missingPhoto || (!draft.trim() && !photo)}
                   >
                     <Send size={18} />
                   </button>
