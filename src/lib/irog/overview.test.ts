@@ -190,3 +190,17 @@ test('Dashboard usa horas apontadas sem duplicar tempo e avisa se faltar horári
   data.events[1].ended_at=null;
   assert.equal(cardValue('PROD_KGH',factory()),'Pendente');
 });
+
+import {comparisonChecks,machineChecks} from '../analytics/board';
+test('diretoria confere paradas e perdas máquina a máquina e não confunde vínculo individual com peso',()=>{
+  const ov=buildIrogOverview(base(),{startDate:'2026-10-05',endDate:'2026-10-05',includeDemo:false});
+  const m=ov.machines[0];
+  assert.ok(machineChecks(m).includes('paradas sem registro'));
+  assert.ok(machineChecks(m).includes('perdas a conferir'));
+  Object.assign(m.performanceReview!,{stops:1,planned:240,pending:0});
+  Object.assign(m.balance!,{loss:5,pending:1,daysWithoutLoss:0});
+  assert.deepEqual(comparisonChecks(ov),[]);
+  ov.machines.push({...m,code:'201',performanceReview:{...m.performanceReview!,stops:0}});
+  assert.deepEqual(comparisonChecks(ov),['201 · paradas sem registro']);
+  assert.deepEqual(comparisonChecks(null),['sem produção']);
+});

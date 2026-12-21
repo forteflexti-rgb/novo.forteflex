@@ -180,6 +180,7 @@ export function reviewLosses101(data: IrogSourceData, period: Pick<IrogSourceDat
             : count + ' operadores na OP e data · conferir troca de turno';
       return {
         id: l.id,
+        orderId: l.order_id,
         date: l.production_date,
         order: l.order_id ? (numbers.get(l.order_id) ?? 'OP sem número') : 'Sem OP',
         kg: l.weight_kg,

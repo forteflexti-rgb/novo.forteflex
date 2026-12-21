@@ -118,6 +118,7 @@ export function LayoutShell({ activeRoute, onNavigate, children }: LayoutShellPr
           [
             g.title,
             i.label,
+            i.id==='service-orders' ? 'suporte de ti' : '',
             i.id==='dashboard-builder' ? 'criar painéis' : '',
             ROUTE_TITLES[i.id].title,
             i.id,
@@ -212,7 +213,7 @@ export function LayoutShell({ activeRoute, onNavigate, children }: LayoutShellPr
                 >
                   <Icon className="w-4 h-4 text-teal-300" />
                   <span>{g.title}</span>
-                  {g.title==='Suporte de TI' && unread>0 && <span className="bg-amber-300 text-slate-950 px-2 rounded-full text-xs" aria-label={unread+' chamados com novidades'}>{unread}</span>}
+                  {g.items.some(i=>i.id==='service-orders') && unread>0 && <span className="bg-amber-300 text-slate-950 px-2 rounded-full text-xs" aria-label={unread+' chamados com novidades'}>{unread}</span>}
                   <ChevronDown
                     className={'ml-auto w-4 h-4 transition-transform ' + (open ? 'rotate-180' : '')}
                   />

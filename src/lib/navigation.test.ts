@@ -58,10 +58,18 @@ test('Dashboard Personalizado aparece uma vez e respeita restrições individuai
   const admin:Viewer={...operator,role:'admin'};
   const groups=visibleGroups(admin);
   assert.equal(groups.flatMap(g=>g.items).filter(i=>i.label==='Dashboard Personalizado').length,1);
-  assert.ok(groups.find(g=>g.title==='Máquinas')?.items.some(i=>i.id==='irog-history101'));
+  assert.ok(groups.find(g=>g.title==='IROG e eficiência')?.items.some(i=>i.id==='irog-history101'));
   assert.ok(!routeIds({...admin,permissions:changeScreens(admin,['dashboard-builder'],false)}).includes('dashboard-builder'));
 });
 test('Cartões preservam ordem, sem duplicações e com recuperação de configurações inválidas',()=>{
   assert.deepEqual(restoreCards('["KG","KG","TEEP","IROG"]'),['KG','IROG']);
   for(const input of [null,'[]','{','["x"]'])assert.deepEqual(restoreCards(input),initialCards);
+});
+
+test('Módulos por função preservam atalhos e restrições de perfil',()=>{
+  const groups=visibleGroups({...operator,role:'admin'});
+  assert.equal(groups.length,13);
+  for(const [id,title] of [['service-orders','Central de TI'],['loss-analytics','Qualidade'],['maintenance-log','Manutenção'],['orders-analytics','PCP e APS'],['mes-session','MES · Chão de fábrica']]){
+    assert.equal(groups.find(g=>g.items.some(i=>i.id===id))?.title,title);
+  }
 });

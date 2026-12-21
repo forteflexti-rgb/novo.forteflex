@@ -105,82 +105,74 @@ export function profileGroups(user: Viewer, pending = 0) {
     };
   }
   const sections = [
+    section('Diretoria e indicadores', [
+      ['board', 'Diretoria', Briefcase, irog],
+      ['admin-dashboard', 'Resumo da produção', BarChart3, isAdmin],
+      ['admin-tv', 'Modo TV', Tv, isAdmin],
+    ]),
     section('Dashboard Personalizado', [
       ['dashboard-builder', 'Dashboard Personalizado', LayoutGrid, irog],
     ]),
-    section('Visão geral', [
-      ['irog-factory', 'IROG da fábrica', Gauge, irog],
-      ['board', 'Diretoria', Briefcase, irog],
-      ['irog-drilldown', 'Setores e linhas', Network, irog],
-      ['admin-tv', 'Modo TV', Tv, isAdmin],
-    ]),
-    section('Máquinas', [
-      ['irog-history101', 'Extrusora 101 · Histórico', CalendarClock, irog],
+    section('MES · Chão de fábrica', [
       ['irog-resource-panel', 'Painel do turno', MonitorPlay, irog],
+      ['irog-iniflex', 'Apontamentos Iniflex', ClipboardList, irog],
+      ['mes-session', 'Diário de execução', CalendarClock],
+    ]),
+    section('IROG e eficiência', [
+      ['irog-factory', 'IROG da fábrica', Gauge, irog],
+      ['irog-drilldown', 'Setores e linhas', Network, irog],
       ['irog-machines', 'IROG por máquina', Factory, irog],
+      ['irog-history101', 'Extrusora 101 · Conferência e histórico', CalendarClock, irog],
       ['irog-balance', 'Desempenho por máquina', BarChart3, irog],
       ['irog-efficiency', 'Eficiência por turno e OP', Activity, irog],
-    ]),
-    section('Operadores', [
-      ['mine', 'Minha produção', Gauge, user.role === 'operator'],
       ['irog-operators', 'Eficiência individual (IEO)', UserCheck, irog],
-    ]),
-    section('Produção e registros', [
-      ['admin-dashboard', 'Resumo da produção', BarChart3, isAdmin],
-      ['irog-iniflex', 'Apontamentos Iniflex', ClipboardList, irog],
-      ['orders-analytics', 'Produção por OP', ClipboardList, irog],
-      ['admin-records', 'Todos os registros', ClipboardList, isAdmin],
-      ['my-records', 'Meus registros', ClipboardList, !isAdmin && ownRecords],
-    ]),
-    section('Comunicação interna', [
-      [
-        'communication',
-        'Mensagens' + (pending ? ' (' + pending + ')' : ''),
-        Mail,
-        user.permissions.communication !== false,
-      ],
-    ]),
-    section('Suporte de TI', [['service-orders', isAdmin ? 'Fila de chamados' : 'Meus chamados', LifeBuoy]]),
-    section('Contingência', [
-      ['mes-session', 'Diário de execução', CalendarClock],
-      ['production-entry', 'Registrar produção', ClipboardPlus, !!user.permissions.can_create_records],
-      ['downtimes', 'Apontar parada', PauseCircle],
-      ['losses', 'Registrar perda', PackageX],
-    ]),
-    section('Qualidade e manutenção', [
-      ['quality-log', 'Inspeções e lotes', ShieldCheck],
-      ['maintenance-log', 'Manutenção industrial', Settings2],
-    ]),
-    section('Planejamento e análises', [
-      [
-        'commercial',
-        'Prazos por cliente',
-        Briefcase,
-        ['admin', 'director', 'industrial_manager'].includes(user.role),
-      ],
-      ['aps-planning', 'PCP e Gantt', CalendarClock, irog],
+      ['mine', 'Minha produção', Gauge, user.role === 'operator'],
       ['downtime-analytics', 'Análise de paradas', PauseCircle, irog],
-      ['loss-analytics', 'Análise de perdas', PackageX, irog],
-      ['economic-impact', 'Impacto econômico', DollarSign, irog],
-    ]),
-    section('Relatórios e metas', [
-      ['admin-reports', 'Relatórios', FileSpreadsheet, isAdmin],
-      ['ai-reports', 'Relatórios com IA', Sparkles, ai],
-      ['ai-formulas', 'Fórmulas e metas', Calculator, ai],
       ['indicator-dictionary', 'Guia de indicadores', BookOpen, irog],
     ]),
-    section('Dados e integração', [
+    section('PCP e APS', [
+      ['aps-planning', 'Simulação e Gantt', CalendarClock, irog],
+      ['orders-analytics', 'Produção por OP', ClipboardList, irog],
+      ['commercial', 'Prazos por cliente', Briefcase, ['admin', 'director', 'industrial_manager'].includes(user.role)],
+    ]),
+    section('Qualidade', [
+      ['quality-log', 'Inspeções e lotes', ShieldCheck],
+      ['loss-analytics', 'Análise de perdas', PackageX, irog],
+    ]),
+    section('Manutenção', [
+      ['maintenance-log', 'Manutenção industrial', Settings2],
+    ]),
+    section('Inteligência industrial e BI', [
+      ['economic-impact', 'Impacto econômico', DollarSign, irog],
+      ['admin-reports', 'Relatórios', FileSpreadsheet, isAdmin],
+      ['ai-reports', 'Relatórios com IA', Sparkles, ai],
+    ]),
+    section('Comunicação interna', [
+      ['communication', 'Mensagens' + (pending ? ' (' + pending + ')' : ''), Mail, user.permissions.communication !== false],
+    ]),
+    section('Central de TI', [
+      ['service-orders', isAdmin ? 'Fila de chamados' : 'Meus chamados', LifeBuoy],
+    ]),
+    section('Integrações e auditoria', [
       ['data-quality', 'Qualidade dos dados', ShieldCheck, irog],
       ['admin-imports', 'Integração Iniflex', UploadCloud, isAdmin],
       ['admin-alerts', 'Alertas e auditoria', BellRing, irog],
       ['platform-hub', 'MES, IoT e segurança', Layers, irog],
     ]),
-    section('Administração', [
-      ['admin-shifts', 'Turnos dos operadores', CalendarClock, user.role === 'admin'],
-      ['admin-links', 'Contas dos operadores', UserCheck, user.role === 'admin'],
-      ['admin-catalog', 'Cadastros industriais', Settings2, isAdmin],
+    section('Administração e parâmetros', [
       ['admin-users', 'Usuários e permissões', Users, user.role === 'admin'],
+      ['admin-links', 'Contas dos operadores', UserCheck, user.role === 'admin'],
+      ['admin-shifts', 'Turnos dos operadores', CalendarClock, user.role === 'admin'],
+      ['admin-catalog', 'Cadastros industriais', Settings2, isAdmin],
+      ['ai-formulas', 'Fórmulas e metas', Calculator, ai],
       ['admin-settings', 'Configurações', SlidersHorizontal, isAdmin],
+    ]),
+    section('Contingência', [
+      ['production-entry', 'Registrar produção', ClipboardPlus, !!user.permissions.can_create_records],
+      ['downtimes', 'Apontar parada', PauseCircle],
+      ['losses', 'Registrar perda', PackageX],
+      ['my-records', 'Meus registros', ClipboardList, !isAdmin && ownRecords],
+      ['admin-records', 'Todos os registros', ClipboardList, isAdmin],
     ]),
   ].filter((g) => g.items.length);
 

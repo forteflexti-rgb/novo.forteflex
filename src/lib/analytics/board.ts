@@ -215,3 +215,25 @@ export function portfolio(
         a.order_number.localeCompare(b.order_number),
     );
 }
+
+import type { IrogFactoryOverview } from '../../types';
+
+export function machineChecks(m:IrogFactoryOverview['machines'][number]) {
+  if (!m.recordsCount) return ['sem produção'];
+  const reasons:string[]=[];
+  if(!m.performanceReview?.stops) reasons.push('paradas sem registro');
+  if(m.balance?.loss==null || m.balance.daysWithoutLoss) reasons.push('perdas a conferir');
+  if(m.performanceReview?.pending || !m.performanceReview?.planned) reasons.push('metas ou horários pendentes');
+  if(m.incompleteCount || m.irogPercent==null) reasons.push('IROG incompleto');
+  return reasons;
+}
+
+export function comparisonChecks(data:IrogFactoryOverview|null) {
+  if(!data?.factory.recordsCount) return ['sem produção'];
+  const issues=data.machines.filter(m=>m.recordsCount || m.plannedTimeMinutes>0)
+    .map(m=>({m, reasons:machineChecks(m)}))
+    .filter(x=>x.reasons.length)
+    .map(({m,reasons})=>(m.code||m.name)+' · '+reasons.join(', '));
+  if(!issues.length && (data.factory.incompleteCount || data.factory.irogPercent==null)) issues.push('IROG incompleto');
+  return issues;
+}

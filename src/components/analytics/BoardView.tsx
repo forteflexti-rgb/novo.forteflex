@@ -1,3 +1,4 @@
+import {comparisonChecks,machineChecks} from '../../lib/analytics/board';
 import { ExecutiveReview } from './ExecutiveReview';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowDownRight, ArrowUpRight, Briefcase, Minus } from 'lucide-react';
@@ -13,13 +14,13 @@ const n = (v: number | null | undefined, d = 1) => (v === null || v === undefine
 const fmtDate = (d: string) => d.split('-').reverse().join('/');
 const MONTHS = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
 
-function DeltaCard({ label, d, unit, pp, higherIsBetter = true }: { label: string; d: Delta; unit: string; pp?: boolean; higherIsBetter?: boolean }) {
+function DeltaCard({ label, d, unit, pp, higherIsBetter = true, paused=false }: { paused?:boolean; label: string; d: Delta; unit: string; pp?: boolean; higherIsBetter?: boolean }) {
   const good = d.diff === null || d.diff === 0 ? null : d.diff > 0 === higherIsBetter;
   const Icon = d.diff === null || d.diff === 0 ? Minus : d.diff > 0 ? ArrowUpRight : ArrowDownRight;
   return (
     <div className="bg-white border border-slate-200 rounded-xl p-3">
       <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">{label}</div>
-      <div className="text-xl font-bold font-display text-[#0f2544]">{d.current === null ? 'Não calculável' : `${n(d.current, pp ? 1 : 0)}${unit}`}</div>
+      <div className="text-xl font-bold font-display text-[#0f2544]">{paused ? 'Em conferência' : d.current === null ? 'Não calculável' : `${n(d.current, pp ? 1 : 0)}${unit}`}</div>
       <div className={`text-xs inline-flex items-center gap-0.5 ${good === null ? 'text-slate-500' : good ? 'text-emerald-700' : 'text-red-700'}`}>
         <Icon className="w-3.5 h-3.5" />
         {d.diff === null ? 'sem base de comparação' : pp ? `${d.diff > 0 ? '+' : ''}${n(d.diff)} p.p.` : `${d.relPct !== null ? `${d.relPct > 0 ? '+' : ''}${n(d.relPct)}%` : '—'}`}
@@ -82,9 +83,12 @@ export function BoardView({ catalog }: { catalog: CatalogData }) {
 
   const f = cur?.factory;
   const pf = before?.factory;
+  const currentIssues=comparisonChecks(cur);
+  const previousIssues=comparisonChecks(before);
+  const comparable=!currentIssues.length && !previousIssues.length;
   const lossPct = (overview: IrogFactoryOverview | null) => {
     const x = overview?.factory;
-    return x && x.producedQuantity > 0 && overview.machines.every(m => !m.balance?.days || (m.balance.kg != null && m.balance.loss != null))
+    return x && x.producedQuantity > 0 && overview.machines.every(m => !m.balance?.days || (m.balance.kg != null && m.balance.loss != null && !m.balance.daysWithoutLoss))
       ? (x.lossQuantity / x.producedQuantity) * 100 : null;
   };
 
@@ -92,7 +96,7 @@ export function BoardView({ catalog }: { catalog: CatalogData }) {
     () =>
       (cur?.machines ?? [])
         .filter((m) => m.irogPercent !== null || m.targetIrogPercent !== null)
-        .map((m) => ({ ...m, gap: m.balance?.loss!=null && m.performanceReview?.stops && !m.incompleteCount && m.irogPercent !== null && m.targetIrogPercent !== null ? m.irogPercent - m.targetIrogPercent : null, weak: m.balance?.loss!=null && m.performanceReview?.stops && !m.incompleteCount ? weakestComponent(m) : null }))
+        .map((m) => ({ ...m, gap: !machineChecks(m).length && m.irogPercent !== null && m.targetIrogPercent !== null ? m.irogPercent - m.targetIrogPercent : null, weak: !machineChecks(m).length ? weakestComponent(m) : null }))
         .sort((a, b) => (a.gap ?? 999) - (b.gap ?? 999)),
     [cur],
   );
@@ -141,10 +145,16 @@ export function BoardView({ catalog }: { catalog: CatalogData }) {
           {cur && <ExecutiveReview current={cur} previous={before} start={q.startDate} end={q.endDate}/>}
           <section>
             <h3 className="text-sm font-semibold text-[#0f2544] mb-2">1. Período atual × anterior</h3>
+            {!comparable && <details className="mb-3 p-3 bg-amber-50 text-amber-950 rounded-lg text-sm">
+              <summary className="font-semibold cursor-pointer">Comparação de IROG, disponibilidade e desempenho suspensa · conferir dados</summary>
+              {!!currentIssues.length && <p>Período atual · {currentIssues.join(' / ')}</p>}
+              {!!previousIssues.length && <p>Período anterior · {previousIssues.join(' / ')}</p>}
+              <p>Confira paradas e perdas no Iniflex, inclusive os dias sem ocorrências. Os valores da tabela por máquina são para conferência.</p>
+            </details>}
             <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
-              <DeltaCard label="IROG" d={compareMetric(f.irogPercent, pf?.irogPercent)} unit="%" pp />
-              <DeltaCard label="Disponibilidade" d={compareMetric(f.availabilityPercent, pf?.availabilityPercent)} unit="%" pp />
-              <DeltaCard label="Desempenho" d={compareMetric(f.performancePercent, pf?.performancePercent)} unit="%" pp />
+              <DeltaCard paused={!comparable} label="IROG" d={compareMetric(comparable?f.irogPercent:null, comparable?pf?.irogPercent:null)} unit="%" pp />
+              <DeltaCard paused={!comparable} label="Disponibilidade" d={compareMetric(comparable?f.availabilityPercent:null, comparable?pf?.availabilityPercent:null)} unit="%" pp />
+              <DeltaCard paused={!comparable} label="Desempenho" d={compareMetric(comparable?f.performancePercent:null, comparable?pf?.performancePercent:null)} unit="%" pp />
               <DeltaCard label="Qualidade" d={compareMetric(lossPct(cur)==null?null:f.qualityPercent,lossPct(before)==null?null:pf?.qualityPercent)} unit="%" pp />
               <DeltaCard label="Produzido" d={compareMetric(f.producedQuantity, pf?.producedQuantity)} unit=" kg" />
               <DeltaCard label="Perda sobre produzido" d={compareMetric(lossPct(cur), lossPct(before))} unit="%" pp higherIsBetter={false} />
@@ -171,14 +181,14 @@ export function BoardView({ catalog }: { catalog: CatalogData }) {
                     <td className="p-2">{delta!=null && delta>0?'+':''}{n(delta,2)}</td>
                     <td className="p-2">{b.records?n(b.loss,2):'Sem registro'}</td>
                     <td className="p-2">{n(b.lossPerTon,2)}</td>
-                    <td className={b.pending?'p-2 text-amber-800 font-semibold':'p-2'}>{b.pending?b.pending+' lanç. · '+n(b.pendingKg,2)+' kg':'—'}</td>
+                    <td className={b.pending?'p-2 text-amber-800 font-semibold':'p-2'}>{b.pending?b.pending+' lanç. · '+(b.pendingKg==null?'peso pendente':n(b.pendingKg,2)+' kg'):'—'}</td>
                   </tr>
                 })}</tbody>
               </table>
             </div>
-            <p className="text-xs text-slate-600 mt-2">A variação usa o período anterior. Somente API Iniflex. Vínculos pendentes são perdas da API sem operador confirmado.</p>
-            {cur?.machines.some(m=>m.balance?.days && m.balance.loss==null) &&
-              <p className="text-xs bg-amber-50 text-amber-900 p-2 mt-2">Há produção sem peso de perda confirmado. O percentual geral de perdas está indisponível. Confira a origem antes de interpretar a qualidade e o IROG.</p>}
+            <p className="text-xs text-slate-600 mt-2">A variação usa o período anterior. Somente API Iniflex. Na 101, a conferência inclui operador, OP, data, horário e peso. Nas demais máquinas, indica perdas sem nome de operador.</p>
+            {cur?.machines.some(m=>m.balance?.days && (m.balance.loss==null || m.balance.daysWithoutLoss>0)) &&
+              <p className="text-xs bg-amber-50 text-amber-900 p-2 mt-2">Há dias de produção sem registro de perda ou sem peso confirmado. O percentual geral de perdas está indisponível. Confira a origem antes de interpretar a qualidade e o IROG.</p>}
           </section>
 
           <section className="bg-white border border-slate-200 rounded-xl p-4">
@@ -202,7 +212,7 @@ export function BoardView({ catalog }: { catalog: CatalogData }) {
                   {goals.map((m) => (
                     <tr key={m.id} className="border-b border-slate-100">
                       <td className="py-1 pr-2">{m.code ? `${m.code} — ${m.name}` : m.name}</td>
-                      <td className="py-1 pr-2 text-right font-mono">{m.irogPercent === null ? 'Não calculável' : `${n(m.irogPercent)}%`}</td>
+                      <td className="py-1 pr-2 text-right font-mono">{m.irogPercent === null ? 'Não calculável' : `${n(m.irogPercent)}%${machineChecks(m).length?" · provisório":""}`}</td>
                       <td className="py-1 pr-2 text-right font-mono">{m.targetIrogPercent === null ? 'sem meta' : `${n(m.targetIrogPercent)}%`}</td>
                       <td className={`py-1 pr-2 text-right font-mono ${m.gap === null ? '' : m.gap < 0 ? 'text-red-700' : 'text-emerald-700'}`}>{m.gap === null ? '—' : `${m.gap > 0 ? '+' : ''}${n(m.gap)} p.p.`}</td>
                       <td className="py-1 pr-2">{m.weak ?? '—'}</td>

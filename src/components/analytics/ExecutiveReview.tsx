@@ -36,7 +36,7 @@ export function ExecutiveReview({
         ? ['Sem produção']
         : [
             !r?.stops && 'Paradas',
-            m.balance.loss == null && 'Perdas',
+            (m.balance.loss == null || m.balance.daysWithoutLoss>0) && 'Perdas',
             !!m.balance.pending && 'Vínculos',
             !r?.scheduled && 'Turnos IEO',
             !!r?.pending && 'Metas ou apontamentos',

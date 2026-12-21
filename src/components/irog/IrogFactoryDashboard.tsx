@@ -210,7 +210,7 @@ export function IrogFactoryDashboard({ catalog, showMachines=true, showSectors=t
     loadData(filters);
   }, [filters, loadData]);
 
-  const missing = (overview?.machines ?? []).filter(m => m.producedQuantity > 0 && m.balance?.loss == null).map(shortName);
+  const missing = (overview?.machines ?? []).filter(m => m.producedQuantity > 0 && (m.balance?.loss == null || m.balance.daysWithoutLoss)).map(shortName);
   const pending = (overview?.machines ?? []).reduce((n,m) => n + (m.balance?.pending ?? 0), 0);
 
 
@@ -255,7 +255,8 @@ export function IrogFactoryDashboard({ catalog, showMachines=true, showSectors=t
     .filter((m) => m[rankingMetric.key] !== null)
     .sort((a, b) => (b[rankingMetric.key] ?? 0) - (a[rankingMetric.key] ?? 0))
     .map((m) => ({ ...m, label: shortName(m) }));
-  const noStops = !!factory && factory.producedQuantity > 0 && !charts?.downtimeByReason.length;
+  const noStops = (overview?.machines ?? []).filter(m=>m.recordsCount>0 && !m.performanceReview?.stops).map(shortName);
+  const missingStops = noStops.length>0;
   const operators = overview?.operatorRanking ?? [];
   const ready = operators.filter(o => o.efficiencyIndexPercent != null).length;
 
@@ -266,17 +267,17 @@ export function IrogFactoryDashboard({ catalog, showMachines=true, showSectors=t
 
   return (
     <div className="space-y-6">
-      <DataStatusBar stopsAlreadyReported={noStops} startDate={filters.startDate} endDate={filters.endDate} loadedAt={loadedAt} onRefresh={() => loadData(filters)} />
+      <DataStatusBar stopsAlreadyReported={missingStops} startDate={filters.startDate} endDate={filters.endDate} loadedAt={loadedAt} onRefresh={() => loadData(filters)} />
 
-      {(noStops || missing.length > 0 || pending > 0) && (
+      {(missingStops || missing.length > 0 || pending > 0) && (
         <details className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950">
           <summary className="cursor-pointer font-semibold">
-            Indicadores provisórios · {[noStops && 'paradas sem registro', missing.length > 0 && 'perdas incompletas', pending > 0 && 'perdas sem operador'].filter(Boolean).join(' · ')} — ver detalhes
+            Indicadores provisórios · {[missingStops && 'paradas sem registro', missing.length > 0 && 'perdas incompletas', pending > 0 && 'perdas com vínculo pendente'].filter(Boolean).join(' · ')} — ver detalhes
           </summary>
           <div className="mt-2 space-y-1">
-            {noStops && <p>Sem paradas registradas no período. Confirme a disponibilidade e o IROG no Iniflex antes de comparar máquinas.</p>}
+            {missingStops && <p>Sem paradas registradas no período em {noStops.join(', ')}. Confirme a disponibilidade e o IROG no Iniflex antes de comparar máquinas.</p>}
             {missing.length > 0 && <p>Produção sem peso de perdas informado em {missing.join(', ')}. A qualidade e o IROG são provisórios.</p>}
-            {pending > 0 && <p>Registros de perda sem operador identificado no Iniflex — {pending}. A análise individual pode estar incompleta.</p>}
+            {pending > 0 && <p>Perdas sem vínculo confirmado com o operador — {pending}. A análise individual pode estar incompleta.</p>}
           </div>
         </details>
       )}
