@@ -1,3 +1,5 @@
+import { StopPolicies } from './StopPolicies';
+import { useAuth } from '../../context/AuthContext';
 import React, { useState } from 'react';
 import { Plus, Power, AlertCircle, CheckCircle2, Trash2, Info } from 'lucide-react';
 import { api } from '../../lib/api';
@@ -10,6 +12,7 @@ interface AdminCatalogViewProps {
 }
 
 type CatalogTab =
+  | 'stop-policies'
   | 'sectors'
   | 'lines'
   | 'machines'
@@ -24,6 +27,7 @@ type CatalogTab =
   | 'goals';
 
 export function AdminCatalogView({ catalog, onCatalogUpdated }: AdminCatalogViewProps) {
+  const admin = useAuth().user?.role === 'admin';
   const [tab, setTab] = useState<CatalogTab>('sectors');
   const [error, setError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
@@ -118,6 +122,7 @@ export function AdminCatalogView({ catalog, onCatalogUpdated }: AdminCatalogView
     { id: 'shifts', label: 'Turnos' },
     { id: 'calendars', label: 'Calendário' },
     { id: 'reasons', label: 'Motivos Parada/Perda' },
+    ...(admin ? [{ id: 'stop-policies' as const, label: 'Regras de parada e setup' }] : []),
     { id: 'irog_goals', label: 'Metas IROG' },
     { id: 'goals', label: 'Metas Volume' },
   ];
@@ -177,6 +182,8 @@ export function AdminCatalogView({ catalog, onCatalogUpdated }: AdminCatalogView
           <span>{error}</span>
         </div>
       )}
+
+      {admin && tab === 'stop-policies' && <StopPolicies catalog={catalog} />}
 
       {/* SETORES */}
       {tab === 'sectors' && (
