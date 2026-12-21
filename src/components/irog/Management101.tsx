@@ -141,7 +141,7 @@ export function Management101(props: Props) {
       ? fmt(d.kg - d.covered, ' kg') + ' fora do cálculo de atingimento. Confira as OPs abaixo.'
       : '',
     pending.length
-      ? pending.length + ' perdas sem vínculo confirmado' +
+      ? pending.length + ' perdas sem nome de operador, incluídas na conferência' +
         (pending.every((l) => l.kg != null)
           ? ' (' + fmt(pending.reduce((sum, l) => sum + Number(l.kg), 0), ' kg') + ')'
           : '') + '. Confira o horário e o operador antes de aprovar.'
@@ -162,6 +162,7 @@ export function Management101(props: Props) {
             ...cards,
             ['IROG da máquina em conferência',fmt(report.machines[0]?.irogPercent,'%')],
             ['Matrículas coerentes na API',audit.verified+' de '+current.events.length],
+            ['Peso das perdas com vínculo compatível',fmt(audit.coverage,'%')],
             ['Perdas para conferir',audit.review.length+' · '+fmt(audit.reviewKg,' kg')],
             ['Déficit bruto por OP', fmt(measures.below, ' kg')],
             ['Ritmo', outcome],
@@ -208,7 +209,7 @@ export function Management101(props: Props) {
           [
             ...notices,
             ...d.checks,
-            ...pending.map((l) => date(l.date) + ' · ' + l.order + ' · ' + fmt(l.kg, ' kg') + ' · ' + l.reason),
+
           ].map((s) => [s]),
         ],
         [
@@ -253,7 +254,7 @@ export function Management101(props: Props) {
   return (
     <>
       <PilotStatus101/>
-      <Conference101 audit={audit} report={report} records={current.events.length} losses={current.losses.length}/>
+      <Conference101 key={span.startDate+'|'+span.endDate} audit={audit} report={report} records={current.events.length} losses={current.losses.length}/>
       <section className={box}>
         <div className="flex flex-wrap justify-between items-center gap-3">
           <div>
@@ -397,12 +398,8 @@ export function Management101(props: Props) {
         {d.checks.map((c, i) => (
           <p key={i}>{c}</p>
         ))}
-        {pending.map((l) => (
-          <p key={l.id}>
-            {date(l.date)} · {l.order} · {fmt(l.kg, ' kg')} · {l.reason}
-          </p>
-        ))}
-        {!pending.length && !d.checks.length && <p>Sem pendências de OP ou perdas sem operador.</p>}
+        {!!audit.review.length && <p>Das {audit.review.length} perdas para conferir, {pending.length} estão sem nome de operador. Confira divergências de OP e horário na origem. A lista por motivo está no início da ficha.</p>}
+        {!audit.review.length && !d.checks.length && !audit.noTarget.length && !audit.missingDays.length && !!current.events.length && <p>Sem divergências identificadas nas OPs e perdas registradas.</p>}
         {admin ? (
           <Journal {...props} pending={pending} />
         ) : (
@@ -447,7 +444,8 @@ function Journal({
     (r) =>
       r.summary &&
       (!selected ||
-        current.events.some((e) => e.production_date === selected.date && e.operator_name?.trim() === r.name)),
+        current.events.some((e) => e.production_date === selected.date && e.operator_name?.trim() === r.name &&
+          e.badgeVerified && e.order_id && e.order_id===selected.orderId)),
   );
   const summary = people.find((r) => r.name === person)?.summary;
   const records = history.filter((x) => !person || x.person === person);
@@ -478,6 +476,10 @@ function Journal({
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!supabase || saving) return;
+    if(kind==='perda' && (!selected?.orderId || !selected.kg || selected.kg<=0 || !people.some(p=>p.name===person))){
+      setMessage('Confira a OP, o peso e a matrícula do operador antes de aprovar.');
+      return;
+    }
     const form = e.currentTarget,
       fields = new FormData(form);
     const value = (k: string) => String(fields.get(k) ?? '').trim();
@@ -537,9 +539,9 @@ function Journal({
               setPerson('');
             }}
           >
-            <option value="">Escolha uma perda com peso confirmado</option>
+            <option value="">Escolha uma perda com peso, OP e operador candidato</option>
             {pending
-              .filter((l) => l.kg != null && l.kg > 0)
+              .filter((l) => l.kg != null && l.kg > 0 && l.orderId && l.count>0)
               .map((l) => (
                 <option key={l.id} value={l.id}>
                   {date(l.date)} · {l.order} · {l.kg} kg · {l.id}
@@ -647,7 +649,7 @@ function Journal({
         {kind === 'perda' && (
           <label>
             <input type="checkbox" required key={loss + person} /> Confirmei o horário e o operador na origem. A
-            aprovação atualiza o vínculo no banco e pode mudar o IEO.
+            aprovação atualiza o vínculo no portal. O IEO depende também de horário compatível e matrícula confirmada.
           </label>
         )}
         <button className={btn} disabled={saving}>

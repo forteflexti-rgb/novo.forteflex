@@ -529,3 +529,31 @@ test('101 vínculo e meta válidos liberam IEO e meta ausente impede o índice d
   data.orderOperations=[];
   assert.equal(detail().daily[0].efficiencyIndexPercent,null);
 });
+
+import {machineBalance} from '../analytics/machineBalance';
+test('101 confere peso por motivo e inclui divergência de horário na diretoria sem descontar da máquina',()=>{
+  const d=pilotEvidence();
+  d.losses=[{...d.losses[0],weight_kg:40},{...d.losses[0],id:'b',weight_kg:15},
+    {...d.losses[0],id:'c',weight_kg:45,machine_operator_name:null}];
+  applyEvidence101(d,'res-101',{events:{a:true},losses:{l:'matched',b:'interval',c:'missing'}});
+  const audit=audit101(d,d), balance=machineBalance('res-101',d.events,d.losses);
+  assert.equal(audit.groups.length,2);
+  assert.equal(audit.coverage?.toFixed(2),'40.00');
+  assert.equal(balance.loss?.toFixed(2),'100.00');
+  assert.equal(balance.pending,2);
+  assert.equal(balance.pendingKg,audit.reviewKg);
+  d.losses[1].weight_kg=null;
+  assert.equal(audit101(d,d).coverage,null);
+  applyEvidence101(d,'res-101',null);
+  assert.equal(machineBalance('res-101',d.events,d.losses).pending,3);
+});
+
+import {compareReference} from './evidence101';
+test('Conferência do Iniflex separa ausência, zero e diferença em pontos percentuais',()=>{
+  assert.deepEqual(compareReference(85.5,'86,12%'),{status:'compared',difference:-0.62});
+  assert.deepEqual(compareReference(105,'100.00'),{status:'compared',difference:5});
+  assert.deepEqual(compareReference(0,'0'),{status:'compared',difference:0});
+  assert.equal(compareReference(null,'0').status,'pending');
+  assert.equal(compareReference(85,'  ').status,'empty');
+  assert.equal(compareReference(85,'1.000,00').status,'invalid');
+});

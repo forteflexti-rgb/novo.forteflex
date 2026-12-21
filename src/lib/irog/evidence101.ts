@@ -36,6 +36,13 @@ export function audit101(data: IrogSourceData, period: Pick<IrogSourceData, 'eve
     id: l.id, day: l.production_date, order: order(l.order_id), kg: l.weight_kg,
     issue: reviewLabels[l.evidence ?? 'unavailable'],
   })).sort((a,b) => a.day.localeCompare(b.day));
+  const totalKg=period.losses.length && period.losses.every(l=>l.weight_kg!=null && Number.isFinite(Number(l.weight_kg)) && Number(l.weight_kg)>=0)
+    ? period.losses.reduce((sum,l)=>sum+Number(l.weight_kg),0):null;
+  const groups=[...new Set(review.map(r=>r.issue))].map(issue=>{
+    const rows=review.filter(r=>r.issue===issue);
+    return {issue,count:rows.length,kg:rows.every(r=>r.kg!=null && Number(r.kg)>=0)?rows.reduce((sum,r)=>sum+Number(r.kg),0):null};
+  });
+  const matchedKg=totalKg==null?null:period.losses.filter(l=>l.evidence==='matched').reduce((sum,l)=>sum+Number(l.weight_kg),0);
   const noTarget = period.events.filter(e =>
     opRateKgPerHour(data.orderOperations ?? [], numbers.get(e.order_id ?? ''), e.resource_id) == null);
   const concurrent = new Map<string,Set<string>>();
@@ -56,8 +63,20 @@ export function audit101(data: IrogSourceData, period: Pick<IrogSourceData, 'eve
   return {
     verified: period.events.filter(e=>e.badgeVerified).length,
     matched: period.losses.length-review.length,
-    review, missingDays, concurrent,
+    review, missingDays, concurrent, groups,totalKg,matchedKg,
+    coverage:totalKg && matchedKg!=null?100*matchedKg/totalKg:null,
     reviewKg: review.every(r=>r.kg!=null && r.kg>=0) ? review.reduce((s,r)=>s+Number(r.kg),0) : null,
     noTarget: [...new Set(noTarget.map(e=>order(e.order_id)))],
   };
+}
+
+// Percentuais do relatório, com vírgula ou ponto decimal. Não confundir o campo vazio com zero.
+export function compareReference(actual:number|null, input:string) {
+  const text=input.trim().replace(/%$/,'').trim();
+  if(!input.trim()) return {status:'empty'} as const;
+  if(!/^\d+(?:[.,]\d{1,2})?$/.test(text)) return {status:'invalid'} as const;
+  const reference=Number(text.replace(',','.'));
+  if(!Number.isSafeInteger(Math.round(reference*100))) return {status:'invalid'} as const;
+  if(actual==null || !Number.isFinite(actual)) return {status:'pending'} as const;
+  return {status:'compared',difference:(Math.round(actual*100)-Math.round(reference*100))/100} as const;
 }
