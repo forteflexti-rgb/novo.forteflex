@@ -195,7 +195,8 @@ export function LayoutShell({ activeRoute, onNavigate, children }: LayoutShellPr
               <button key={g.title} type="button" aria-current={current?'page':undefined}
                 onClick={()=>handleSelect('dashboard-builder')}
                 className={'flex w-full text-left gap-2 items-center rounded-lg px-2 py-3 text-sm font-semibold '+(current?'bg-teal-600 text-white':'bg-white/10 hover:bg-white/20')}>
-                <Icon className="w-4 h-4 shrink-0"/>{g.title}
+                <Icon className="w-4 h-4 shrink-0"/>
+                <span>{g.title}<span className="block text-xs font-normal text-teal-100">Em desenvolvimento</span></span>
               </button>
             );
             const open = !!term || (expanded[g.title] ?? current);
@@ -313,9 +314,9 @@ export function LayoutShell({ activeRoute, onNavigate, children }: LayoutShellPr
         </header>
 
         <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-[1440px] w-full mx-auto">
-          <CalculationHelp route={activeRoute} title={meta.title}>
+          {activeRoute==='dashboard-builder' ? children : <CalculationHelp route={activeRoute} title={meta.title}>
             <div className="mt-3">{children}</div>
-          </CalculationHelp>
+          </CalculationHelp>}
         </main>
         {activeRoute!=='admin-tv' && communication && <Chat key={user.id} canSend={user.permissions.direct!==false}/>}
       </div>

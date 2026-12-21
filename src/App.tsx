@@ -54,7 +54,6 @@ const MesPanel = lazy(() => import('./components/MesPanel'));
 const ApsPlanningView = lazy(() => import('./components/analytics/ApsPlanningView').then((m) => ({ default: m.ApsPlanningView })));
 const EconomicIntelligenceView = lazy(() => import('./components/analytics/EconomicIntelligenceView').then((m) => ({ default: m.EconomicIntelligenceView })));
 const Portfolio = lazy(()=>import('./components/analytics/Portfolio'));
-const DashboardBuilderView = lazy(() => import('./components/analytics/DashboardBuilderView').then((m) => ({ default: m.DashboardBuilderView })));
 const IndustrialCases = lazy(() => import('./components/IndustrialCases'));
 const MachineReview = lazy(() => import('./components/analytics/MachineReview'));
 const PlatformHubView = lazy(() => import('./components/analytics/PlatformHubView').then((m) => ({ default: m.PlatformHubView })));
@@ -142,14 +141,19 @@ function Workspace() {
 
   return (
     <LayoutShell activeRoute={safeRoute} onNavigate={(r) => { setDrilldownTarget(null); setRoute(r); }}>
-      {catalogError && !['communication','mine','admin-links','service-orders'].includes(safeRoute) && (
+      {catalogError && !['dashboard-builder','communication','mine','admin-links','service-orders'].includes(safeRoute) && (
         <div className="mb-6 p-4 rounded-xl bg-red-50 border border-red-200 flex items-center gap-2.5 text-sm text-red-800">
           <AlertCircle className="w-4 h-4 text-red-600 shrink-0" />
           <span>{catalogError}</span>
         </div>
       )}
 
-      {safeRoute==='communication'?<Communication key={user.id} catalog={catalog}/>:safeRoute==='mine'? <PersonalProduction key={user.id}/> : safeRoute==='admin-links'? <LinkOperators key={user.id} onCreate={name=>{setOperatorDraft(name);setRoute('admin-users')}}/> : safeRoute==='service-orders' ? <ServiceOrdersView key={user.id}/> : !catalog ? (
+      {safeRoute==='dashboard-builder' ? (
+        <section className="rounded-xl border border-slate-200 bg-white px-6 py-16 text-center">
+          <h2 className="text-xl font-semibold text-slate-900">Em desenvolvimento</h2>
+          <p className="mt-2 text-sm text-slate-600">Os indicadores deste painel serão disponibilizados em uma próxima etapa.</p>
+        </section>
+      ) : safeRoute==='communication'?<Communication key={user.id} catalog={catalog}/>:safeRoute==='mine'? <PersonalProduction key={user.id}/> : safeRoute==='admin-links'? <LinkOperators key={user.id} onCreate={name=>{setOperatorDraft(name);setRoute('admin-users')}}/> : safeRoute==='service-orders' ? <ServiceOrdersView key={user.id}/> : !catalog ? (
         <div className="space-y-4">
           <div className="h-24 bg-white border border-slate-200 rounded-xl animate-pulse" />
           <div className="h-64 bg-white border border-slate-200 rounded-xl animate-pulse" />
@@ -203,7 +207,6 @@ function Workspace() {
           {irog && safeRoute === 'data-quality' && <DataQualityView catalog={catalog} />}
           {irog && safeRoute === 'aps-planning' && <ApsPlanningView catalog={catalog} />}
           {irog && safeRoute === 'economic-impact' && <EconomicIntelligenceView catalog={catalog} />}
-          {irog && safeRoute === 'dashboard-builder' && <DashboardBuilderView key={user.id} userId={user.id} catalog={catalog} />}
           {irog && safeRoute === 'platform-hub' && <PlatformHubView key={user.id} catalog={catalog} materials={user.role==='admin'||user.role==='director'} />}
 
           {ai && safeRoute === 'ai-reports' && <AiReportsView catalog={catalog} />}
