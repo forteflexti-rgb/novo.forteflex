@@ -16,6 +16,7 @@ const IROG_NOTE =
  * aparece desabilitado, com o motivo — nunca é aplicado pela metade.
  */
 export const FILTER_SCOPE: Partial<Record<AppRoute, { keys: FilterKey[]; note?: string }>> = {
+  'dashboard-builder': { keys: ['sector', 'line', 'machine'], note: IROG_NOTE },
   'irog-factory': { keys: ['sector', 'line', 'machine'], note: IROG_NOTE },
   'irog-machines': { keys: ['sector', 'line', 'machine'], note: IROG_NOTE },
   'irog-drilldown': { keys: ['sector', 'line', 'machine'], note: IROG_NOTE },

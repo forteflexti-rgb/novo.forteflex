@@ -182,6 +182,7 @@ export function IrogFactoryDashboard({ catalog, showMachines=true, showSectors=t
   const [overview, setOverview] = useState<IrogFactoryOverview | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [analysis,setAnalysis]=useState('Evolução');
   const [periodChartMode, setPeriodChartMode] = useState<'weekly' | 'monthly'>('weekly');
   const [memoryEntity, setMemoryEntity] = useState<IrogEntityMetrics | null>(null);
   const [loadedAt, setLoadedAt] = useState<number | null>(null);
@@ -257,7 +258,6 @@ export function IrogFactoryDashboard({ catalog, showMachines=true, showSectors=t
   const noStops = !!factory && factory.producedQuantity > 0 && !charts?.downtimeByReason.length;
   const operators = overview?.operatorRanking ?? [];
   const ready = operators.filter(o => o.efficiencyIndexPercent != null).length;
-  const idleMinutes = factory ? Math.max(0, factory.plannedTimeMinutes - factory.operatingTimeMinutes - factory.downtimeMinutes) : 0;
 
   const lossPercent =
     factory && factory.producedQuantity > 0
@@ -293,8 +293,8 @@ export function IrogFactoryDashboard({ catalog, showMachines=true, showSectors=t
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2.5">
-            <button type="button" onClick={onOpenPerformance} className="rounded-lg bg-blue-700 px-3 py-2 text-xs font-semibold text-white hover:bg-blue-800">Desempenho por máquina</button>
-            <button type="button" onClick={onOpenOperators} className="rounded-lg bg-blue-50 px-3 py-2 text-xs font-semibold text-blue-900 hover:bg-blue-100">{operators.length ? `IEO confirmado · ${ready} de ${operators.length} na lista` : 'Eficiência dos operadores'}</button>
+            {onOpenPerformance && <button type="button" onClick={onOpenPerformance} className="rounded-lg bg-blue-700 px-3 py-2 text-xs font-semibold text-white hover:bg-blue-800">Desempenho por máquina</button>}
+            {onOpenOperators && <button type="button" onClick={onOpenOperators} className="rounded-lg bg-blue-50 px-3 py-2 text-xs font-semibold text-blue-900 hover:bg-blue-100">{operators.length ? `IEO confirmado · ${ready} de ${operators.length} na lista` : 'Eficiência dos operadores'}</button>}
             {factory && (
               <button
                 type="button"
@@ -578,10 +578,10 @@ export function IrogFactoryDashboard({ catalog, showMachines=true, showSectors=t
               <Clock className="w-4 h-4 text-red-600" />
             </div>
             <div className="mt-2 text-2xl font-display font-bold font-mono tabular-nums text-red-700">
-              {fmtMinutes(idleMinutes + factory.downtimeMinutes)}
+              {fmtMinutes(factory.memory.unplannedDowntimeMinutes)}
             </div>
             <div className="mt-1 text-xs text-slate-500">
-              {fmtMinutes(factory.downtimeMinutes)} em paradas registradas · {fmtMinutes(idleMinutes)} sem apontamento
+              Paradas não programadas e tempo sem apontamento. Paradas programadas ficam fora desse total.
             </div>
           </div>
 
@@ -674,13 +674,19 @@ export function IrogFactoryDashboard({ catalog, showMachines=true, showSectors=t
         </div>
       )}
 
-      {/* Drill-down Sector & Machine Summary Strips */}
-      {overview && (
+      {overview && <div role="group" aria-label="Análise detalhada" className="flex flex-wrap gap-2 rounded-xl border bg-white p-2">
+        {['Evolução','Setores e máquinas','Paradas e perdas','Turnos e operadores','Tabelas e cálculos'].map(label=>
+          <button type="button" key={label} aria-pressed={label===analysis} onClick={()=>setAnalysis(label)}
+            className={'rounded-lg px-4 py-2 text-sm font-semibold '+(label===analysis?'bg-teal-700 text-white':'text-slate-700 hover:bg-slate-100')}>
+            {label}
+          </button>)}
+      </div>}
+      {overview && analysis==='Tabelas e cálculos' && (
         <section className="grid grid-cols-1 lg:grid-cols-2 gap-5">
           {/* Setores Table */}
           <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
             <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
-              <h3 className="text-sm font-display font-bold text-[#0f2544]">IROG por Setor (Drill-down)</h3>
+              <h3 className="text-sm font-display font-bold text-[#0f2544]">IROG por setor</h3>
               <span className="text-xs text-slate-500">Clique para detalhar</span>
             </div>
             <div className="overflow-x-auto">
@@ -817,11 +823,11 @@ export function IrogFactoryDashboard({ catalog, showMachines=true, showSectors=t
 
       {/* 9 EXECUTIVE CHARTS — cada gráfico mostra os indicadores já calculados; o que está pendente
           sai da legenda em vez de virar barra vazia. Sem animação: estável na TV e na impressão. */}
-      {overview && charts && (
+      {overview && charts && analysis==='Evolução' && (
         <section className="grid grid-cols-1 lg:grid-cols-2 gap-5">
           {/* 1. Evolução Diária */}
           <ChartCard
-            title="1. Evolução Diária dos Indicadores"
+            title="Evolução Diária dos Indicadores"
             subtitle={seriesSubtitle(dailyHas)}
             empty={charts.dailyIrog.length === 0 ? 'Sem dados no período.' : null}
           >
@@ -840,7 +846,7 @@ export function IrogFactoryDashboard({ catalog, showMachines=true, showSectors=t
 
           {/* 2. Semanal / Mensal */}
           <ChartCard
-            title={periodChartMode === 'weekly' ? '2. Indicadores por Semana' : '2. Indicadores por Mês'}
+            title={periodChartMode === 'weekly' ? 'Indicadores por Semana' : 'Indicadores por Mês'}
             subtitle="Consolidação por período (soma de tempos, sem média de percentuais)"
             empty={periodData.length === 0 ? 'Sem dados no período.' : null}
             actions={
@@ -870,99 +876,10 @@ export function IrogFactoryDashboard({ catalog, showMachines=true, showSectors=t
             </BarChart>
           </ChartCard>
 
-          {/* 3. Por Setor */}
-          <ChartCard title="3. Indicadores por Setor" subtitle="Comparativo ponderado por tempo entre os setores" empty={overview.sectors.length === 0 ? 'Sem setores com dados.' : null}>
-            <BarChart data={overview.sectors}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-              <XAxis dataKey="name" tick={{ fontSize: 11, fill: '#64748b' }} interval={0} />
-              <YAxis domain={PCT_DOMAIN} tickCount={6} tick={{ fontSize: 11, fill: '#64748b' }} unit="%" width={44} />
-              <Tooltip formatter={pctTip} />
-              <Legend wrapperStyle={{ fontSize: 11 }} />
-              {pctBars(entityHas(overview.sectors), ENTITY_KEYS)}
-            </BarChart>
-          </ChartCard>
-
-          {/* 4. Por Linha */}
-          <ChartCard title="4. Indicadores por Linha de Produção" subtitle="Disponibilidade, desempenho e qualidade por linha" empty={overview.lines.length === 0 ? 'Sem linhas com dados.' : null}>
-            <BarChart data={overview.lines.map((l) => ({ ...l, label: l.code ?? l.name }))}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-              <XAxis dataKey="label" tick={{ fontSize: 11, fill: '#64748b' }} interval={0} />
-              <YAxis domain={PCT_DOMAIN} tickCount={6} tick={{ fontSize: 11, fill: '#64748b' }} unit="%" width={44} />
-              <Tooltip formatter={pctTip} labelFormatter={(_l: any, p: any) => (p?.[0]?.payload?.name as string) ?? String(_l)} />
-              <Legend wrapperStyle={{ fontSize: 11 }} />
-              {pctBars(entityHas(overview.lines), ENTITY_KEYS)}
-            </BarChart>
-          </ChartCard>
-
-          {/* 5. Ranking de Máquinas */}
-          <ChartCard
-            title={`5. Ranking de Máquinas — ${rankingMetric.label}`}
-            subtitle={rankingMetric.key === 'irogPercent' ? 'IROG individual por equipamento' : 'Ordenado pela disponibilidade enquanto o IROG está em implantação'}
-            empty={ranking.length === 0 ? 'Nenhuma máquina com o indicador calculado.' : null}
-          >
-            <BarChart data={ranking} layout="vertical" margin={{ left: 8, right: 24 }}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-              <XAxis type="number" domain={PCT_DOMAIN} tickCount={6} tick={{ fontSize: 11, fill: '#64748b' }} unit="%" />
-              <YAxis dataKey="label" type="category" width={150} tick={{ fontSize: 11, fill: '#334155' }} />
-              <Tooltip formatter={pctTip} />
-              <Bar dataKey={rankingMetric.key} name={rankingMetric.label} fill="#2563eb" radius={[0, 4, 4, 0]} isAnimationActive={false} label={{ position: 'right', fontSize: 11, fill: '#0f2544', formatter: (v: any) => (v == null ? '' : `${Number(v).toFixed(1)}%`) }} />
-            </BarChart>
-          </ChartCard>
-
-          {/* 6. Motivos de Parada */}
-          <ChartCard title="6. Principais Motivos de Parada" subtitle="Tempo parado registrado, em minutos" empty={charts.downtimeByReason.length === 0 ? 'Nenhuma parada registrada no período.' : null}>
-            <BarChart data={charts.downtimeByReason.slice(0, 7)} layout="vertical" margin={{ left: 8, right: 40 }}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-              <XAxis type="number" tick={{ fontSize: 11, fill: '#64748b' }} />
-              <YAxis dataKey="reason" type="category" width={190} tick={{ fontSize: 10, fill: '#334155' }} />
-              <Tooltip formatter={(v: any) => `${v} min`} />
-              <Bar dataKey="minutes" name="Minutos" fill="#dc2626" maxBarSize={34} radius={[0, 4, 4, 0]} isAnimationActive={false} label={{ position: 'right', fontSize: 11, fill: '#334155', formatter: (v: any) => `${v} min` }} />
-            </BarChart>
-          </ChartCard>
-
-          {/* 7. Motivos de Perda */}
-          <ChartCard title="7. Principais Motivos de Perda" subtitle="Perdas registradas, em kg" empty={charts.lossByReason.length === 0 ? 'Nenhuma perda registrada no período.' : null}>
-            <BarChart data={charts.lossByReason.slice(0, 7)} layout="vertical" margin={{ left: 8, right: 56 }}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-              <XAxis type="number" tick={{ fontSize: 11, fill: '#64748b' }} />
-              <YAxis dataKey="reason" type="category" width={190} tick={{ fontSize: 10, fill: '#334155' }} />
-              <Tooltip formatter={(v: any) => `${fmtNum(Number(v))} kg`} />
-              <Bar dataKey="quantity" name="kg" fill="#f59e0b" maxBarSize={34} radius={[0, 4, 4, 0]} isAnimationActive={false} label={{ position: 'right', fontSize: 11, fill: '#334155', formatter: (v: any) => `${fmtNum(Number(v))} kg` }} />
-            </BarChart>
-          </ChartCard>
-
-          {/* 8. Por Turno */}
-          {shiftHasPct ? (
-            <ChartCard title="8. Indicadores por Turno" subtitle="Comparação dos três pilares entre turnos">
-              <BarChart data={charts.byShift}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                <XAxis dataKey="name" tick={{ fontSize: 11, fill: '#64748b' }} interval={0} />
-                <YAxis domain={PCT_DOMAIN} tickCount={6} tick={{ fontSize: 11, fill: '#64748b' }} unit="%" width={44} />
-                <Tooltip formatter={pctTip} />
-                <Legend wrapperStyle={{ fontSize: 11 }} />
-                {pctBars(periodLikeHas(charts.byShift), { irog: 'irog', availability: 'availability', performance: 'performance', quality: 'quality' })}
-              </BarChart>
-            </ChartCard>
-          ) : (
-            <ChartCard
-              title="8. Produção por Turno (kg)"
-              subtitle={`${noShiftShare}% do volume foi apontado sem turno no Iniflex — indicadores por turno indisponíveis`}
-              empty={charts.byShift.length === 0 ? 'Sem produção no período.' : null}
-            >
-              <BarChart data={charts.byShift} margin={{ top: 18 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                <XAxis dataKey="name" tick={{ fontSize: 11, fill: '#64748b' }} interval={0} />
-                <YAxis tick={{ fontSize: 11, fill: '#64748b' }} tickFormatter={(v) => fmtNum(Number(v))} width={56} />
-                <Tooltip formatter={(v: any) => `${fmtNum(Number(v))} kg`} />
-                <Bar dataKey="realized" name="Produção (kg)" fill="#2563eb" radius={[4, 4, 0, 0]} isAnimationActive={false} label={{ position: 'top', fontSize: 11, fill: '#0f2544', formatter: (v: any) => fmtNum(Number(v)) }} />
-              </BarChart>
-            </ChartCard>
-          )}
-
           {/* 9. Produção diária (com planejado quando houver OPs planejadas) */}
           <ChartCard
             wide
-            title={dailyHasPlanned ? '9. Planejado versus Realizado Diário (kg)' : '9. Produção Diária (kg)'}
+            title={dailyHasPlanned ? 'Planejado versus Realizado Diário (kg)' : 'Produção Diária (kg)'}
             subtitle={dailyHasPlanned ? 'Aderência do volume diário ao programado' : 'Peso líquido apontado por dia · o planejado aparece quando as OPs trouxerem a quantidade programada'}
             empty={charts.dailyIrog.length === 0 ? 'Sem produção no período.' : null}
           >
@@ -978,6 +895,110 @@ export function IrogFactoryDashboard({ catalog, showMachines=true, showSectors=t
               <Area type="monotone" dataKey="realized" name="Realizado" stroke="#2563eb" strokeWidth={2} fill="#3b82f6" fillOpacity={0.2} isAnimationActive={false} />
             </AreaChart>
           </ChartCard>
+
+        </section>
+      )}
+
+      {overview && charts && analysis==='Setores e máquinas' && (
+        <section className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+          {/* 3. Por Setor */}
+          <ChartCard title="Indicadores por Setor" subtitle="Comparativo ponderado por tempo entre os setores" empty={overview.sectors.length === 0 ? 'Sem setores com dados.' : null}>
+            <BarChart data={overview.sectors}>
+              <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+              <XAxis dataKey="name" tick={{ fontSize: 11, fill: '#64748b' }} interval={0} />
+              <YAxis domain={PCT_DOMAIN} tickCount={6} tick={{ fontSize: 11, fill: '#64748b' }} unit="%" width={44} />
+              <Tooltip formatter={pctTip} />
+              <Legend wrapperStyle={{ fontSize: 11 }} />
+              {pctBars(entityHas(overview.sectors), ENTITY_KEYS)}
+            </BarChart>
+          </ChartCard>
+
+          {/* 4. Por Linha */}
+          <ChartCard title="Indicadores por Linha de Produção" subtitle="Disponibilidade, desempenho e qualidade por linha" empty={overview.lines.length === 0 ? 'Sem linhas com dados.' : null}>
+            <BarChart data={overview.lines.map((l) => ({ ...l, label: l.code ?? l.name }))}>
+              <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+              <XAxis dataKey="label" tick={{ fontSize: 11, fill: '#64748b' }} interval={0} />
+              <YAxis domain={PCT_DOMAIN} tickCount={6} tick={{ fontSize: 11, fill: '#64748b' }} unit="%" width={44} />
+              <Tooltip formatter={pctTip} labelFormatter={(_l: any, p: any) => (p?.[0]?.payload?.name as string) ?? String(_l)} />
+              <Legend wrapperStyle={{ fontSize: 11 }} />
+              {pctBars(entityHas(overview.lines), ENTITY_KEYS)}
+            </BarChart>
+          </ChartCard>
+
+          {/* 5. Ranking de Máquinas */}
+          <ChartCard
+            title={`Ranking de Máquinas — ${rankingMetric.label}`}
+            subtitle={rankingMetric.key === 'irogPercent' ? 'IROG individual por equipamento' : 'Ordenado pela disponibilidade enquanto o IROG está em implantação'}
+            empty={ranking.length === 0 ? 'Nenhuma máquina com o indicador calculado.' : null}
+          >
+            <BarChart data={ranking} layout="vertical" margin={{ left: 8, right: 24 }}>
+              <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+              <XAxis type="number" domain={PCT_DOMAIN} tickCount={6} tick={{ fontSize: 11, fill: '#64748b' }} unit="%" />
+              <YAxis dataKey="label" type="category" width={150} tick={{ fontSize: 11, fill: '#334155' }} />
+              <Tooltip formatter={pctTip} />
+              <Bar dataKey={rankingMetric.key} name={rankingMetric.label} fill="#2563eb" radius={[0, 4, 4, 0]} isAnimationActive={false} label={{ position: 'right', fontSize: 11, fill: '#0f2544', formatter: (v: any) => (v == null ? '' : `${Number(v).toFixed(1)}%`) }} />
+            </BarChart>
+          </ChartCard>
+
+        </section>
+      )}
+
+      {overview && charts && analysis==='Paradas e perdas' && (
+        <section className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+          {/* 6. Motivos de Parada */}
+          <ChartCard title="Principais Motivos de Parada" subtitle="Tempo parado registrado, em minutos" empty={charts.downtimeByReason.length === 0 ? 'Nenhuma parada registrada no período.' : null}>
+            <BarChart data={charts.downtimeByReason.slice(0, 7)} layout="vertical" margin={{ left: 8, right: 40 }}>
+              <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+              <XAxis type="number" tick={{ fontSize: 11, fill: '#64748b' }} />
+              <YAxis dataKey="reason" type="category" width={190} tick={{ fontSize: 10, fill: '#334155' }} />
+              <Tooltip formatter={(v: any) => `${v} min`} />
+              <Bar dataKey="minutes" name="Minutos" fill="#dc2626" maxBarSize={34} radius={[0, 4, 4, 0]} isAnimationActive={false} label={{ position: 'right', fontSize: 11, fill: '#334155', formatter: (v: any) => `${v} min` }} />
+            </BarChart>
+          </ChartCard>
+
+          {/* 7. Motivos de Perda */}
+          <ChartCard title="Principais Motivos de Perda" subtitle="Perdas registradas, em kg" empty={charts.lossByReason.length === 0 ? 'Nenhuma perda registrada no período.' : null}>
+            <BarChart data={charts.lossByReason.slice(0, 7)} layout="vertical" margin={{ left: 8, right: 56 }}>
+              <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+              <XAxis type="number" tick={{ fontSize: 11, fill: '#64748b' }} />
+              <YAxis dataKey="reason" type="category" width={190} tick={{ fontSize: 10, fill: '#334155' }} />
+              <Tooltip formatter={(v: any) => `${fmtNum(Number(v))} kg`} />
+              <Bar dataKey="quantity" name="kg" fill="#f59e0b" maxBarSize={34} radius={[0, 4, 4, 0]} isAnimationActive={false} label={{ position: 'right', fontSize: 11, fill: '#334155', formatter: (v: any) => `${fmtNum(Number(v))} kg` }} />
+            </BarChart>
+          </ChartCard>
+
+        </section>
+      )}
+
+      {overview && charts && analysis==='Turnos e operadores' && (
+        <section className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+          {/* 8. Por Turno */}
+          {shiftHasPct ? (
+            <ChartCard title="Indicadores por Turno" subtitle="Comparação dos três pilares entre turnos">
+              <BarChart data={charts.byShift}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+                <XAxis dataKey="name" tick={{ fontSize: 11, fill: '#64748b' }} interval={0} />
+                <YAxis domain={PCT_DOMAIN} tickCount={6} tick={{ fontSize: 11, fill: '#64748b' }} unit="%" width={44} />
+                <Tooltip formatter={pctTip} />
+                <Legend wrapperStyle={{ fontSize: 11 }} />
+                {pctBars(periodLikeHas(charts.byShift), { irog: 'irog', availability: 'availability', performance: 'performance', quality: 'quality' })}
+              </BarChart>
+            </ChartCard>
+          ) : (
+            <ChartCard
+              title="Produção por Turno (kg)"
+              subtitle={`${noShiftShare}% do volume foi apontado sem turno no Iniflex — indicadores por turno indisponíveis`}
+              empty={charts.byShift.length === 0 ? 'Sem produção no período.' : null}
+            >
+              <BarChart data={charts.byShift} margin={{ top: 18 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+                <XAxis dataKey="name" tick={{ fontSize: 11, fill: '#64748b' }} interval={0} />
+                <YAxis tick={{ fontSize: 11, fill: '#64748b' }} tickFormatter={(v) => fmtNum(Number(v))} width={56} />
+                <Tooltip formatter={(v: any) => `${fmtNum(Number(v))} kg`} />
+                <Bar dataKey="realized" name="Produção (kg)" fill="#2563eb" radius={[4, 4, 0, 0]} isAnimationActive={false} label={{ position: 'top', fontSize: 11, fill: '#0f2544', formatter: (v: any) => fmtNum(Number(v)) }} />
+              </BarChart>
+            </ChartCard>
+          )}
 
           {/* 10. Ranking por Operador */}
           <OperatorRankingCard rows={overview.operatorRanking ?? []} onOpen={onOpenOperators} />
@@ -997,7 +1018,7 @@ function OperatorRankingCard({ rows, onOpen }: { rows: OperatorRankingRow[]; onO
     <div className="lg:col-span-2 bg-white border border-slate-200 rounded-xl p-5">
       <div className="mb-3 flex items-start justify-between gap-3">
         <div>
-          <h3 className="text-sm font-display font-bold text-[#0f2544]">10. IEO confirmado — Top 5</h3>
+          <h3 className="text-sm font-display font-bold text-[#0f2544]">IEO confirmado · 5 maiores índices</h3>
           <p className="text-xs text-slate-500">Produção contra a meta de cada item × aproveitamento do turno × qualidade</p>
         </div>
         {onOpen && (

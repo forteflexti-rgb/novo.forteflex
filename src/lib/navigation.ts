@@ -105,17 +105,32 @@ export function profileGroups(user: Viewer, pending = 0) {
     };
   }
   const sections = [
-    section('IROG e eficiência', [
-      ['mine', 'Minha produção', Gauge, user.role === 'operator'],
+    section('Dashboard Personalizado', [
+      ['dashboard-builder', 'Dashboard Personalizado', LayoutGrid, irog],
+    ]),
+    section('Visão geral', [
       ['irog-factory', 'IROG da fábrica', Gauge, irog],
-      ['irog-balance', 'Desempenho por máquina', BarChart3, irog],
-      ['irog-operators', 'Eficiência individual (IEO)', UserCheck, irog],
       ['board', 'Diretoria', Briefcase, irog],
-      ['admin-dashboard', 'Resumo da produção', BarChart3, isAdmin],
-      ['irog-iniflex', 'Apontamentos Iniflex', ClipboardList, irog],
-      ['admin-records', 'Todos os registros', ClipboardList, isAdmin],
       ['irog-drilldown', 'Setores e linhas', Network, irog],
       ['admin-tv', 'Modo TV', Tv, isAdmin],
+    ]),
+    section('Máquinas', [
+      ['irog-history101', 'Extrusora 101 · Histórico', CalendarClock, irog],
+      ['irog-resource-panel', 'Painel do turno', MonitorPlay, irog],
+      ['irog-machines', 'IROG por máquina', Factory, irog],
+      ['irog-balance', 'Desempenho por máquina', BarChart3, irog],
+      ['irog-efficiency', 'Eficiência por turno e OP', Activity, irog],
+    ]),
+    section('Operadores', [
+      ['mine', 'Minha produção', Gauge, user.role === 'operator'],
+      ['irog-operators', 'Eficiência individual (IEO)', UserCheck, irog],
+    ]),
+    section('Produção e registros', [
+      ['admin-dashboard', 'Resumo da produção', BarChart3, isAdmin],
+      ['irog-iniflex', 'Apontamentos Iniflex', ClipboardList, irog],
+      ['orders-analytics', 'Produção por OP', ClipboardList, irog],
+      ['admin-records', 'Todos os registros', ClipboardList, isAdmin],
+      ['my-records', 'Meus registros', ClipboardList, !isAdmin && ownRecords],
     ]),
     section('Comunicação interna', [
       [
@@ -131,14 +146,7 @@ export function profileGroups(user: Viewer, pending = 0) {
       ['production-entry', 'Registrar produção', ClipboardPlus, !!user.permissions.can_create_records],
       ['downtimes', 'Apontar parada', PauseCircle],
       ['losses', 'Registrar perda', PackageX],
-      ['my-records', 'Meus registros', ClipboardList, !isAdmin && ownRecords],
     ]),
-    section('Máquinas', [
-      ['irog-resource-panel', 'Painel do turno', MonitorPlay, irog],
-      ['irog-machines', 'Indicadores industriais', Factory, irog],
-      ['irog-efficiency', 'Eficiência por equipamento', Activity, irog],
-    ]),
-    section('Operadores', [['irog-history101', 'Evolução da 101', CalendarClock, irog]]),
     section('Qualidade e manutenção', [
       ['quality-log', 'Inspeções e lotes', ShieldCheck],
       ['maintenance-log', 'Manutenção industrial', Settings2],
@@ -151,15 +159,13 @@ export function profileGroups(user: Viewer, pending = 0) {
         ['admin', 'director', 'industrial_manager'].includes(user.role),
       ],
       ['aps-planning', 'PCP e Gantt', CalendarClock, irog],
-      ['orders-analytics', 'Produção por OP', ClipboardList, irog],
       ['downtime-analytics', 'Análise de paradas', PauseCircle, irog],
       ['loss-analytics', 'Análise de perdas', PackageX, irog],
       ['economic-impact', 'Impacto econômico', DollarSign, irog],
     ]),
-    section('Relatórios e painéis', [
+    section('Relatórios e metas', [
       ['admin-reports', 'Relatórios', FileSpreadsheet, isAdmin],
       ['ai-reports', 'Relatórios com IA', Sparkles, ai],
-      ['dashboard-builder', 'Criar painéis', LayoutGrid, irog],
       ['ai-formulas', 'Fórmulas e metas', Calculator, ai],
       ['indicator-dictionary', 'Guia de indicadores', BookOpen, irog],
     ]),

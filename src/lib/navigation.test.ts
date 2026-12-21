@@ -51,3 +51,17 @@ test('Seleção individual preserva as demais permissões e respeita comunicaç�
   assert.ok(!routeIds({ ...operator, permissions }).includes('communication'));
   assert.equal(restoreMenu(permissions).communication, false);
 });
+
+import {visibleGroups} from './navigation';
+import {restoreCards,initialCards} from './personalDashboard';
+test('Dashboard Personalizado aparece uma vez e respeita restrições individuais',()=>{
+  const admin:Viewer={...operator,role:'admin'};
+  const groups=visibleGroups(admin);
+  assert.equal(groups.flatMap(g=>g.items).filter(i=>i.label==='Dashboard Personalizado').length,1);
+  assert.ok(groups.find(g=>g.title==='Máquinas')?.items.some(i=>i.id==='irog-history101'));
+  assert.ok(!routeIds({...admin,permissions:changeScreens(admin,['dashboard-builder'],false)}).includes('dashboard-builder'));
+});
+test('Cartões preservam ordem, sem duplicações e com recuperação de configurações inválidas',()=>{
+  assert.deepEqual(restoreCards('["KG","KG","TEEP","IROG"]'),['KG','IROG']);
+  for(const input of [null,'[]','{','["x"]'])assert.deepEqual(restoreCards(input),initialCards);
+});
